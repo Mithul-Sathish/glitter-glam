@@ -50,9 +50,9 @@ export function claimDaily() {
   let gift = null;
   if (day === 7) {
     const pool = ITEMS.filter((it) => !isMythic(it) && it.rar <= 3 && it.lvl <= level() + 1 && !isOwned(it.id));
-    if (pool.length) { gift = choice(pool); ownItem(gift.id); } else coins += 150;
+    if (pool.length) { gift = choice(pool); ownItem(gift.id, 'daily'); } else coins += 150;
   }
-  earnCoins(coins, { countToday: false });
+  earnCoins(coins, { countToday: false, source: 'daily' });
   persist();
   return { day, coins, gift, streak: save.daily.streak };
 }
@@ -130,7 +130,7 @@ export function claimChallenge(id) {
   save.challenge.done.push(id);
   save.challengesDone = (save.challengesDone || 0) + 1;
   const bonus = save.challenge.done.length === list.length ? ALL_DONE_BONUS : 0;
-  earnCoins(c.coins + bonus, { countToday: false });
+  earnCoins(c.coins + bonus, { countToday: false, source: 'daily' });
   persist();
   return { coins: c.coins, bonus };
 }

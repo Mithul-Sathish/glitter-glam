@@ -1,6 +1,7 @@
 // Fashion Show: you and three rivals strut the red carpet, the crowd goes
 // wild, judges hold up score cards, and the best outfit takes the crown.
 
+import { emit } from '../events.js';
 import { submitScore } from '../online.js';
 import { G } from '../game.js';
 import { save, earnCoins, persist, level, todayStats } from '../save.js';
@@ -546,6 +547,7 @@ export class FashionShowScene {
     const total = placeReward + styleBonus;
     const { leveledUp, levels } = earnCoins(total);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
+    emit('show:end', { rating: mine.rating, place: playerPlace, won: playerPlace === 1, field: this.contestants.length, theme: this.theme || null });
 
     await this.wait(1100);
     if (!this.alive) return;

@@ -7,6 +7,9 @@ import { initSound, setSoundEnabled } from './sound.js';
 import { save } from './save.js';
 import { portalInit } from './portal.js';
 import { MenuScene } from './scenes/menu.js';
+import { emit } from './events.js';
+import { startFeatures } from './features.js';
+import './plugins.js';
 
 const app = new PIXI.Application({
   resizeTo: window,
@@ -65,6 +68,7 @@ function mount(SceneClass, params) {
   scene.builtH = G.H;
   current = scene;
   G.scene = scene;
+  emit('scene:mounted', { scene });
 }
 
 /** Sparkly circle-wipe transition between scenes. */
@@ -90,7 +94,8 @@ G.go = (SceneClass, params) => {
   });
 };
 
-// First scene, no transition.
+// Start plug-in features (see src/plugins.js), then the first scene.
+startFeatures();
 mount(MenuScene, {});
 // Hide the HTML splash.
 const splash = document.getElementById('splash');

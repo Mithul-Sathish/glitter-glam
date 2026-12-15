@@ -1,6 +1,7 @@
 // Shared minigame scaffolding: intro card, 3-2-1 countdown, score/timer header,
 // results panel with coin payout flying into the HUD.
 
+import { emit } from '../events.js';
 import { G } from '../game.js';
 import { save, earnCoins, recordScore, level, useBoost } from '../save.js';
 import { gameplayStart, gameplayStop, happytime } from '../portal.js';
@@ -217,6 +218,7 @@ export class MinigameScene {
     const { leveledUp, levels } = earnCoins(coins);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
     if (leveledUp || isRecord) happytime();
+    emit('game:end', { gameId: this.id, score: this.score, coins, isRecord });
 
     const ov = new PIXI.Container();
     const dim = new PIXI.Graphics();

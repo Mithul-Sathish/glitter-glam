@@ -2,6 +2,8 @@
 // with rich menu cards, live stats, a daily gift and a day/night switch.
 
 import { G } from '../game.js';
+import { emit } from '../events.js';
+import { sideButtons, runMenuPopups } from '../features.js';
 import { save, persist, level, rankFor } from '../save.js';
 import { dailyState, dailyPending, openDailyPanel, todayStr } from '../daily.js';
 import { openRankings } from '../rankings.js';
@@ -274,8 +276,11 @@ export class MenuScene {
     // Once a day, greet the player with their attendance reward.
     if (dailyState().claimable && MenuScene.greeted !== todayStr()) {
       MenuScene.greeted = todayStr();
-      openDailyPanel(this, () => this.buildSideButtons());
+      openDailyPanel(this, () => { this.buildSideButtons(); runMenuPopups(this); });
+    } else {
+      runMenuPopups(this);
     }
+    emit('menu:built', { scene: this });
   }
 
   buildSideButtons() {
@@ -307,6 +312,12 @@ export class MenuScene {
     const streak = dailyState().streak;
     add('calendar', 0xe0596d, streak >= 2 ? `DAY ${streak}` : 'DAILY', 0, dailyPending(), () => openDailyPanel(this, () => this.buildSideButtons()));
     add('medal', PALETTE.purple, 'RANKS', 78, 0, () => openRankings(this));
+    // plug-in features (src/features.js)
+    sideButtons.forEach((b, i) => {
+      let label = '', badge = 0;
+      try { label = b.label(); badge = b.badge(); } catch (e) { /* ignore */ }
+      add(b.icon, b.color, label, 156 + i * 78, badge, () => b.onTap(this));
+    });
     this.root.addChild(box);
     this.sideBox = box;
     if (this.hud) this.root.addChild(this.hud);
