@@ -48,6 +48,17 @@
     <p>lacing up the sparkles…</p>
   </div>
   <div id="game"></div>
+  <script>
+    // If startup fails, say so on the splash instead of spinning forever.
+    window.__bootFail = function (msg) {
+      var s = document.getElementById('splash');
+      if (!s || s.classList.contains('hidden')) return;
+      var p = s.querySelector('p');
+      if (p) p.textContent = 'Oops, the game could not start (' + msg + '). Try reloading.';
+    };
+    window.addEventListener('error', function (e) { window.__bootFail((e && e.message) || 'script error'); });
+    window.addEventListener('unhandledrejection', function (e) { window.__bootFail(String(e && e.reason && e.reason.message || e && e.reason)); });
+  </script>
   <script src="vendor/pixi.min.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
