@@ -83,9 +83,32 @@ export function createCharacter(eq, skinIdx = 0, opts = {}) {
 
   // ---------- arms ----------
   const arms = new PIXI.Graphics();
+  // opts.pose (photo booth): 'wave' | 'hips' | 'yay' | 'peace'. A hand that
+  // holds the bag (right) or the wand (left) always stays down.
+  const posed = armPose(opts.pose, !!(special && special.p.style === 'wand'), !!bag);
+  let raisedHands = null;
   for (const s of [-1, 1]) {
-    arms.lineStyle({ width: 17, color: skin, cap: PIXI.LINE_CAP.ROUND });
+    const pp = posed[s];
+    arms.lineStyle({ width: 17, color: skin, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
     arms.moveTo(s * 36, -282);
+    if (pp) {
+      arms.lineTo(s * pp.e[0], pp.e[1]);
+      arms.lineTo(s * pp.h[0], pp.h[1]);
+      arms.lineStyle(0);
+      // hands up near the head are drawn in front of the hair (added below)
+      if (!raisedHands) raisedHands = new PIXI.Graphics();
+      const hg = pp.h[1] < -290 ? raisedHands : arms;
+      hg.beginFill(skin);
+      hg.drawCircle(s * pp.h[0], pp.h[1], 12);
+      hg.endFill();
+      if (pp.v) { // peace sign: two fingers up
+        hg.lineStyle({ width: 6, color: skin, cap: PIXI.LINE_CAP.ROUND });
+        hg.moveTo(s * (pp.h[0] - 4), pp.h[1] - 6); hg.lineTo(s * (pp.h[0] - 9), pp.h[1] - 27);
+        hg.moveTo(s * (pp.h[0] + 4), pp.h[1] - 6); hg.lineTo(s * (pp.h[0] + 10), pp.h[1] - 26);
+        hg.lineStyle(0);
+      }
+      continue;
+    }
     arms.quadraticCurveTo(s * 58, -240, s * 52, -178);
     arms.lineStyle(0);
     arms.beginFill(skin);
@@ -130,6 +153,7 @@ export function createCharacter(eq, skinIdx = 0, opts = {}) {
 
   // ---------- hat / hair deco ----------
   if (hat) root.addChild(drawHat(hat.p));
+  if (raisedHands) root.addChild(raisedHands);
 
   // ---------- butterflies / orbiting stars special ----------
   if (special && special.p.style === 'butterflies') {
@@ -1765,6 +1789,29 @@ function drawButterfly(color) {
   g.drawEllipse(0, 0, 2.2, 8);
   g.endFill();
   return g;
+}
+
+/**
+ * Arm poses for createCharacter(opts.pose): per side (-1 left, 1 right) the
+ * elbow e and hand h (x for the right side, mirrored), or null = arm down.
+ */
+const ARM_POSES = {
+  wave: { e: [80, -300], h: [114, -372] },
+  hips: { e: [76, -232], h: [42, -198] },
+  yay: { e: [78, -318], h: [100, -392] },
+  peace: { e: [82, -250], h: [80, -322], v: true },
+};
+function armPose(pose, holdsLeft, holdsRight) {
+  const out = { [-1]: null, [1]: null };
+  const P = ARM_POSES[pose];
+  if (!P) return out;
+  if (pose === 'hips' || pose === 'yay') {
+    if (!holdsLeft) out[-1] = P;
+    if (!holdsRight) out[1] = P;
+  } else if (pose === 'wave') {
+    if (!holdsLeft) out[-1] = P; else if (!holdsRight) out[1] = P;
+  } else if (!holdsRight) out[1] = P; else if (!holdsLeft) out[-1] = P;
+  return out;
 }
 
 /** Convenience: character scaled to a given pixel height. */

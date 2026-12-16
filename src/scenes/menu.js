@@ -323,6 +323,8 @@ export class MenuScene {
 
   buildSideButtons() {
     if (!this.root || this.root.destroyed) return;
+    // a rebuild keeps the rail's place in the scene, so it never pops over an open popup
+    const prevAt = this.sideBox && !this.sideBox.destroyed && this.sideBox.parent === this.root ? this.root.getChildIndex(this.sideBox) : -1;
     if (this.sideBox && !this.sideBox.destroyed) this.sideBox.destroy({ children: true });
     const box = new PIXI.Container();
     const { top = this.sidePos.y, bottom = this.sidePos.y + 3 * 78 } = this.sidePos;
@@ -370,9 +372,10 @@ export class MenuScene {
       try { label = b.label(); badge = b.badge(); } catch (e) { /* ignore */ }
       add(b.icon, b.color, label, 156 + i * 78, badge, () => b.onTap(this));
     });
-    this.root.addChild(box);
+    if (prevAt >= 0) this.root.addChildAt(box, Math.min(prevAt, this.root.children.length));
+    else this.root.addChild(box);
     this.sideBox = box;
-    if (this.hud) this.root.addChild(this.hud);
+    if (this.hud && prevAt < 0) this.root.addChild(this.hud);
   }
 
   makeCard(def, w, h) {
