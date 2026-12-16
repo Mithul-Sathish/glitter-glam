@@ -61,7 +61,8 @@ export function updateTweens(ms) {
     if (t.t < 0) continue;
     if (!t.started) {
       t.started = true;
-      for (const k in t.to) t.from[k] = t.obj[k];
+      try { for (const k in t.to) t.from[k] = t.obj[k]; } // (object destroyed during its delay)
+      catch (err) { t.dead = true; active.splice(i, 1); continue; }
     }
     let p = Math.min(1, t.t / t.dur);
     let e = t.ease(p);

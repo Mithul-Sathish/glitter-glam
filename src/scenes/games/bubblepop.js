@@ -99,6 +99,15 @@ export class BubblePopScene extends MinigameScene {
     sw.x = -w / 2 + 30;
     t.x = -w / 2 + 54;
     this.bannerW = w;
+    // countdown bar under the banner: drawn once, shrunk by scale each frame
+    const bw = w - 52;
+    const bar = this.bannerBar;
+    bar.clear();
+    bar.beginFill(this.target.hex);
+    bar.drawRoundedRect(0, 0, bw, 5, 2.5);
+    bar.endFill();
+    bar.position.set(-bw / 2, 30);
+    this.bannerBarW = bw;
     this.banner.visible = true;
     this.banner.scale.set(1.25);
     tween(this.banner.scale, { x: 1, y: 1 }, 320, { ease: Ease.backOut });
@@ -110,7 +119,8 @@ export class BubblePopScene extends MinigameScene {
   spawn() {
     const { W, H } = this;
     const roll = Math.random();
-    const kind = roll < 0.1 ? 'gold' : roll < 0.24 ? 'thorn' : 'normal';
+    // first round (warm-up): fewer thorny bubbles, more target colour, slower rise
+    const kind = roll < 0.1 ? 'gold' : roll < (this.easy ? 0.17 : 0.24) ? 'thorn' : 'normal';
     const r = kind === 'gold' ? rand(26, 32) : rand(24, 42);
     const c = new PIXI.Container();
     const g = new PIXI.Graphics();
@@ -132,7 +142,7 @@ export class BubblePopScene extends MinigameScene {
       // ~45% of normal bubbles are the target colour, the rest are a mix
       let colour = null;
       if (kind === 'normal') {
-        const wantTarget = this.forceTarget > 0 || Math.random() < 0.45;
+        const wantTarget = this.forceTarget > 0 || Math.random() < (this.easy ? 0.55 : 0.45);
         if (this.forceTarget > 0) this.forceTarget--;
         colour = wantTarget && this.target ? this.target : choice(COLOURS.filter((cc) => cc !== this.target));
       }
@@ -159,7 +169,7 @@ export class BubblePopScene extends MinigameScene {
     c.cursor = 'pointer';
     const item = {
       c, kind, r, colour: kind === 'normal' ? this.spawnColour : null,
-      vy: -(rand(1.3, 2.4) + (45000 - this.timeLeft) / 25000),
+      vy: -(rand(1.3, 2.4) + (45000 - this.timeLeft) / 25000) * (this.easy ? 0.8 : 1),
       sway: rand(0.5, 1.4),
       swayT: rand(0, 9),
       wob: rand(0.8, 1.2),
@@ -187,13 +197,14 @@ export class BubblePopScene extends MinigameScene {
     else if (onTarget) {
       this.streak++;
       pts = Math.round(36 - item.r * 0.4) + Math.min(30, (this.streak - 1) * 5); // small bubbles score more
-      if (this.streak >= 3) floatText(gp.x, gp.y - 44, `${this.streak} in a row!`, { size: 18, fill: 0xffe08a, stroke: 0x1d3a5c });
-      if (this.streak % 5 === 0) Sfx.perfect();
+      // rising-pitch streak note; every 5 a big "×5 STREAK!" + shake
+      const milestone = this.hitStreak(this.streak, { every: 5, word: 'STREAK', color: 0xfff3b0, stroke: 0x1d3a5c, shakePower: 4 });
+      if (this.streak >= 3 && !milestone) floatText(gp.x, gp.y - 44, `${this.streak} in a row!`, { size: 18, fill: 0xffe08a, stroke: 0x1d3a5c });
     } else {
       this.streak = 0; // wrong colour never hurts — it just pays less
       pts = 5;
     }
-    Sfx.pop();
+    if (!onTarget) Sfx.pop();
     sparkleBurst(gp.x, gp.y, {
       n: item.kind === 'gold' ? 16 : 9,
       colors: item.kind === 'gold' ? [0xffd35c, 0xffffff, 0xffe9a8] : [0xffffff, item.colour.hex],
@@ -214,12 +225,8 @@ export class BubblePopScene extends MinigameScene {
     const k = ms / 16.667;
     this.targetT -= ms;
     if (this.targetT <= 0) this.newTarget();
-    // countdown bar under the banner
-    const bw = this.bannerW - 52;
-    this.bannerBar.clear();
-    this.bannerBar.beginFill(this.target.hex);
-    this.bannerBar.drawRoundedRect(-bw / 2, 30, Math.max(4, bw * (this.targetT / TARGET_MS)), 5, 2.5);
-    this.bannerBar.endFill();
+    // countdown bar under the banner (no per-frame redraw)
+    this.bannerBar.scale.x = Math.max(4 / this.bannerBarW, this.targetT / TARGET_MS);
     this.spawnT -= ms;
     if (this.spawnT <= 0) {
       this.spawn();

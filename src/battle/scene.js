@@ -19,6 +19,7 @@ import { THEMES } from './themes.js';
 import { createLocalRoom } from './room.js';
 import { createOnlineRoom, onlineBattleAvailable } from './onlineroom.js';
 import { toast } from '../toast.js';
+import { challengerFor } from '../viral/challenge.js';
 import { battleStats, themeCrowns, forfeitBattle } from './stats.js';
 import { drawStageBg, nameBlock, themePill, stamp } from './widgets.js';
 import { DressingUI } from './dressing.js';
@@ -53,7 +54,9 @@ export class StyleBattleScene {
     const st = battleStats();
     // live rooms with real players when a game server is set up (your very
     // first battle is always the friendly offline one)
-    const makeRoom = onlineBattleAvailable() && st.played > 0 ? createOnlineRoom : createLocalRoom;
+    // a friend's challenge link (src/viral/challenge.js) is always an offline room with her look in it
+    const ch = this.params.challenge || null;
+    const makeRoom = !ch && onlineBattleAvailable() && st.played > 0 ? createOnlineRoom : createLocalRoom;
     this.room = makeRoom({
       me: { name: 'You', avatar: { eq: { ...save.eq }, skin: save.skin, look: { ...save.look } } },
       owned: save.owned.slice(),
@@ -61,6 +64,8 @@ export class StyleBattleScene {
       form: st.form,
       firstBattle: st.played === 0,
       recentThemes: st.recent,
+      themeId: ch ? ch.theme : undefined,
+      challenger: ch ? challengerFor(ch) : null,
     });
     const room = this.room;
     this.offs.push(
@@ -478,7 +483,7 @@ class Lobby {
     r.addChild(title);
     this.title = title;
     const connecting = scene.room.status === 'connecting';
-    const sub = new PIXI.Text(connecting ? 'Finding a live room…' : 'You  vs  the Glam Squad', textStyle(portrait ? 17 : (short ? 14 : 19), 0xffffff, 0x5a1f3c, 4));
+    const sub = new PIXI.Text(connecting ? 'Finding a live room…' : scene.room.challenger ? `You  vs  ${scene.room.challenger.name}  + the Glam Squad` : 'You  vs  the Glam Squad', textStyle(portrait ? 17 : (short ? 14 : 19), 0xffffff, 0x5a1f3c, 4));
     sub.anchor.set(0.5);
     sub.position.set(W / 2, title.y + title.height * 0.5 + 14);
     r.addChild(sub);

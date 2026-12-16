@@ -4,6 +4,7 @@
 import { MinigameScene } from '../minigame.js';
 import { G } from '../../game.js';
 import { sparkleBurst, floatText } from '../../effects.js';
+import { comboPop } from '../../juice.js';
 import { tween, Ease, delay } from '../../tween.js';
 import { Sfx } from '../../sound.js';
 import { randi, drawDiamond, drawHeart, lighten, darken } from '../../util.js';
@@ -33,6 +34,8 @@ export class SimonScene extends MinigameScene {
     this.input = 0;
     this.lives = 3;
     this.round = 0;
+    this.flawless = 0;   // rounds in a row repeated without a slip
+    this.slipped = false;
     this.acceptInput = false;
     this.timerText.text = '';
 
@@ -121,6 +124,7 @@ export class SimonScene extends MinigameScene {
     this.round++;
     this.seq.push(randi(0, 3));
     this.input = 0;
+    this.slipped = false;
     this.statusText.text = 'Round ' + this.round + ' — watch!';
     this.playSeq(0);
   }
@@ -133,7 +137,8 @@ export class SimonScene extends MinigameScene {
       this.acceptInput = true;
       return;
     }
-    const speed = Math.max(260, 620 - this.round * 30);
+    // first round of the game (warm-up): the gems play back slower
+    const speed = this.easy ? Math.max(340, 780 - this.round * 30) : Math.max(260, 620 - this.round * 30);
     delay(speed * 0.55, () => {
       this.light(this.seq[i]);
       delay(speed, () => this.playSeq(i + 1));
@@ -164,10 +169,17 @@ export class SimonScene extends MinigameScene {
         this.addScore(pts, this.W / 2, this.H / 2 - 60);
         Sfx.match();
         this.statusText.text = 'Perfect! ✨';
+        // clean rounds in a row: rising notes, "×3 FLAWLESS!" every 3, PERFECT! otherwise
+        if (!this.slipped) {
+          this.flawless++;
+          if (!this.hitStreak(this.flawless, { every: 3, word: 'FLAWLESS', shakePower: 3 })) comboPop(this, 'PERFECT!', { size: 40 });
+        }
         delay(900, () => this.nextRound());
       }
     } else {
       this.lives--;
+      this.flawless = 0;
+      this.slipped = true;
       this.drawHearts();
       Sfx.bad();
       const gem = this.gems[this.seq[this.input]];

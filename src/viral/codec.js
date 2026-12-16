@@ -233,7 +233,7 @@ export function lookKey(avatar) {
   return c.slice(0, -2);
 }
 
-/** "GG-XXXX-XXXX-…": a code split in groups so it is easy to read out. */
+/** "GG-…": the code as shown to players (decodeCode accepts it with or without the prefix). */
 export function prettyCode(code) {
   return 'GG-' + code;
 }

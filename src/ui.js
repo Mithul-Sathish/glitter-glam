@@ -483,6 +483,21 @@ export function makeIcon(kind, size = 32, color) {
       g.endFill();
       break;
     }
+    case 'gear': {
+      // Settings (home screen): a rounded cog with a heart-shaped hole
+      const c = color || 0x8f7ab8;
+      g.beginFill(c);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        g.drawCircle(Math.cos(a) * s * 0.78, Math.sin(a) * s * 0.78, s * 0.24);
+      }
+      g.drawCircle(0, 0, s * 0.8);
+      g.endFill();
+      g.beginHole();
+      drawHeart(g, 0, s * 0.02, s * 0.36);
+      g.endHole();
+      break;
+    }
   }
   return g;
 }

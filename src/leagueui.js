@@ -1094,14 +1094,18 @@ export function openNudgePopup(scene, info, done) {
   }
 
   let closed = false;
-  const finish = (then) => {
+  // then() runs first (it may switch scenes); the popup queue goes on after it.
+  // keepQueue: then() calls done() itself (the league panel, when it closes).
+  const finish = (then, keepQueue = false) => {
     if (closed) return;
     closed = true;
     tween(ov, { alpha: 0 }, 160, {
       onDone: () => {
         if (!ov.destroyed) ov.destroy({ children: true });
-        done();
-        if (then) then();
+        Promise.resolve()
+          .then(() => (then ? then() : null))
+          .catch((e) => console.warn('[league] nudge', e))
+          .finally(() => { if (!keepQueue) done(); });
       },
     });
   };
@@ -1114,7 +1118,11 @@ export function openNudgePopup(scene, info, done) {
   tween(go.scale, { x: 1.06, y: 1.06 }, 560, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
   const see = makeButton('League', {
     w: Math.min(120, pw * 0.32), h: 48, color: T.color === 0x98a6bb ? 0x7a879c : T.color, fontSize: 17,
-    onTap: () => finish(() => { if (scene.root && !scene.root.destroyed) openLeaguePanel(scene, { onClose: () => scene.buildSideButtons && scene.buildSideButtons() }); }),
+    onTap: () => finish(() => {
+      const busy = panelOpen && !panelOpen.destroyed;
+      const pan = !busy && scene.root && !scene.root.destroyed ? openLeaguePanel(scene, { onClose: () => { if (scene.buildSideButtons) scene.buildSideButtons(); done(); } }) : null;
+      if (!pan) done();
+    }, true),
   });
   see.position.set(pw * 0.3, ph / 2 - 42);
   box.addChild(see);

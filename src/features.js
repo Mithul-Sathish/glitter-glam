@@ -11,6 +11,8 @@
 //       earnings, league results, a new season...). The menu shows at most one
 //       popup at a time: highest priority first, the next one after done() is
 //       called. ready() returns true when it has something to show right now.
+//       At most MAX_POPUPS_PER_VISIT popups show per home-screen visit (the
+//       daily greeting counts); the rest wait for the next visit.
 //
 //   registerFeatureInit(fn)
 //       Run once at startup, after the save is loaded (listen to events here).
@@ -21,6 +23,8 @@
 
 export const sideButtons = [];
 export const menuPopups = [];
+import { holdToasts } from './toast.js';
+
 const inits = [];
 let started = false;
 
@@ -55,17 +59,33 @@ export function startFeatures() {
   for (const fn of inits) { try { fn(); } catch (e) { console.warn('[features] init', e); } }
 }
 
-/** Show the queued menu popups one after another (called by MenuScene). */
-let popupBusy = false;
-export function runMenuPopups(scene) {
-  if (popupBusy || popupsHeld()) return;
+// (a queue whose home screen was left while a popup was open, e.g. the player
+// tapped through to another scene, no longer blocks the next home screen)
+let popupBusy = false, busyScene = null, chain = 0;
+// At most this many popups per visit to the home screen (the daily greeting
+// counts): the rest stay ready() and show on a later visit, so a returning
+// player is never buried in a stack of popups. Highest priority goes first.
+export const MAX_POPUPS_PER_VISIT = 3;
+/** Show the queued menu popups one after another (called by MenuScene).
+ *  opts.shown: popups this visit already showed (e.g. 1 after the daily greeting). */
+export function runMenuPopups(scene, { shown: already = 0 } = {}) {
+  if (popupBusy && busyScene && busyScene.root && !busyScene.root.destroyed) return;
+  if (popupsHeld()) return;
+  popupBusy = false;
+  const id = ++chain;
   const shown = new Set(); // each popup at most once per visit to the menu
   const next = () => {
-    if (!scene.root || scene.root.destroyed) { popupBusy = false; return; }
+    if (id !== chain) return; // a newer home screen runs its own queue
+    if (!scene.root || scene.root.destroyed) { popupBusy = false; holdToasts(false); return; }
+    if (shown.size > 0 && scene.refreshGoal) { try { scene.refreshGoal(); } catch (e) { /* ignore */ } }
+    // (toasts wait while a popup is up, then slide in once the queue is done)
+    if (already + shown.size >= MAX_POPUPS_PER_VISIT) { popupBusy = false; holdToasts(false); return; }
     const p = menuPopups.find((d) => { try { return !shown.has(d.id) && d.ready(); } catch (e) { return false; } });
     if (p) shown.add(p.id);
-    if (!p) { popupBusy = false; return; }
+    if (!p) { popupBusy = false; if (shown.size || already) holdToasts(false); return; }
     popupBusy = true;
+    busyScene = scene;
+    holdToasts(true, 60000);
     let finished = false;
     const done = () => { if (finished) return; finished = true; setTimeout(next, 250); };
     try { p.open(scene, done); } catch (e) { console.warn('[features] popup', p.id, e); done(); }

@@ -18,6 +18,7 @@ import { save, ext, persist, earnCoins } from '../save.js';
 import { emit } from '../events.js';
 import { inviteLink, getInviteParam } from '../portal.js';
 import { todayStr } from '../daily.js';
+import { needsOnboarding } from '../onboarding.js';
 import { encodeCode, decodeCode, lookKey, safeName, nameProblem, cleanName, KIND_LOOK, KIND_CHALLENGE } from './codec.js';
 
 const DEFAULTS = {
@@ -80,7 +81,8 @@ export function noteShare(kind, method) {
   const s = social();
   s.sent++;
   let coins = 0;
-  if (s.shareDay !== todayStr()) {
+  // (no coins during the guided first session: it would end the tutorial early)
+  if (s.shareDay !== todayStr() && !needsOnboarding()) {
     s.shareDay = todayStr();
     coins = SHARE_BONUS;
   }
@@ -172,7 +174,7 @@ export function heartFriend(key) {
   f.hearts = (f.hearts || 0) + 1;
   f.heartDay = todayStr();
   let coins = 0;
-  if (s.heartDay !== todayStr()) { s.heartDay = todayStr(); coins = HEART_BONUS; }
+  if (s.heartDay !== todayStr() && !needsOnboarding()) { s.heartDay = todayStr(); coins = HEART_BONUS; }
   persist();
   if (coins) earnCoins(coins, { source: 'social' });
   emit('friend:heart', { name: f.name, hearts: f.hearts, coins });

@@ -1,7 +1,7 @@
 // Shared minigame scaffolding: intro card, 3-2-1 countdown, score/timer header,
 // results panel (src/results.js) with coin payout flying into the HUD.
 // Subclasses may read this.easy (first round of a game: warm-up difficulty,
-// see src/mastery.js) and call this.streak(n, opts) on every streak hit
+// see src/mastery.js) and call this.hitStreak(n, opts) on every streak hit
 // (escalating sfx, big call-outs, shakes: src/juice.js).
 
 import { emit } from '../events.js';
@@ -17,6 +17,7 @@ import { tween, Ease, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { fmt } from '../util.js';
 import { submitScore } from '../online.js';
+import { holdToasts } from '../toast.js';
 
 export class MinigameScene {
   // subclasses set: id, title, icon, howTo, duration (ms, 0 = untimed), coinRate
@@ -194,7 +195,7 @@ export class MinigameScene {
   }
 
   /** A streak/combo hit (n = new streak length): rising-pitch sfx, milestone call-outs. */
-  streak(n, opts) {
+  hitStreak(n, opts) {
     if (!this.running) return false;
     return streakHit(this, n, opts);
   }
@@ -226,6 +227,8 @@ export class MinigameScene {
     this.running = false;
     gameplayStop();
     if (this.cleanup) this.cleanup();
+    // XP / league toasts wait until the results' stars have popped in (results.js releases them)
+    holdToasts(true, 4000);
     const coinsBefore = save.coins;
     const prevBest = save.best[this.id] || 0;
     let coins = Math.max(5, Math.round(this.score * (this.coinRate || 0.5)));
@@ -233,13 +236,14 @@ export class MinigameScene {
     if (featured) coins *= 2;
     const boosted = useBoost();
     if (boosted) coins *= 2;
+    // stars first: recordScore raises save.best, which gameStars() also reads
+    const mastery = recordRound(this.id, this.score, this.bestCombo);
     const isRecord = recordScore(this.id, this.score);
     submitScore(this.id, this.score);
-    const mastery = recordRound(this.id, this.score, this.bestCombo);
     const { leveledUp, levels } = earnCoins(coins);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
     if (leveledUp || isRecord || mastery.newStars > 0) happytime();
-    emit('game:end', { gameId: this.id, score: this.score, coins, isRecord });
+    emit('game:end', { gameId: this.id, score: this.score, coins, isRecord, stars: mastery.stars, newStars: mastery.newStars, featured });
     const rewards = claimStarRewards();
     this.resultsOv = showResults(this, {
       score: this.score, prevBest, isRecord, coins, coinsBefore, boosted, featured,

@@ -68,8 +68,9 @@ export class PetScene {
 
     // regions
     if (portrait) {
-      const top = short ? 62 : 110;
-      const stageH = Math.min(260, H * 0.3);
+      const top = short ? 62 : H < 700 ? 100 : 110;
+      // small phones: a smaller stage so the care panel + pet roster still fit
+      const stageH = Math.max(130, Math.min(260, H * 0.3, H - top - 82 - 360));
       this.stageRect = { x: 0, y: top, w: W, h: stageH };
       this.panelRect = { x: 10, y: top + stageH + 6, w: W - 20, h: H - (top + stageH + 6) - 76 };
     } else {
@@ -161,7 +162,9 @@ export class PetScene {
     const pen = new PIXI.Text('✎', textStyle(16, 0xffffff, darken(ROSE, 0.45), 3));
     pen.anchor.set(0.5); pen.x = tw / 2 - 16;
     tag.addChild(pen);
-    tag.position.set(cx, Math.max(R.y + 18, floorY - size * [0.86, 0.97, 1.08][stageOf(p)] - 24));
+    const tagY = floorY - size * [0.86, 0.97, 1.08][stageOf(p)] - 24;
+    if (tagY >= R.y + 18 || cx + size * 0.55 + tw > R.x + R.w - 6) tag.position.set(cx, Math.max(R.y + 18, tagY));
+    else tag.position.set(cx + size * 0.55 + tw / 2, floorY - size * 0.62); // small stage: beside the pet
     tag.eventMode = 'static';
     tag.cursor = 'pointer';
     tag.on('pointertap', () => {
@@ -406,10 +409,15 @@ export class PetScene {
     box.addChild(head);
     y += 20;
     const rest = R.y + R.h - y;
-    const cols = rest < 110 || pw > 560 ? 8 : 4;
-    const rows = Math.ceil(PETS.length / cols);
-    const cw = pw / cols;
-    const chh = Math.max(44, Math.min(rest / rows, cw * 1.4, 150));
+    // one row of 8 or two rows of 4: whichever gives the bigger cards
+    const cardFor = (n) => {
+      const cw = pw / n;
+      const chh = Math.max(44, Math.min(rest / Math.ceil(PETS.length / n), cw * 1.4, 150));
+      return { cw, chh, area: Math.min(cw, chh * 1.3) * chh };
+    };
+    const c8 = cardFor(8), c4 = cardFor(4);
+    const cols = c8.area > c4.area ? 8 : 4;
+    const { cw, chh } = cols === 8 ? c8 : c4;
     PETS.forEach((d, i) => {
       const card = this.rosterCard(d, cw - 6, chh - 6);
       card.position.set(R.x + (i % cols) * cw + cw / 2, y + Math.floor(i / cols) * chh + chh / 2);

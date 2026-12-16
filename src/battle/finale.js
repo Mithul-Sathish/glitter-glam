@@ -12,6 +12,7 @@ import { doubleCoinsButton } from '../adui.js';
 import { darken, fmt, rand } from '../util.js';
 import { recordBattle, battleStats } from './stats.js';
 import { starRating, timerBubble, playerToken, squadRibbon, themePill } from './widgets.js';
+import { battleShare } from '../viral/challenge.js';
 
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
@@ -150,6 +151,8 @@ export class ResultsUI {
     // pay out immediately so leaving early never loses the reward
     this.reward = recordBattle({ results, theme: this.room.theme, myVotes: this.room.myVotes, meId: this.room.meId, players: this.room.players });
     if (this.reward.won) happytime();
+    // challenge-a-friend / send-it-back (src/viral/challenge.js)
+    try { this.share = battleShare(this); } catch (e) { console.warn('[battle] share', e); this.share = null; }
     this.run();
   }
 
@@ -328,7 +331,11 @@ export class ResultsUI {
     if (R.levels.length) extras.push(`LEVEL UP! Lv ${level()}  +${fmt(R.levels.reduce((a, l) => a + l.reward, 0))} bonus`);
     if (!R.won && R.place <= 3) extras.push('So close! One more battle?');
     else if (!R.won) extras.push('Tip: dress to the theme hints for more stars');
-    const need = 56 + R.lines.length * lineH + 44 + extras.length * 22 + 86;
+    const share = this.share;
+    if (share && share.line) extras.unshift(share.line);
+    if (share && share.celebrate) share.celebrate();
+    const shareH = share && share.buttons.length ? 60 : 0;
+    const need = 56 + R.lines.length * lineH + 44 + extras.length * 22 + 86 + shareH;
     const k = Math.min(1, P.h / need);
     c.scale.set(k);
     c.addChild(makePanel(pw, need, { border: PALETTE.gold }));
@@ -405,6 +412,15 @@ export class ResultsUI {
     });
     home.position.set(pw * 0.27, by);
     c.addChild(home);
+    if (shareH) {
+      const n = share.buttons.length;
+      share.buttons.forEach((b, i) => {
+        const bw = n === 1 ? pw * 0.76 : (pw - 60) / n;
+        const sb = makeButton(b.label, { w: bw, h: 48, color: b.color, icon: b.icon, fontSize: 18, onTap: b.onTap });
+        sb.position.set(n === 1 ? 0 : (i - (n - 1) / 2) * (bw + 12), by - 60);
+        c.addChild(sb);
+      });
+    }
     const list = iconButton('medal', 44, PALETTE.blue, () => this.standings());
     list.position.set(pw / 2 - 30, -need / 2 + 28);
     c.addChild(list);
@@ -469,7 +485,7 @@ export class ResultsUI {
           box.addChild(rec);
         }
       } else if (!p.isMe) {
-        const rb = squadRibbon(false, 8, true);
+        const rb = squadRibbon(false, 8, true, p.ribbon);
         const room = pw / 2 - 86 - nm.x - rb.width - 8;
         if (nm.width > room) nm.scale.set(Math.max(0.5, room / nm.width));
         rb.position.set(nm.x + nm.width + 8 + rb.width / 2, y);

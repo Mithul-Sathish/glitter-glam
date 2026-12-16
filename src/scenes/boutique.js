@@ -7,7 +7,7 @@ import { G } from '../game.js';
 import { save, level } from '../save.js';
 import {
   boutique, settle, pending, collect, capHours, capCoins, fullIn, rateParts, upgrades, buyUpgrade, tipsLeft, takeTip,
-  mannequinLook, mannequinBonus, shortTime, MAX_MANQ, WELCOME_COINS,
+  mannequinLook, mannequinBonus, shortTime, MAX_MANQ, WELCOME_COINS, TIPS_PER_DAY,
 } from '../boutique.js';
 import { persist } from '../save.js';
 import { randomOutfit, randomLook, SKINS } from '../items.js';
@@ -488,7 +488,51 @@ export class BoutiqueScene {
       c.position.set(R.x + uw / 2 + i * (uw + gap), y + uh / 2);
       box.addChild(c);
     });
+    y += uh + 14;
+    if (R.y + R.h - y >= 64) this.renderTips(box, R, y, Math.min(110, R.y + R.h - y));
     this.refreshTill();
+  }
+
+  /** Spare room under the upgrades: tips left today + mannequin / lifetime info. */
+  renderTips(box, R, y, h) {
+    const pw = R.w, cx = R.x + pw / 2;
+    const g = new PIXI.Graphics();
+    g.beginFill(0xffffff, 0.6); g.drawRoundedRect(R.x, y, pw, h, 18); g.endFill();
+    g.lineStyle({ width: 2, color: 0xffc0de, alpha: 0.9 }); g.drawRoundedRect(R.x, y, pw, h, 18); g.lineStyle(0);
+    box.addChild(g);
+    const left = tipsLeft();
+    const line1 = new PIXI.Text(left > 0
+      ? `Tap shoppers with a coin bubble for a tip · ${left}/${TIPS_PER_DAY} left today`
+      : 'No more tips today: shoppers tip again tomorrow!', { ...textStyle(12.5, PALETTE.text, 0xffffff, 0), fontWeight: '800' });
+    line1.anchor.set(0.5);
+    const ic = makeIcon('coin', 18);
+    box.addChild(line1, ic);
+    fit(line1, pw - 56);
+    const st = boutique();
+    let emptyManq = -1;
+    for (let i = 0; i < st.manq; i++) if (!mannequinLook(i)) { emptyManq = i; break; }
+    const twoRows = h >= 84;
+    const y1 = twoRows ? y + 22 : y + h / 2;
+    line1.position.set(cx + 12, y1);
+    ic.position.set(line1.x - line1.width / 2 - 14, y1);
+    if (!twoRows) return;
+    const y2 = y + h - 32;
+    if (emptyManq >= 0) {
+      const b = makeButton('Dress my mannequins', {
+        w: Math.min(250, pw - 30), h: 40, color: PALETTE.purple, icon: 'dress', fontSize: 16,
+        onTap: async () => {
+          const { WardrobeScene } = await import('./wardrobe.js');
+          G.go(WardrobeScene, { cat: 'look' });
+        },
+      });
+      b.position.set(cx, y2);
+      box.addChild(b);
+    } else {
+      const t2 = new PIXI.Text(`Lifetime boutique earnings: ${fmt(st.collected || 0)} coins`, { ...textStyle(12.5, 0xa0688e, 0xffffff, 0), fontWeight: '800' });
+      t2.anchor.set(0.5); t2.position.set(cx, y2);
+      fit(t2, pw - 20);
+      box.addChild(t2);
+    }
   }
 
   upgradeCard(d, w, h, compact) {
@@ -673,6 +717,7 @@ export class BoutiqueScene {
         floatText(gp.x, top - 10, `Tip +${n}!`, { size: 22, fill: 0xffe08a });
         const spot = this.hud.coinTarget();
         coinFly(gp.x, top, spot.x, spot.y, n, () => this.hud && !this.hud.destroyed && this.hud.bumpCoin());
+        this.renderPanel(); // tips left today
         return;
       }
     }

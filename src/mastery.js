@@ -33,7 +33,7 @@ export const gameName = (id) => (GAMES.find((g) => g.id === id) || { name: 'Mini
 /** Score needed for 1, 2 and 3 stars in each game. */
 export const STAR_SCORES = {
   starcatch: [250, 650, 1150],
-  memory: [400, 620, 800],
+  memory: [380, 560, 700],   // 8 pairs = 480 + speed bonus (420 minus 1 per 0.1 s)
   bubble: [250, 650, 1000],
   rhythm: [300, 800, 1450],
   stylematch: [350, 800, 1250],

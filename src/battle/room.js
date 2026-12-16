@@ -86,7 +86,9 @@ export const LOCAL_TIMING = {
 /**
  * Offline room with 7 Glam Squad stylists.
  * opts: { me: { name, avatar }, owned: [ids], level, form (-3..3 recent results),
- *         firstBattle (bool), themeId?, recentThemes? [ids to avoid] }
+ *         firstBattle (bool), themeId?, recentThemes? [ids to avoid],
+ *         challenger? { name, title, color, ribbon, avatar, targetAvg|null } (a friend's
+ *         challenge-link look: replaces one rival, player.isChallenger, score held at targetAvg) }
  */
 export function createLocalRoom(opts) {
   return new LocalRoom(opts);
@@ -117,12 +119,23 @@ class LocalRoom extends Emitter {
       id: this.meId, name: opts.me.name || 'You', title: 'That\'s you!', color: 0xff5f9e,
       isMe: true, isBot: false, avatar: structuredClone(opts.me.avatar), ready: false,
     };
-    const squad = STYLISTS.slice().sort(() => Math.random() - 0.5).slice(0, 7);
+    const chOpt = opts.challenger; // a friend's challenge link (src/viral/challenge.js)
+    const squad = STYLISTS.slice().sort(() => Math.random() - 0.5).slice(0, chOpt ? 6 : 7);
     this.bots = squad.map((st) => ({
       id: st.id, name: st.name, title: st.title, color: st.color, isMe: false, isBot: true, ready: false,
       avatar: { eq: stylistSignature(st, this.lv), skin: stylistSkin(st), look: stylistLook(st) },
       bias: st.bias,
     }));
+    if (chOpt) {
+      // her saved look walks as one of the rivals (not a live player, not a bot:
+      // isChallenger + its own ribbon); she judges like a neutral Glam Squad member
+      this.challenger = {
+        id: 'challenger', name: chOpt.name, title: chOpt.title, color: chOpt.color, isMe: false, isBot: false,
+        isChallenger: true, ribbon: chOpt.ribbon, ready: false, avatar: structuredClone(chOpt.avatar),
+        bias: 0, fixedEq: structuredClone(chOpt.avatar.eq), targetAvg: chOpt.targetAvg,
+      };
+      this.bots.splice(2 + Math.floor(Math.random() * 3), 0, this.challenger);
+    }
     this.joinQueue = [me, ...this.bots];
   }
 
@@ -189,6 +202,7 @@ class LocalRoom extends Emitter {
     const botPool = ITEMS.filter((it) => it.lvl <= cap && (!isMythic(it) || this.lv >= it.lvl));
     const order = this.bots.slice().sort(() => Math.random() - 0.5);
     order.forEach((b, i) => {
+      if (b.fixedEq) { b.finalEq = b.fixedEq; b.readyAt = rnd(0.25, 0.6); return; }
       const [lo, hi] = bands[i];
       const target = potential * k * rnd(lo, hi);
       let best = null, bestD = Infinity;
@@ -310,7 +324,8 @@ class LocalRoom extends Emitter {
       tally[id].votes++;
       tally[id].received[this.meId] = s;
     }
-    const res = Object.values(tally).map((r) => ({ ...r, avg: r.votes ? r.total / r.votes : 0 }));
+    if (this.challenger) this.pinChallenger(tally[this.challenger.id]);
+    const res = Object.values(tally).map((r) => ({ ...r, avg: r.pinned != null ? r.pinned : r.votes ? r.total / r.votes : 0 }));
     res.sort((a, b) => b.avg - a.avg || b.score - a.score);
     res.forEach((r, i) => { r.place = i + 1; });
     this.results = res;
@@ -318,6 +333,28 @@ class LocalRoom extends Emitter {
     this.endsAt = this.t;
     this.emit('phase', { phase: 'results', endsIn: 0 });
     this.emit('results', { results: res });
+  }
+
+  /**
+   * A challenge link's look keeps the score it was sent with: the squad's
+   * votes for her are spread so her total matches, and her average is held
+   * at exactly that number (so "beat 8.7" means beat 8.7).
+   */
+  pinChallenger(t) {
+    if (!t) return;
+    const target = this.challenger.targetAvg != null ? this.challenger.targetAvg : expectedStars(t.score);
+    const mine = t.received[this.meId] || 0;
+    const voters = Object.keys(t.received).filter((id) => id !== this.meId);
+    if (voters.length) {
+      let left = Math.round(target * t.votes) - mine;
+      voters.forEach((id, i) => {
+        const s = Math.max(1, Math.min(5, Math.round(left / (voters.length - i))));
+        t.received[id] = s;
+        left -= s;
+      });
+      t.total = Object.values(t.received).reduce((a, b) => a + b, 0);
+    }
+    t.pinned = Math.round(target * 100) / 100;
   }
 
   leave() {

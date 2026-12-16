@@ -222,7 +222,8 @@ function guideCard(scene, cardId, text, sticker) {
   glow.position.set(card.x, card.y);
   layer.addChild(glow);
   let stick = null;
-  if (sticker) {
+  // (a narrow tile has no room for the sticker: the home screen's goal banner says it instead)
+  if (sticker && b.width >= 200) {
     stick = new PIXI.Container();
     const tx = new PIXI.Text(sticker, textStyle(14, 0xffffff, 0xb36b00, 4));
     tx.anchor.set(0.5);

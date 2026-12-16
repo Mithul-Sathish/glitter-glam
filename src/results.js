@@ -17,6 +17,7 @@ import { makeButton, makePanel, makeIcon, textStyle, PALETTE } from './ui.js';
 import { sparkleBurst, coinFly, confetti } from './effects.js';
 import { tween, Ease, delay } from './tween.js';
 import { Sfx } from './sound.js';
+import { holdToasts } from './toast.js';
 import { fmt, choice, darken, lighten } from './util.js';
 
 const NICE = ['Fabulous!', 'Gorgeous!', 'Stunning!', 'So stylish!'];
@@ -46,10 +47,16 @@ export function showResults(scene, d) {
   dim.eventMode = 'static';
   ov.addChild(dim);
 
-  const pw = Math.min(400, W - 24);
-  const inner = pw - 40;
+  // wide screens (landscape phones, desktop): two columns, so the panel stays
+  // short, readable and mostly clear of the toasts under the HUD
+  const wide = W >= 760 && W > H;
+  const pw = wide ? Math.min(780, W - 24) : Math.min(400, W - 24);
+  const inner = wide ? Math.min(360, (pw - 60) / 2) : pw - 40;
   const box = new PIXI.Container();
   ov.addChild(box);
+  const colA = new PIXI.Container(), colB = new PIXI.Container();
+  box.addChild(colA, colB);
+  let col = colA;
   const m = d.mastery;
   let y = 0;
 
@@ -63,7 +70,7 @@ export function showResults(scene, d) {
   else title = choice(NICE);
   const tt = fitW(line(title, 31, tcol), inner);
   tt.y = y + 36;
-  box.addChild(tt);
+  col.addChild(tt);
   y += 62;
 
   // ---- this round's stars ----
@@ -73,12 +80,12 @@ export function showResults(scene, d) {
     const x = (i - 1) * 56;
     const empty = makeIcon('star', 46, 0xeadcf0);
     empty.position.set(x, sy + (i === 1 ? -6 : 0));
-    box.addChild(empty);
+    col.addChild(empty);
     if (i < m.got) {
       const s = makeIcon('star', 46, i < m.prevStars ? 0xffd35c : 0xffc21a);
       s.position.copyFrom(empty.position);
       s.scale.set(0);
-      box.addChild(s);
+      col.addChild(s);
       stars.push({ s, i, isNew: i >= m.prevStars });
     }
   }
@@ -89,13 +96,13 @@ export function showResults(scene, d) {
   else starNote = line(`${fmt(t3[m.got] - d.score)} more points for ${m.got + 1} ★`, 14, 0xa08aa8, 0xffffff, 0);
   starNote.y = sy + 40;
   fitW(starNote, inner);
-  box.addChild(starNote);
+  col.addChild(starNote);
   y = sy + 56;
 
   // ---- score (counts up) + near miss ----
   const st = line('Score: 0', 27, PALETTE.text);
   st.y = y + 18;
-  box.addChild(st);
+  col.addChild(st);
   const counter = { v: 0 };
   tween(counter, { v: d.score }, Math.min(900, 300 + d.score / 2), {
     delay: 250,
@@ -110,7 +117,7 @@ export function showResults(scene, d) {
   else { miss = `Best: ${fmt(d.prevBest)} · you're ${fmt(d.prevBest - d.score)} away!`; if (close) mcol = 0xe0596d; }
   const mt = fitW(line(miss, 16, mcol), inner);
   mt.y = y + 48;
-  box.addChild(mt);
+  col.addChild(mt);
   if (close || d.isRecord) tween(mt.scale, { x: mt.scale.x * 1.06, y: mt.scale.y * 1.06 }, 500, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
   y += 64;
 
@@ -123,9 +130,9 @@ export function showResults(scene, d) {
   ct.x = 27;
   coinRow.addChild(ct);
   coinRow.position.set(-coinRow.width / 2 + 10, y + 24);
-  box.addChild(coinRow);
+  col.addChild(coinRow);
   // optional "watch a video: x2 coins" (only where a rewarded ad exists)
-  placeDoubleCoins(box, coinRow, { coins: d.coins, maxW: inner, onDone: () => { ct.text = '+' + fmt(d.coins * 2); } });
+  placeDoubleCoins(col, coinRow, { coins: d.coins, maxW: inner, onDone: () => { ct.text = '+' + fmt(d.coins * 2); } });
   y += 50;
 
   // ---- bonus lines ----
@@ -145,17 +152,27 @@ export function showResults(scene, d) {
   for (const [txt, size, fill, stroke, thick, pulse] of extras) {
     const t = fitW(line(txt, size, fill, stroke, thick), inner);
     t.y = y + 13;
-    box.addChild(t);
+    col.addChild(t);
     if (pulse) tween(t.scale, { x: t.scale.x * 1.06, y: t.scale.y * 1.06 }, 480, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
     y += 26;
   }
   y += 8;
+  const yA = y;
+  if (wide) {
+    // right column: the goal and the buttons
+    col = colB;
+    y = 18;
+    colA.x = -(inner / 2 + 10);
+    colB.x = inner / 2 + 10;
+  }
 
   // ---- next unlock goal ----
+  let leaving = false; // one exit per results panel
   const goal = unlockGoal();
-  const goWardrobe = async (cat) => {
+  // opens the wardrobe on the goal's tab with the piece tried on (focus)
+  const goWardrobe = async (it) => {
     const { WardrobeScene } = await import('./scenes/wardrobe.js');
-    G.go(WardrobeScene, cat ? { cat } : {});
+    G.go(WardrobeScene, it ? { cat: it.cat, focus: it.id } : {});
   };
   if (goal) {
     const gh = 68;
@@ -224,13 +241,12 @@ export function showResults(scene, d) {
     }
     card.eventMode = 'static';
     card.cursor = 'pointer';
-    card.on('pointertap', () => { Sfx.tap(); goWardrobe(it.cat); });
-    box.addChild(card);
+    card.on('pointertap', () => { if (leaving) return; leaving = true; Sfx.tap(); goWardrobe(it); });
+    col.addChild(card);
     y += gh + 14;
   }
 
   // ---- PLAY AGAIN ----
-  let leaving = false;
   const again = () => {
     if (leaving) return;
     leaving = true;
@@ -259,7 +275,7 @@ export function showResults(scene, d) {
     tag.eventMode = 'none';
     wrap.addChild(tag);
   }
-  box.addChild(wrap);
+  col.addChild(wrap);
   tween(wrap.scale, { x: 1.045, y: 1.045 }, 620, { ease: Ease.sineInOut, yoyo: true, repeat: -1, delay: 900 });
   y += bh + 14;
 
@@ -275,13 +291,13 @@ export function showResults(scene, d) {
     },
   });
   games.position.set(-half / 2 - 6, y + sh / 2);
-  box.addChild(games);
+  col.addChild(games);
   const shop = makeButton('Wardrobe', {
     w: half, h: sh, color: PALETTE.purple, fontSize: 19, icon: 'dress',
-    onTap: () => { if (!leaving) { leaving = true; goWardrobe(goal && goal.ready ? goal.item.cat : null); } },
+    onTap: () => { if (!leaving) { leaving = true; goWardrobe(goal && goal.ready ? goal.item : null); } },
   });
   shop.position.set(half / 2 + 6, y + sh / 2);
-  box.addChild(shop);
+  col.addChild(shop);
   const nAfford = affordableCount();
   if (nAfford > 0) {
     const b = new PIXI.Container();
@@ -303,12 +319,20 @@ export function showResults(scene, d) {
   y += sh + 22;
 
   // ---- panel behind, centred ----
-  const ph = y;
+  let ph = y;
+  if (wide) {
+    ph = Math.max(yA, y);
+    // centre the shorter column
+    if (yA < y) colA.y = (y - yA) / 2;
+    else colB.y = (yA - y) / 2;
+  }
   const panel = makePanel(pw, ph, { border: PALETTE.gold });
   panel.position.set(0, ph / 2);
   box.addChildAt(panel, 0);
   box.pivot.set(0, ph / 2);
-  box.position.set(W / 2, H / 2);
+  // tall screens: sit lower so the XP / league toasts under the HUD don't cover the title and stars
+  const top = Math.max((H - ph) / 2, Math.min(H - ph - 10, 196));
+  box.position.set(W / 2, top + ph / 2);
   ov.alpha = 0;
   tween(ov, { alpha: 1 }, 300);
   box.scale.set(0.7);
@@ -327,6 +351,9 @@ export function showResults(scene, d) {
       if (isNew) tween(s, { rotation: Math.PI * 2 }, 520, { ease: Ease.cubicOut });
     });
   });
+
+  // toasts held back by MinigameScene.finish() slide in once the stars are shown
+  delay(1100 + stars.length * 260, () => holdToasts(false));
 
   // celebration
   if (d.isRecord || m.newStars > 0 || (d.rewards && d.rewards.length)) { confetti(W, 50); Sfx.fanfare(); }

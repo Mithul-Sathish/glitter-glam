@@ -255,7 +255,7 @@ registerFeatureInit(() => {
 
 registerMenuPopup({
   id: 'boutique-collect',
-  priority: 40,
+  priority: 90, // coins first: before league results and season news (integration order)
   ready: () => {
     if (!onboarded()) return false;
     const st = boutique();

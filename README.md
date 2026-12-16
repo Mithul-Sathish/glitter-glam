@@ -238,7 +238,8 @@ day).
   **×2** on CrazyGames only. The first one (after 3 rounds) introduces the
   shop with a 50-coin welcome till.
 - Upgrades for coins: Shop Window (+20% per level, 5 levels), Storage
-  (+1 h, 4 levels), Mannequins (up to 4, each shows saved look 1-4).
+  (+1 h, 4 levels), Mannequins (up to 4, each shows saved look 1-4; a
+  "Dress my mannequins" button opens My Look while one stands empty).
 - Clock guard: a clock moved backwards earns nothing until real time catches
   up (a rollback of more than 36 h restarts the timer); a jump forward only
   fills the till to its cap.
@@ -267,6 +268,83 @@ sad face with a tear when neglected).
   `pet:adopt`, `pet:care`, `pet:grow`, `pet:equip` (see `src/events.js`).
   `petForCharacter(ch)` adds the companion beside any character, and
   `drawPet(kind, opts)` draws any pet.
+
+## 💌 Friends & Sharing (challenge links, look codes, Photo Booth)
+
+Viral loops with no server: everything lives in the link or the code
+(`src/viral/`). Only the outfit, a theme, a score and the stylist name are
+encoded (about 40 characters, base64url, checksummed).
+
+- **Challenge a friend**: Style Battle results and the Fashion Show
+  ("Challenge!" sticker) make a link. On CrazyGames it is a portal invite link,
+  elsewhere a `?ch=` URL. Opening it shows a splash ("Mia challenges you!
+  Beat 8.7 ★ in Royal Ball") with her look, then a Style Battle in that theme
+  with her as a rival scored at her rating. Beat her for +120 coins and a
+  "You beat Mia's look!" stamp, then "Send it back!" (or "Rematch!"). The link
+  works for brand-new players too: it skips the guided start, which picks up
+  again afterwards.
+- **Look codes** (`GG-…`): "My look code" in the FRIENDS hub (heart button
+  on the home screen). Anyone can paste one into "Add a friend" to see the
+  look, heart it (once a day per friend) or battle it. Friends are saved on
+  this device only (up to 24).
+- **Photo Booth**: pick a pose (wave, hands on hips, peace, yay…), a backdrop
+  (or the challenge theme), drag and resize stickers, pick a frame, then SNAP.
+  The share card shows the game title and can be shared (Web Share), copied as
+  a challenge link, or saved as a PNG where the browser allows it.
+- **Stylist name**: a "Sign it" box on every share sheet (or the FRIENDS
+  hub), filtered with a client-side word list and never a real name. It signs
+  your links and cards.
+- Rewards: +30 coins for the first share each day, +15 for the first heart
+  each day (not during the guided start). Copying uses the clipboard inside the
+  tap, with a press-and-hold text box as the fallback.
+- Decoding is defensive: size limits, checksum, unknown items dropped, names
+  re-filtered. Links are read once, then removed from the address bar.
+- Events: `challenge:start`, `challenge:end`, `share:sent`, `friend:add`,
+  `friend:heart`, `social:name`, `photo:snap`. APIs: `challengeLink()`,
+  `lookLink()`, `stylistName()` (`src/viral/social.js`), `buildCard()` /
+  `cardCanvas()` (`src/viral/card.js`), `createCharacter(..., { pose })`, and
+  `createLocalRoom({ challenger })` for a fixed-look rival.
+
+## ⭐ Minigame mastery & "one more round"
+
+Every minigame round ends on a results panel built to send her straight back
+in (`src/results.js`, logic in `src/mastery.js`):
+
+- **Giant PLAY AGAIN** (Enter / Space on desktop), with Games and Wardrobe
+  underneath (the Wardrobe button shows how many pieces she can buy now).
+- **Near-miss messaging**: "Sooo close!", "Best: 700 · you're 60 away!", or
+  "You beat your old best by 85!".
+- **Next unlock**: "68 more coins to unlock Ruby Heels" with a bar that fills
+  from the coins before the round to now. The goal is the cheapest piece she
+  can't afford yet (favouring the categories she owns least) and stays the
+  same until she buys it; tapping it opens the Wardrobe with it tried on.
+- **Mastery stars**: 1-3 stars per game by score (thresholds in
+  `STAR_SCORES`), popping in one by one, plus "40 more points for 2 ★". The
+  star total (max 18) pays one-time rewards at 2, 4, 6, 9, 12, 15 and 18 stars:
+  coins, Glitter Dust and gift Glam Capsules. The game hub shows each game's
+  stars, best score and a NEW ribbon. Its star track opens the full reward
+  list, and any rewards she has reached are paid when she opens the hub.
+- **Daily Featured Game**: one game a day pays ×2 coins. It is chosen from the
+  local date, so every game takes its turn once every 6 days. The hub card and
+  the home-screen Minigames card wear a "×2 TODAY" ribbon.
+- **Warm-up first round**: the first play of each game is gentler, and the
+  intro card says so:
+  - Star Catch: slower stars, fewer clouds, more gems.
+  - Memory: a free 2-second peek at every card.
+  - Bubble Pop: fewer thorns, more of the target colour.
+  - Runway Rhythm: wider timing windows and a gentler speed ramp.
+  - Style Rush: starts with 4 big cards.
+  - Encore: slower playback.
+- **Juice** (`src/juice.js`): each streak hit plays a note one step higher.
+  Milestones get a big call-out ("×10 COMBO!", "×5 STREAK!", "×3 IN A ROW!",
+  "×3 FLAWLESS!"), an arpeggio and a small screen shake. Memory adds "LUCKY!" and
+  "PERFECT GAME!", and Encore adds "PERFECT!" for each clean round. The best
+  streak is shown on the results panel.
+- XP and league toasts wait until the stars have popped in. On wide screens the
+  panel uses two columns so it stays readable.
+- Events: `mastery:star`, `mastery:reward`. `game:end` also carries `stars`,
+  `newStars` and `featured`. Subclasses of `MinigameScene` can read `this.easy`
+  and call `this.hitStreak(n, opts)`.
 
 ## Desktop & portal readiness
 

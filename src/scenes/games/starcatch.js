@@ -62,7 +62,8 @@ export class StarCatchScene extends MinigameScene {
   spawn() {
     const { W } = this;
     const roll = Math.random();
-    const kind = roll < 0.09 ? 'gem' : roll < 0.22 ? 'cloud' : 'star';
+    // first round (warm-up): more gems, fewer storm clouds, slower fall
+    const kind = this.easy ? (roll < 0.12 ? 'gem' : roll < 0.18 ? 'cloud' : 'star') : (roll < 0.09 ? 'gem' : roll < 0.22 ? 'cloud' : 'star');
     const c = new PIXI.Container();
     const g = new PIXI.Graphics();
     let r = rand(22, 34);
@@ -109,7 +110,7 @@ export class StarCatchScene extends MinigameScene {
     c.cursor = 'pointer';
     const item = {
       c, kind,
-      vy: rand(1.6, 2.6) + (45000 - this.timeLeft) / 22000, // speeds up over the round
+      vy: (rand(1.6, 2.6) + (45000 - this.timeLeft) / 22000) * (this.easy ? 0.72 : 1), // speeds up over the round
       vr: rand(-0.03, 0.03),
       sway: kind === 'cloud' ? 0 : rand(0.3, 1),
       swayT: rand(0, 9),
@@ -136,13 +137,13 @@ export class StarCatchScene extends MinigameScene {
     this.comboT = 2000;
     const mult = 1 + Math.min(4, Math.floor(this.combo / 5));
     const pts = (item.kind === 'gem' ? 50 : 10) * mult;
-    Sfx.pop();
+    // rising-pitch streak note; every 5 catches a big "×10 COMBO!" + shake
+    const milestone = this.hitStreak(this.combo, { every: 5, word: 'COMBO', shakePower: 4 });
     if (item.kind === 'gem') Sfx.sparkle();
     sparkleBurst(gp.x, gp.y, { n: item.kind === 'gem' ? 18 : 8, colors: item.kind === 'gem' ? [0xff6fb5, 0xffffff, 0xffc0e2] : undefined });
     this.addScore(pts, gp.x, gp.y);
-    if (this.combo > 0 && this.combo % 5 === 0) {
+    if (milestone) {
       this.comboText.text = `combo ×${mult}!`;
-      Sfx.perfect();
       tween(this.comboText.scale, { x: 1.3, y: 1.3 }, 140, { onDone: () => tween(this.comboText.scale, { x: 1, y: 1 }, 200) });
     }
     tween(item.c.scale, { x: 1.5, y: 1.5 }, 130, { ease: Ease.quadOut });
@@ -312,7 +313,7 @@ export class StarCatchScene extends MinigameScene {
       if (sh.c.x < -120 || sh.c.x > this.W + 120) { sh.c.destroy({ children: true }); this.shooters.splice(i, 1); }
     }
     this.spawnT -= ms;
-    this.spawnEvery = 800 - (45000 - this.timeLeft) / 90; // up to ~2x spawn rate
+    this.spawnEvery = (this.easy ? 700 : 800) - (45000 - this.timeLeft) / (this.easy ? 120 : 90); // up to ~2x spawn rate
     if (this.spawnT <= 0) {
       this.spawn();
       this.spawnT = this.spawnEvery * rand(0.7, 1.3);

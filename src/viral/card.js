@@ -50,7 +50,7 @@ export const BACKDROPS = [
   { id: 'royal', name: 'Royal Hall', swatch: 0x7a4ab0 },
 ];
 
-function drawBackdrop(id, theme) {
+export function drawBackdrop(id, theme) {
   const c = new PIXI.Container();
   const g = new PIXI.Graphics();
   c.addChild(g);
@@ -298,7 +298,7 @@ export const FRAMES = [
   { id: 'none', name: 'No frame', swatch: 0xe9d4e4 },
 ];
 
-function drawFrame(id) {
+export function drawFrame(id) {
   const g = new PIXI.Graphics();
   const ring = (w, col, a = 1, inset = 0) => {
     g.beginFill(col, a);

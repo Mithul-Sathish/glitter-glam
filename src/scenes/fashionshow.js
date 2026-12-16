@@ -14,6 +14,7 @@ import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
 import { placeDoubleCoins } from '../adui.js';
+import { showShareSticker } from '../viral/challenge.js';
 import { rand, randi, choice, shuffle, fmt, darken, lighten, mixColor } from '../util.js';
 
 const NPC_NAMES = ['Bella', 'Coco', 'Ruby', 'Luna', 'Mimi', 'Star', 'Posie', 'Violet'];
@@ -593,6 +594,7 @@ export class FashionShowScene {
     });
     home.position.set(pw * 0.22, 66);
     panel.addChild(home);
+    showShareSticker(panel, pw, 250, { rating: mine.rating }); // "Challenge!" link (src/viral/challenge.js)
     // Keep the reward panel clear of the score cards on every screen shape.
     const rowsBottom = rowsC.y + 3 * 56 + 28;
     let pk = 1;

@@ -820,10 +820,12 @@ export function homePet(scene) {
   if (!kind || !scene.char || scene.char.destroyed || !scene.root || scene.root.destroyed) return;
   const r = scene.root;
   const charH = (scene.charScale || 0.5) * 560;
-  const size = Math.max(64, Math.min(150, charH * 0.36));
-  const side = scene.portrait ? -1 : 1;
-  const x = scene.char.x + side * charH * 0.38;
+  let size = Math.max(64, Math.min(150, charH * 0.36));
+  let side = scene.portrait ? -1 : 1;
+  let x = scene.char.x + side * charH * 0.38;
   const y = scene.floorY + 2;
+  // the home screen can pick a spot clear of its button rails: { x, side, size }
+  if (scene.petSpot) { const s = scene.petSpot(size); if (s) ({ x, side, size } = s); }
   const c = new PIXI.Container();
   c.position.set(x, y);
   const pt = drawMyPet(kind, { size });

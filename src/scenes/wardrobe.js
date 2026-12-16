@@ -136,6 +136,9 @@ export class WardrobeScene {
 
     this.hud = makeHUD(W);
     r.addChild(this.hud);
+    // opened from a minigame's "next unlock" card: try that piece on right away
+    const focus = this.params.focus && byId[this.params.focus];
+    if (focus && focus.cat === this.cat && !isOwned(focus.id)) this.onCardTap(focus);
 
     // mouse wheel anywhere over the grid, even if Pixi misses it
     this.wheelHandler = (e) => {

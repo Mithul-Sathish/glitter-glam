@@ -7,3 +7,5 @@ import './capsule.js'; // Glam Capsule machine: side button (free capsule timer)
 import './pass.js'; // Glam Pass: season track, Glam XP, weekly/daily quests, titles
 import './league.js'; // Weekly Style Leagues: 20-stylist groups, Glam Points, promotion/demotion, week results
 import './boutique.js'; // My Boutique (idle coins, welcome-back popup) + Pets (imports ./pets.js: companions, daily care)
+import './viral/plugin.js'; // Friends & Sharing: FRIENDS side button (look codes, challenge links, Photo Booth)
+import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-reward ribbon on the home Minigames card

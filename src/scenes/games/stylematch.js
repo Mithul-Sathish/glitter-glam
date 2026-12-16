@@ -70,14 +70,15 @@ export class StyleMatchScene extends MinigameScene {
   newRound(first = false) {
     const { W, H } = this;
     this.grid.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const n = Math.min(12, 6 + Math.floor(this.streak / 3)); // grid grows with streak
+    // grid grows with streak; the first round of the game (warm-up) starts with 4 big cards
+    const n = Math.min(12, (this.easy ? 4 : 6) + Math.floor(this.streak / (this.easy ? 2 : 3)));
     const styles = shuffle(STYLES).slice(0, n);
     this.target = choice(styles);
     this.promptText.text = 'Find the ' + this.target.name + '!';
     tween(this.ribbon.scale, { x: 1.06, y: 1.06 }, 140, { onDone: () => tween(this.ribbon.scale, { x: 1, y: 1 }, 200) });
     this.roundStart = performance.now();
 
-    const cols = W > H ? 4 : 3;
+    const cols = W > H ? 4 : n <= 4 ? 2 : 3;
     const rows = Math.ceil(n / cols);
     const areaTop = 150;
     const areaH = H - areaTop - 20;
@@ -131,7 +132,8 @@ export class StyleMatchScene extends MinigameScene {
       const speedBonus = Math.max(0, Math.round(30 - reactMs / 100));
       this.streak++;
       const pts = 25 + speedBonus + Math.min(25, this.streak * 2);
-      Sfx.match();
+      // rising-pitch streak note; every 5 a big "×5 STREAK!" + shake
+      this.hitStreak(this.streak, { every: 5, word: 'STREAK', color: 0xfff3b0, stroke: 0x1a6a38, shakePower: 4 });
       sparkleBurst(gp.x, gp.y, { n: 12, colors: [0xffffff, st.color, 0xffe08a] });
       this.addScore(pts, gp.x, gp.y);
       if (reactMs < 1500) floatText(gp.x, gp.y - 44, 'FAST! ⚡', { size: 20, fill: 0xffe08a, stroke: 0x1a6a38 });

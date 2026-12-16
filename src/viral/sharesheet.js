@@ -26,9 +26,9 @@ function shell(id, border = '#ff5f9e') {
   if (openSheet && openSheet.isConnected) openSheet.remove();
   const wrap = document.createElement('div');
   wrap.id = id;
-  wrap.style.cssText = `position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(60,10,56,.62);font-family:${FONT};touch-action:auto;overflow:auto;-webkit-user-select:none;user-select:none;opacity:0;transition:opacity .18s`;
+  wrap.style.cssText = `position:fixed;inset:0;z-index:30;display:flex;padding:10px;box-sizing:border-box;background:rgba(60,10,56,.62);font-family:${FONT};touch-action:auto;overflow:auto;-webkit-user-select:none;user-select:none;opacity:0;transition:opacity .18s`;
   const card = document.createElement('div');
-  card.style.cssText = `position:relative;background:linear-gradient(#fff,#fff4fa);border:4px solid ${border};border-radius:26px;padding:16px 16px 14px;width:min(94vw,420px);box-sizing:border-box;color:#8a3060;text-align:center;margin:10px;box-shadow:0 10px 0 rgba(120,30,90,.25);transform:scale(.9);transition:transform .22s cubic-bezier(.3,1.6,.5,1)`;
+  card.style.cssText = `position:relative;background:linear-gradient(#fff,#fff4fa);border:4px solid ${border};border-radius:26px;padding:16px 16px 14px;width:min(94vw,420px);box-sizing:border-box;color:#8a3060;text-align:center;margin:auto;box-shadow:0 10px 0 rgba(120,30,90,.25);transform:scale(.9);transition:transform .22s cubic-bezier(.3,1.6,.5,1)`;
   wrap.appendChild(card);
   document.body.appendChild(wrap);
   requestAnimationFrame(() => { wrap.style.opacity = '1'; card.style.transform = 'scale(1)'; });
@@ -124,7 +124,7 @@ export function openShareSheet(opts) {
   let img = null;
   if (opts.canvas) {
     try {
-      img = el('img', 'display:block;margin:6px auto 4px;max-width:78%;max-height:34vh;border-radius:14px;box-shadow:0 4px 12px rgba(120,30,90,.3);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto');
+      img = el('img', `display:block;margin:6px auto 4px;max-width:78%;max-height:${window.innerHeight < 520 ? 22 : 34}vh;border-radius:14px;box-shadow:0 4px 12px rgba(120,30,90,.3);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto`);
       img.alt = 'Glitter & Glam picture';
       img.src = opts.canvas.toDataURL('image/png');
       card.appendChild(img);

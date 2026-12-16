@@ -45,6 +45,17 @@
 //   'pet:care'      { kind, action, hap }       daily care done: action 'feed'|'play'
 //   'pet:grow'      { kind, stage }             a pet grew up (1 teen, 2 grown-up)
 //   'pet:equip'     { kind }                    the companion pet changed (pet care coins use source 'pets')
+//   'challenge:start' { from, theme, rating }   a friend's challenge link was accepted (src/viral/challenge.js)
+//   'challenge:end' { from, beat, mine, theirs, theme, coins }  a challenge battle finished (coins source 'challenge')
+//   'share:sent'    { kind, method, coins }     a link/code/photo was copied or shared (kind 'challenge'|'look'|'photo')
+//   'friend:add'    { name, from }              a look code or link added a friend card (from 'challenge'|'link'|'code')
+//   'friend:heart'  { name, hearts, coins }     a friend's look was hearted (share/heart coins use source 'social')
+//   'social:name'   { name }                    the stylist name changed (src/viral/social.js stylistName())
+//   'photo:snap'    { pose, backdrop, frame, stickers }  a Photo Booth picture was taken
+//   'mastery:star'  { gameId, stars, prev, total }  a minigame earned new mastery star(s) (src/mastery.js)
+//   'mastery:reward' { at, reward, capsule }    a star-total reward was paid (coins source 'mastery';
+//                   capsule = openCapsule('gift') result or null). 'game:end' also carries
+//                   stars (this game's 0-3), newStars and featured (today's x2 coins game)
 
 const handlers = {};
 

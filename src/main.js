@@ -14,6 +14,7 @@ import { floatText } from './effects.js';
 import { emit } from './events.js';
 import { startFeatures } from './features.js';
 import './plugins.js';
+import { viralBoot } from './viral/challenge.js';
 
 const app = new PIXI.Application({
   resizeTo: window,
@@ -107,7 +108,11 @@ function startGame() {
   const sdk = portalReady();
   if (sdk) { loadingStart(); reconcileCloudSave(); }
   startFeatures();
-  mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
+  // opened from a friend's challenge / look link: her splash first (src/viral/challenge.js)
+  let viral = null;
+  try { viral = viralBoot(); } catch (e) { console.warn('[viral] boot', e); }
+  if (viral) mount(viral.scene, viral.params);
+  else mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
   if (sdk) loadingStop();
   // Hide the HTML splash.
   const splash = document.getElementById('splash');
