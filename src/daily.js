@@ -4,7 +4,7 @@
 
 import { G } from './game.js';
 import { save, persist, earnCoins, ownItem, isOwned, level, todayStats } from './save.js';
-import { ITEMS, byId, DYES, isMythic } from './items.js';
+import { ITEMS, byId, DYES, isMythic, isCapsule } from './items.js';
 import { GAME_NAMES } from './mythic.js';
 import { makePanel, makeButton, makeIcon, iconButton, textStyle, PALETTE } from './ui.js';
 import { confetti, coinFly, sparkleBurst, floatText } from './effects.js';
@@ -49,7 +49,7 @@ export function claimDaily() {
   let coins = REWARDS[day - 1] + Math.min(10, level()) * 5;
   let gift = null;
   if (day === 7) {
-    const pool = ITEMS.filter((it) => !isMythic(it) && it.rar <= 3 && it.lvl <= level() + 1 && !isOwned(it.id));
+    const pool = ITEMS.filter((it) => !isMythic(it) && !isCapsule(it) && it.rar <= 3 && it.lvl <= level() + 1 && !isOwned(it.id));
     if (pool.length) { gift = choice(pool); ownItem(gift.id, 'daily'); } else coins += 150;
   }
   earnCoins(coins, { countToday: false, source: 'daily' });

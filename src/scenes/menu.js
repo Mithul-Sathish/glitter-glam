@@ -3,7 +3,8 @@
 
 import { G } from '../game.js';
 import { emit } from '../events.js';
-import { sideButtons, runMenuPopups } from '../features.js';
+import { sideButtons, runMenuPopups, popupsHeld } from '../features.js';
+import { isPortal } from '../portal.js';
 import { save, persist, level, rankFor } from '../save.js';
 import { dailyState, dailyPending, openDailyPanel, todayStr } from '../daily.js';
 import { openRankings } from '../rankings.js';
@@ -19,6 +20,16 @@ import { sparkleBurst, floatHearts } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx, setSoundEnabled, soundEnabled } from '../sound.js';
 import { rand, choice, darken, lighten, fmt, mixColor } from '../util.js';
+import { battleStats, themeCrowns } from '../battle/stats.js';
+
+/** Live subtitle for the Style Battle hero card. */
+function battleCardSub() {
+  const st = battleStats();
+  if (!st.played) return 'NEW! Dress for the theme';
+  if (st.streak >= 2) return `🔥 ${st.streak} wins in a row!`;
+  const cr = themeCrowns();
+  return `${fmt(st.wins)} wins • ${cr.won}/${cr.total} crowns`;
+}
 
 export class MenuScene {
   constructor(params) { this.params = params; this.ambient = true; this.t = 0; }
@@ -69,7 +80,7 @@ export class MenuScene {
     r.addChild(this.bokeh);
 
     // ---------- boutique floor ----------
-    const floorY = portrait ? H - 3 * 92 - 92 : H * 0.84;
+    const floorY = portrait ? H - 3 * 92 - 92 - 34 : H * 0.84; // room for 4 cards (Style Battle hero + 3)
     this.floorY = floorY;
     const floor = new PIXI.Graphics();
     if (!portrait) {
@@ -187,6 +198,10 @@ export class MenuScene {
     const total = ITEMS.length;
     const cardDefs = [
       {
+        label: 'Style Battle', sub: battleCardSub(), icon: 'trophy', color: 0xff3d8a, hero: true,
+        go: async () => (await import('../battle/scene.js')).StyleBattleScene,
+      },
+      {
         label: 'Minigames', sub: '6 sparkly games • earn coins', icon: 'star', color: PALETTE.pink,
         go: async () => (await import('./gamehub.js')).GameHubScene,
       },
@@ -200,14 +215,22 @@ export class MenuScene {
       },
     ];
     const cw = portrait ? Math.min(352, W * 0.9) : Math.min(400, W * 0.36);
-    const chh = portrait ? 82 : 96;
-    const gap = portrait ? 10 : 18;
+    // the Style Battle hero card is taller; the rest share the remaining room
+    const cardHs = cardDefs.map((d) => (d.hero ? (portrait ? 90 : 108) : (portrait ? 62 : 80)));
+    const gap = portrait ? 7 : 14;
+    const stack = cardHs.reduce((a, b) => a + b, 0) + gap * (cardDefs.length - 1);
+    const fitK = portrait ? 1 : Math.min(1, (H - 84) / stack);
     const cardsX = portrait ? W / 2 : W * 0.71;
-    const cardsY0 = portrait ? floorY + 66 : H / 2 - (chh + gap);
+    const cardsTop = portrait ? floorY + 25 : Math.max(66, H / 2 - (stack * fitK) / 2 + 12);
+    let cardY = cardsTop;
     cardDefs.forEach((def, i) => {
+      const chh = cardHs[i] * fitK;
       const card = this.makeCard(def, cw, chh);
-      card.position.set(cardsX, cardsY0 + i * (chh + gap));
+      card.position.set(cardsX, cardY + chh / 2);
+      cardY += chh + gap * fitK;
       r.addChild(card);
+      card.cardId = def.label; // lets plug-ins point at a card (e.g. the onboarding guide)
+      (this.cards || (this.cards = [])).push(card);
       card.scale.set(0);
       tween(card.scale, { x: 1, y: 1 }, 420, { delay: 120 + i * 100, ease: Ease.backOut });
     });
@@ -232,7 +255,11 @@ export class MenuScene {
     r.addChild(chips);
 
     // ---------- daily rewards + rankings + save ----------
-    this.sidePos = portrait ? { x: W - 42, y: titleY + 150 } : { x: W - 48, y: H - 272 };
+    // (bottom = lowest button centre that keeps its label clear of the cards / sound row;
+    //  extra plug-in buttons grow the rail upward in landscape, then into a 2nd column)
+    this.sidePos = portrait
+      ? { x: W - 42, y: titleY + 150, top: titleY + 150, bottom: floorY - 41 }
+      : { x: W - 48, y: H - 272, top: 84, bottom: H - 116 };
     this.buildSideButtons();
 
     // ---------- sound + theme toggles ----------
@@ -244,7 +271,8 @@ export class MenuScene {
     sv.position.set(W - 44 - 116, H - 44);
     r.addChild(sv);
     // account button, only when online play is set up (see src/config.js)
-    if (onlineEnabled()) {
+    // (hidden on CrazyGames: the portal has its own accounts and wants no third-party logins)
+    if (onlineEnabled() && !isPortal()) {
       const drawAcct = () => {
         if (this.acct && !this.acct.destroyed) this.acct.destroy({ children: true });
         if (!this.root || this.root.destroyed) return;
@@ -265,7 +293,7 @@ export class MenuScene {
     // subtle nudge
     const hint = new PIXI.Text(this.hintText(), textStyle(15, 0xffffff, 0xd66d9e, 3));
     hint.anchor.set(0.5);
-    hint.position.set(portrait ? W / 2 : W * 0.71, portrait ? H - 12 : cardsY0 + 3 * (chh + gap) + 40);
+    hint.position.set(portrait ? W / 2 : W * 0.71, portrait ? H - 12 : Math.min(H - 12, cardY + 18));
     if (hint.width > W - 110) hint.scale.set((W - 110) / hint.width);
     hint.alpha = 0.9;
     r.addChild(hint);
@@ -274,7 +302,9 @@ export class MenuScene {
     r.addChild(this.hud);
 
     // Once a day, greet the player with their attendance reward.
-    if (dailyState().claimable && MenuScene.greeted !== todayStr()) {
+    if (popupsHeld()) {
+      // first session: nothing pops over the guided onboarding
+    } else if (dailyState().claimable && MenuScene.greeted !== todayStr()) {
       MenuScene.greeted = todayStr();
       openDailyPanel(this, () => { this.buildSideButtons(); runMenuPopups(this); });
     } else {
@@ -287,24 +317,38 @@ export class MenuScene {
     if (!this.root || this.root.destroyed) return;
     if (this.sideBox && !this.sideBox.destroyed) this.sideBox.destroy({ children: true });
     const box = new PIXI.Container();
-    const { x, y } = this.sidePos;
-    const add = (kind, color, label, dy, badge, fn) => {
-      const b = iconButton(kind, 50, color, fn);
+    const { top = this.sidePos.y, bottom = this.sidePos.y + 3 * 78 } = this.sidePos;
+    const count = 2 + sideButtons.length;
+    let step = 78, size = 50, y = this.sidePos.y;
+    if (!this.portrait) {
+      // landscape: keep the usual spot, grow upward, then squeeze a little
+      const span = Math.max(0, bottom - top);
+      if ((count - 1) * step > span && span / (count - 1) >= 60) { step = span / (count - 1); size = 46; }
+      y = Math.max(top, Math.min(this.sidePos.y, bottom - (count - 1) * step));
+    }
+    // whatever still doesn't fit goes into a second column
+    const rows = Math.max(1, Math.floor((Math.max(bottom, y) - y) / step + 0.001) + 1);
+    let slot = 0;
+    const add = (kind, color, label, _dy, badge, fn) => {
+      const x = this.sidePos.x - Math.floor(slot / rows) * 62;
+      const dy = (slot % rows) * step;
+      slot++;
+      const b = iconButton(kind, size, color, fn);
       b.position.set(x, y + dy);
       box.addChild(b);
       const t = new PIXI.Text(label, textStyle(11, 0xffffff, darken(color, 0.35), 3));
       t.anchor.set(0.5);
-      t.position.set(x, y + dy + 35);
+      t.position.set(x, y + dy + size * 0.7);
       box.addChild(t);
       if (badge > 0) {
         const bg = new PIXI.Graphics();
         bg.beginFill(0xe8263f); bg.drawCircle(0, 0, 11); bg.endFill();
         bg.lineStyle({ width: 2, color: 0xffffff }); bg.drawCircle(0, 0, 11); bg.lineStyle(0);
-        bg.position.set(x + 19, y + dy - 19);
+        bg.position.set(x + size * 0.38, y + dy - size * 0.38);
         box.addChild(bg);
         const bt = new PIXI.Text(String(badge), textStyle(13, 0xffffff, 0xe8263f, 0));
         bt.anchor.set(0.5);
-        bt.position.set(x + 19, y + dy - 19);
+        bt.position.set(x + size * 0.38, y + dy - size * 0.38);
         box.addChild(bt);
         tween(b.scale, { x: 1.1, y: 1.1 }, 600, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
       }
@@ -371,6 +415,40 @@ export class MenuScene {
     chev.position.set(w / 2 - h * 0.34, 0);
     c.addChild(chev);
 
+    let textMaxW = w / 2 - h * 0.6 - (-w / 2 + h * 0.95);
+    if (def.hero) {
+      // the headline mode: glowing halo + a bouncing PLAY pill instead of the chevron
+      chev.visible = false;
+      const halo = new PIXI.Graphics();
+      halo.beginFill(def.color, 0.45);
+      halo.drawRoundedRect(-w / 2 - 7, -h / 2 - 7, w + 14, h + 14, h / 2.6 + 7);
+      halo.endFill();
+      c.addChildAt(halo, 0);
+      tween(halo, { alpha: 0.25 }, 800, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
+      const pw = h * 0.8, ph = h * 0.38;
+      const play = new PIXI.Container();
+      const pg = new PIXI.Graphics();
+      pg.beginFill(darken(PALETTE.gold, 0.35), 0.6);
+      pg.drawRoundedRect(-pw / 2, -ph / 2 + 3, pw, ph, ph / 2);
+      pg.endFill();
+      pg.beginFill(PALETTE.gold);
+      pg.drawRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+      pg.endFill();
+      pg.beginFill(0xffffff, 0.35);
+      pg.drawRoundedRect(-pw / 2 + 5, -ph / 2 + 3, pw - 10, ph * 0.4, ph * 0.2);
+      pg.endFill();
+      play.addChild(pg);
+      const pt = new PIXI.Text('PLAY', textStyle(ph * 0.55, 0xffffff, darken(PALETTE.gold, 0.4), 3));
+      pt.anchor.set(0.5);
+      play.addChild(pt);
+      play.position.set(w / 2 - pw / 2 - h * 0.16, 0);
+      tween(play.scale, { x: 1.1, y: 1.1 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
+      c.addChild(play);
+      textMaxW = w / 2 - pw - h * 0.22 - (-w / 2 + h * 0.95);
+    }
+    if (name.width > textMaxW) name.scale.set(textMaxW / name.width);
+    if (sub.width > textMaxW) sub.scale.set(textMaxW / sub.width);
+
     c.eventMode = 'static';
     c.cursor = 'pointer';
     c.on('pointerover', () => { killTweensOf(c.scale); tween(c.scale, { x: 1.035, y: 1.035 }, 140, { ease: Ease.quadOut }); });
@@ -436,7 +514,7 @@ export class MenuScene {
     if (save.plays === 0) return 'Play minigames to earn coins for fabulous outfits!';
     if (dailyPending() > 0) return 'A daily reward is ready to claim!';
     if (save.owned.length < 6) return 'Visit the Wardrobe — new styles are waiting!';
-    if (save.shows === 0) return 'Try the Fashion Show and wow the judges!';
+    if (save.shows === 0) return 'Try Style Battle — dress for the theme and win!';
     const goal = nextMythicGoal();
     if (goal && level() >= 6) return `Next Mythic: ${goal.item.name} — trials ${goal.rep.done}/${goal.rep.total}`;
     return `Level ${level()} ${rankFor().name} — keep sparkling!`;

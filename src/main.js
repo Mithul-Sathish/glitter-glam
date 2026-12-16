@@ -5,8 +5,12 @@ import { updateTweens, tween, Ease } from './tween.js';
 import { updateEffects, fxLayer, ambientSparkle } from './effects.js';
 import { initSound, setSoundEnabled } from './sound.js';
 import { save } from './save.js';
-import { portalInit } from './portal.js';
+import { portalInit, isPortal, portalReady, loadingStart, loadingStop } from './portal.js';
+import { reconcileCloudSave } from './cloudsave.js';
 import { MenuScene } from './scenes/menu.js';
+import { OnboardingScene } from './scenes/onboarding.js';
+import { needsOnboarding } from './onboarding.js';
+import { floatText } from './effects.js';
 import { emit } from './events.js';
 import { startFeatures } from './features.js';
 import './plugins.js';
@@ -48,7 +52,7 @@ app.stage.addChild(fxLayer);
 
 setSoundEnabled(save.sound !== false);
 initSound();
-portalInit();
+const portalBoot = portalInit(); // loads the CrazyGames SDK on CrazyGames only
 
 let current = null;
 let switching = false;
@@ -95,11 +99,33 @@ G.go = (SceneClass, params) => {
 };
 
 // Start plug-in features (see src/plugins.js), then the first scene.
-startFeatures();
-mount(MenuScene, {});
-// Hide the HTML splash.
-const splash = document.getElementById('splash');
-if (splash) splash.classList.add('hidden');
+// Brand-new players get the first-session flow (src/scenes/onboarding.js).
+let booted = false;
+function startGame() {
+  if (booted) return;
+  booted = true;
+  const sdk = portalReady();
+  if (sdk) { loadingStart(); reconcileCloudSave(); }
+  startFeatures();
+  mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
+  if (sdk) loadingStop();
+  // Hide the HTML splash.
+  const splash = document.getElementById('splash');
+  if (splash) splash.classList.add('hidden');
+}
+if (isPortal()) {
+  // Give the SDK (and its cloud save) up to 1.5 s, then start regardless.
+  portalBoot.then(startGame);
+  setTimeout(startGame, 1500);
+  portalBoot.then((ok) => {
+    // a slow SDK: reconcile now; a richer cloud save rebuilds the home screen
+    if (!ok || !reconcileCloudSave()) return;
+    if (current && (current instanceof MenuScene || current instanceof OnboardingScene)) G.go(MenuScene);
+    setTimeout(() => floatText(G.W / 2, G.H * 0.3, 'Welcome back! Progress restored', { size: 26, fill: 0xffe08a, dur: 2400 }), 700);
+  });
+} else {
+  startGame();
+}
 
 // ---------- main loop ----------
 app.ticker.add(() => {
@@ -122,7 +148,12 @@ function onResize() {
     app.resize();
     applyScale();
     if (!current) return;
-    if (Math.abs(G.W - current.builtW) < 4 && Math.abs(G.H - current.builtH) < 4) return;
+    if (Math.abs(G.W - current.builtW) < 4 && Math.abs(G.H - current.builtH) < 4) {
+      // back to the size it was built for: undo any earlier letterboxing
+      current.root.scale.set(1);
+      current.root.position.set(0, 0);
+      return;
+    }
     if (current.resizeMode === 'scale') {
       // Keep the running scene; letterbox-scale it into the new viewport.
       const s = Math.min(G.W / current.builtW, G.H / current.builtH);

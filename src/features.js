@@ -14,6 +14,10 @@
 //
 //   registerFeatureInit(fn)
 //       Run once at startup, after the save is loaded (listen to events here).
+//
+//   registerPopupHold(fn) / popupsHeld()
+//       fn() returns true while NO home-screen popup may open (e.g. during the
+//       first-session onboarding). The menu's daily greeting honours it too.
 
 export const sideButtons = [];
 export const menuPopups = [];
@@ -34,6 +38,12 @@ export function registerMenuPopup(def) {
   menuPopups.sort((a, b) => b.priority - a.priority);
 }
 
+const holds = [];
+export function registerPopupHold(fn) { holds.push(fn); }
+export function popupsHeld() {
+  return holds.some((fn) => { try { return !!fn(); } catch (e) { return false; } });
+}
+
 export function registerFeatureInit(fn) {
   if (started) { try { fn(); } catch (e) { console.warn('[features] init', e); } }
   else inits.push(fn);
@@ -48,7 +58,7 @@ export function startFeatures() {
 /** Show the queued menu popups one after another (called by MenuScene). */
 let popupBusy = false;
 export function runMenuPopups(scene) {
-  if (popupBusy) return;
+  if (popupBusy || popupsHeld()) return;
   const shown = new Set(); // each popup at most once per visit to the menu
   const next = () => {
     if (!scene.root || scene.root.destroyed) { popupBusy = false; return; }

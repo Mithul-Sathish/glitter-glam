@@ -4,7 +4,8 @@
 import { emit } from '../events.js';
 import { G } from '../game.js';
 import { save, earnCoins, recordScore, level, useBoost } from '../save.js';
-import { gameplayStart, gameplayStop, happytime } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
+import { placeDoubleCoins } from '../adui.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { sparkleBurst, coinFly, confetti, floatText } from '../effects.js';
 import { tween, Ease, delay } from '../tween.js';
@@ -251,6 +252,8 @@ export class MinigameScene {
     coinRow.addChild(ct);
     coinRow.position.set(W / 2 - coinRow.width / 2 + 10, H / 2 - 22);
     ov.addChild(coinRow);
+    // optional "watch a video: ×2 coins" (only where a rewarded ad exists)
+    placeDoubleCoins(ov, coinRow, { coins, maxW: pw - 40, onDone: () => { ct.text = '+' + fmt(coins * 2); } });
 
     if (boosted) {
       const bst = new PIXI.Text('✨ ×2 welcome bonus! ✨', textStyle(17, 0xffffff, 0xe0742a, 4));
@@ -278,7 +281,7 @@ export class MinigameScene {
 
     const again = makeButton('Play again', {
       w: pw * 0.42, h: 58, color: PALETTE.mint, fontSize: 20,
-      onTap: () => G.go(this.constructor),
+      onTap: () => midgameAd().then(() => G.go(this.constructor)),
     });
     again.position.set(W / 2 - pw * 0.23, H / 2 + 80);
     ov.addChild(again);

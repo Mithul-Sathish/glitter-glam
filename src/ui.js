@@ -413,6 +413,24 @@ export function makeIcon(kind, size = 32, color) {
     case 'sparkle':
       g.beginFill(color || 0xffffff); drawSparkle(g, 0, 0, s); g.endFill();
       break;
+    case 'capsule': {
+      // a capsule-toy ball: coloured top half, clear bottom half, a seam band
+      const top = color || 0xff5f9e;
+      const white = top === 0xffffff;
+      g.beginFill(white ? 0xffffff : 0xfff6fa, white ? 0.45 : 1);
+      g.arc(0, 0, s * 0.92, 0, Math.PI); g.closePath();
+      g.endFill();
+      g.beginFill(top);
+      g.arc(0, 0, s * 0.92, Math.PI, Math.PI * 2); g.closePath();
+      g.endFill();
+      g.beginFill(white ? 0xffffff : darken(top, 0.25), white ? 0.9 : 1);
+      g.drawRoundedRect(-s * 0.96, -s * 0.09, s * 1.92, s * 0.18, s * 0.09);
+      g.endFill();
+      g.beginFill(0xffffff, white ? 0.5 : 0.75);
+      g.drawEllipse(-s * 0.34, -s * 0.5, s * 0.22, s * 0.14);
+      g.endFill();
+      break;
+    }
   }
   return g;
 }

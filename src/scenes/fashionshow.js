@@ -11,7 +11,8 @@ import { createCharacter } from '../character.js';
 import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
-import { gameplayStart, gameplayStop, happytime } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
+import { placeDoubleCoins } from '../adui.js';
 import { rand, randi, choice, shuffle, fmt, darken, lighten, mixColor } from '../util.js';
 
 const NPC_NAMES = ['Bella', 'Coco', 'Ruby', 'Luna', 'Mimi', 'Star', 'Posie', 'Violet'];
@@ -568,6 +569,8 @@ export class FashionShowScene {
     coinRow.x = -coinRow.width / 2 + 12;
     coinRow.y = -36;
     panel.addChild(coinRow);
+    // optional "watch a video: ×2 coins" (only where a rewarded ad exists)
+    placeDoubleCoins(panel, coinRow, { coins: total, hud: this.hud, maxW: pw - 24, onDone: () => { ct.text = `+${fmt(total * 2)}  (×2 bonus!)`; } });
     const tip = new PIXI.Text(
       leveledUp ? `LEVEL UP! Lv ${level()}  +${fmt(lvBonus)} bonus coins` : playerPlace === 1 ? (save.winStreak > 1 ? `${save.winStreak} wins in a row! Your rating: ${mine.rating.toFixed(1)} / 10` : `Your rating: ${mine.rating.toFixed(1)} / 10`) : `Your rating: ${mine.rating.toFixed(1)} / 10 — rarer outfits score higher!`,
       textStyle(17, PALETTE.purple, 0xffffff, 0),
@@ -576,7 +579,7 @@ export class FashionShowScene {
     tip.y = 4;
     if (tip.width > pw - 30) tip.scale.set((pw - 30) / tip.width);
     panel.addChild(tip);
-    const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => G.go(FashionShowScene) });
+    const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => midgameAd().then(() => G.go(FashionShowScene)) });
     again.position.set(-pw * 0.22, 66);
     panel.addChild(again);
     const home = makeButton('Boutique', {

@@ -945,6 +945,57 @@ function drawDeco(g, p) {
       }
       g.endFill();
       break;
+    // ---- capsule-exclusive decos (src/capsuleitems.js) ----
+    case 'moons': {
+      // crescent moons with tiny stars scattered between them
+      const moon = (x, y, r, a) => {
+        g.beginFill(0xfff3c0, a);
+        g.drawCircle(x, y, r);
+        g.beginHole(); g.drawCircle(x + r * 0.45, y - r * 0.3, r * 0.82); g.endHole();
+        g.endFill();
+      };
+      for (const [x, y, r] of [[-48, -66, 11], [30, -44, 9], [56, -104, 10], [-10, -112, 8], [-66, -28, 8], [12, -20, 7]]) moon(x, y, r, 0.95);
+      g.beginFill(0xffffff, 0.9);
+      for (const [x, y, s] of [[-22, -82, 4], [6, -62, 3], [44, -74, 4], [-58, -96, 3], [70, -40, 3.5], [-30, -36, 3], [34, -124, 3]]) drawSparkle(g, x, y, s);
+      g.endFill();
+      break;
+    }
+    case 'bubbles': {
+      // rising sea bubbles: soft rings with a shine dot, bigger toward the hem
+      for (const [x, y, r] of [[-50, -40, 11], [-18, -70, 7], [26, -50, 12], [56, -88, 8], [-40, -108, 6], [8, -118, 5], [62, -30, 9], [-70, -76, 7], [0, -24, 8]]) {
+        g.beginFill(0xffffff, 0.18);
+        g.drawCircle(x, y, r);
+        g.endFill();
+        g.lineStyle({ width: 2, color: 0xffffff, alpha: 0.85 });
+        g.drawCircle(x, y, r);
+        g.lineStyle(0);
+        g.beginFill(0xffffff, 0.95);
+        g.drawCircle(x - r * 0.38, y - r * 0.38, Math.max(1.6, r * 0.22));
+        g.endFill();
+      }
+      break;
+    }
+    case 'swirls': {
+      // lollipop swirls: a white spiral on a darker candy disc
+      const pop = (x, y, r, col) => {
+        g.beginFill(col, 0.95); g.drawCircle(x, y, r); g.endFill();
+        g.lineStyle({ width: Math.max(2, r * 0.22), color: 0xffffff, alpha: 0.95, cap: PIXI.LINE_CAP.ROUND });
+        const turns = 2.2, steps = 26;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const a = t * turns * Math.PI * 2;
+          const rr = t * r * 0.86;
+          const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.lineStyle(0);
+      };
+      for (const [x, y, r, col] of [[-46, -60, 13, 0xff5f9e], [28, -40, 12, 0x5fc8f5], [54, -98, 11, 0xa66ae0], [-14, -106, 10, 0x46c791], [-70, -24, 9, 0xffb347], [8, -18, 8, 0xff5f9e]]) pop(x, y, r, col);
+      g.beginFill(0xffffff, 0.9);
+      for (const [x, y] of [[-20, -80], [40, -70], [-56, -96], [70, -50], [-34, -30]]) g.drawRoundedRect(x - 4, y - 1.5, 8, 3, 1.5);
+      g.endFill();
+      break;
+    }
     // ---- mythic decos (trial-locked endgame dresses) ----
     case 'zodiac': {
       // two turning orbit rings with a sun at the middle and glyph-stars pinned

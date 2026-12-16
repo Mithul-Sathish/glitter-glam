@@ -6,6 +6,12 @@ let enabled = true;
 export function setSoundEnabled(v) { enabled = v; }
 export function soundEnabled() { return enabled; }
 
+// Temporary mutes that don't touch the player's own sound setting: an ad is
+// playing, the portal asked for silence... Each reason is lifted on its own.
+const holds = new Set();
+export function setMuted(reason, on) { if (on) holds.add(reason); else holds.delete(reason); }
+const audible = () => enabled && holds.size === 0;
+
 function ac() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -23,7 +29,7 @@ export function initSound() {
 
 function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) {
   const c = ac();
-  if (!c || !enabled) return;
+  if (!c || !audible()) return;
   const t0 = c.currentTime + when;
   const o = c.createOscillator();
   const g = c.createGain();
@@ -40,7 +46,7 @@ function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) 
 
 function noise(dur = 0.15, vol = 0.08, when = 0) {
   const c = ac();
-  if (!c || !enabled) return;
+  if (!c || !audible()) return;
   const t0 = c.currentTime + when;
   const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
   const data = buf.getChannelData(0);
@@ -79,4 +85,29 @@ export const Sfx = {
   tick() { tone(880, 0.04, 'sine', 0.05); },
   countdown() { tone(660, 0.12, 'sine', 0.12); },
   go() { tone(990, 0.3, 'triangle', 0.15); },
+  // Style Battle
+  reel() { tone(1200, 0.03, 'square', 0.035); },
+  shutter() { noise(0.04, 0.07); tone(2400, 0.03, 'square', 0.025, 0.01); },
+  urgent() { tone(988, 0.07, 'square', 0.07); tone(988, 0.07, 'square', 0.06, 0.12); },
+  cheer() {
+    for (let i = 0; i < 6; i++) noise(0.08, 0.06 + Math.random() * 0.05, i * 0.07 + Math.random() * 0.03);
+    tone(880, 0.12, 'triangle', 0.06, 0.05, 220); tone(1175, 0.16, 'triangle', 0.05, 0.16, 200);
+  },
+  drumroll(sec = 1.2) {
+    const n = Math.round(sec / 0.06);
+    for (let i = 0; i < n; i++) tone(140, 0.06, 'sine', 0.05 + 0.1 * (i / n), i * 0.06, -40);
+    tone(110, 0.35, 'sine', 0.22, sec, -50); noise(0.2, 0.12, sec);
+  },
+  star(i) { tone([659, 784, 988, 1175, 1568][Math.max(0, Math.min(4, i))], 0.14, 'triangle', 0.12); },
+  // Glam Capsule machine
+  crank() { for (let i = 0; i < 6; i++) { tone(320 + i * 40, 0.05, 'square', 0.04, i * 0.09); noise(0.03, 0.04, i * 0.09); } },
+  plop() { tone(260, 0.16, 'sine', 0.18, 0, -120); tone(180, 0.12, 'triangle', 0.1, 0.12, -60); },
+  wobble() { tone(520, 0.08, 'triangle', 0.1, 0, 160); noise(0.05, 0.05); },
+  rarityUp(i) { const b = [659, 880, 1175][Math.max(0, Math.min(2, i))]; tone(b, 0.12, 'triangle', 0.13); tone(b * 1.26, 0.12, 'triangle', 0.12, 0.08); tone(b * 1.5, 0.22, 'triangle', 0.12, 0.16); },
+  crack() { noise(0.12, 0.14); tone(1400, 0.08, 'square', 0.05, 0, -600); tone(880, 0.25, 'triangle', 0.1, 0.06, 440); },
+  legendary() {
+    const seq = [523, 659, 784, 1047, 1319, 1568, 2093];
+    seq.forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.08));
+    tone(1047, 0.8, 'sine', 0.1, 0.6); tone(1319, 0.8, 'sine', 0.08, 0.6); tone(1568, 0.9, 'sine', 0.08, 0.6);
+  },
 };

@@ -41,6 +41,41 @@ Works on desktop and mobile (touch-first, responsive portrait & landscape).
 6. **Fashion Show**: you + 3 NPC rivals walk the red carpet; every judges'
    rating is out of 10.
 
+## 👑 Style Battle (headline mode)
+
+The big card on the home screen. You against 7 **Glam Squad** stylists:
+recurring in-game characters with their own names, faces and signature looks,
+always marked with a "GLAM SQUAD" ribbon. They are not real players.
+
+1. **Lobby**: the squad walks into 8 booths, then a slot-machine reel spins
+   and lands on the **theme** (27 of them: Royal Ball, Beach Day, Pop Star,
+   Winter Wonderland, Y2K, Fairy Garden, Gothic Night, Candy Land, Mermaid
+   Lagoon, Red Carpet, Cottagecore, Galaxy Dreams, Unicorn Dreams...) with a
+   "Think: ..." hint and a 3-2-1.
+2. **Dressing** (75 s, 90 s on your first battle): your own wardrobe plus a
+   **battle rack** of free on-theme loaners (marked LOAN), so brand-new
+   players can compete. A live THEME MATCH meter fills star by star, a
+   stylist HINT wand (2-3 per battle) points at your best upgrade, and the
+   last 10 seconds tick red. Tap READY to lock in early.
+3. **Runway**: everyone walks toward the camera, poses and twirls; the crowd
+   claps, cheers and flashes cameras harder for better looks. **Rate each
+   rival 1-5 stars** while she walks. Then a final-votes grid covers anyone
+   you missed.
+4. **Results**: drumroll, podium for the top 3, your place and stars, coins
+   for your place + theme match + "judge's eye" (voting like the crowd) + win
+   streak + first win of the day, a ×2 rewarded video on CrazyGames only,
+   and full standings with your record against each rival.
+
+Theme fit is judged by tags each item gets automatically from its colours,
+silhouette and pattern (`src/battle/themes.js`), so new catalog items work
+without extra data. Rivals dress with a skill that tracks your own wardrobe
+and recent results, so an engaged player wins roughly 40% of battles and
+places top 3 most of the time. Winning a theme earns its **theme crown**
+(collect all 27). A battle also counts as a runway show for daily challenges,
+Mythic trials and rankings (rating = average stars × 2). Code:
+`src/battle/` (the scene talks only to the Room in `room.js`, a local offline
+room with bots; an online room can use the same interface).
+
 **Daily**: an attendance calendar pays coins for each day in a row (a gift
 item on day 7, one missed day is forgiven), plus three daily challenges with a
 bonus for finishing all of them. **Rankings** show a medal and a league
@@ -70,12 +105,48 @@ the save.
 - Keyboard controls on desktop: Runway Rhythm (arrows / D·F·J / 1-2-3) and
   Encore (arrows / 1-4); every game also plays with mouse or touch.
 - Fully self-contained: no external requests (fonts, CDNs, analytics), no
-  login, instant load — iframe-friendly for game portals.
+  login, instant load — iframe-friendly for game portals. (The one exception
+  is the CrazyGames SDK, loaded only on CrazyGames.)
 - Audio starts only after a user gesture (autoplay-policy safe).
-- `src/portal.js` is a thin adapter for a portal SDK. No SDK script is
-  loaded by default, so every call is a no-op and the page makes no outside
-  requests. To publish on CrazyGames, add their SDK script tag back to
-  `index.html`.
+- **CrazyGames SDK v3** (`src/portal.js`): the SDK script is loaded
+  dynamically *only* when the page runs on CrazyGames (hostname, referrer or
+  ancestor origin contains "crazygames"; add `?portal=crazygames` to test
+  locally). Everywhere else nothing is loaded and every call is a no-op.
+  On the portal: `loadingStart/Stop` around boot, `gameplayStart/Stop` around
+  every round, `happytime` on wins/records/level-ups, the portal's mute
+  setting is respected, and game audio is muted while an ad plays.
+- **Ads (portal only, always optional)**: a "▶ ×2" button on minigame and
+  Fashion Show results pays the coins again after a fully watched rewarded
+  video (`src/adui.js`; it only renders when an ad can be shown). Break ads
+  are rare: only between rounds (Play again / Encore), never in the first
+  2.5 minutes of a session, at most one every 3.5 minutes.
+- **Cloud save on CrazyGames** (`src/cloudsave.js`): the save is mirrored to
+  the CrazyGames data module (synced for logged-in CrazyGames players). On
+  boot the copy with more lifetime progress wins; boot waits at most 1.5 s
+  for the SDK, a later answer is reconciled when it arrives. The game's own
+  account button is hidden on CrazyGames.
+- Invites: `inviteLink(params)` / `getInviteParam(name)` use CrazyGames invite
+  links on the portal and plain URL query parameters elsewhere.
+
+## The first minute (new players)
+
+New players skip the menu and get a quick, skippable guided start
+(`src/scenes/onboarding.js`, state in `src/onboarding.js`):
+
+1. **"Hi! I'm you!"** — pick a skin tone and a hairstyle (2 taps).
+2. **Welcome gift** — open a present and pick a free dress (shown on
+   mini versions of your character), then wear it.
+3. **Runway debut** — tap the sparkles to fill the WOW meter (the crowd warms
+   up on its own too, so nobody can lose), the judges hold up 9+ cards,
+   *YOU WIN!*, +250 coins and the first level-up.
+4. **Home screen** — a pulsing finger and "coins to spend!" sticker lead to
+   the Wardrobe, which opens on an affordable accessory with a glow and a
+   finger: try it on, buy it, confetti. That first purchase lands within
+   about two minutes.
+
+The daily reward and every other home-screen popup wait until the guided
+start is finished (`registerPopupHold` in `src/features.js`). Saves that
+already have progress never see it.
 
 ## Tech notes
 
