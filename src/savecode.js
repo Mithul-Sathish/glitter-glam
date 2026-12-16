@@ -8,7 +8,7 @@ export function openSaveCode() {
   persist();
   const wrap = document.createElement('div');
   wrap.id = 'gg-savecode';
-  wrap.style.cssText = 'position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(80,16,74,.6);font-family:"Comic Sans MS","Chalkboard SE","Segoe UI",sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto;';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(80,16,74,.6);font-family:"GameFont","Comic Sans MS","Chalkboard SE","Segoe UI",sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto;';
   const card = document.createElement('div');
   card.style.cssText = 'background:#fff;border:4px solid #a66ae0;border-radius:24px;padding:18px;width:min(92vw,420px);box-sizing:border-box;color:#8a3060;text-align:center;';
   card.innerHTML = `

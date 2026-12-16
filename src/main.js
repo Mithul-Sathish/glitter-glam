@@ -113,9 +113,17 @@ function startGame() {
   const splash = document.getElementById('splash');
   if (splash) splash.classList.add('hidden');
 }
+// PIXI.Text draws with whatever font is loaded at that moment, so wait (briefly)
+// for the bundled game font before building the first scene.
+const fontsReady = Promise.race([
+  (document.fonts && document.fonts.load)
+    ? Promise.all([document.fonts.load('500 20px GameFont'), document.fonts.load('900 20px GameFont')]).catch(() => {})
+    : Promise.resolve(),
+  new Promise((res) => setTimeout(res, 1200)),
+]);
 if (isPortal()) {
   // Give the SDK (and its cloud save) up to 1.5 s, then start regardless.
-  portalBoot.then(startGame);
+  portalBoot.then(() => fontsReady).then(startGame);
   setTimeout(startGame, 1500);
   portalBoot.then((ok) => {
     // a slow SDK: reconcile now; a richer cloud save rebuilds the home screen
@@ -124,7 +132,7 @@ if (isPortal()) {
     setTimeout(() => floatText(G.W / 2, G.H * 0.3, 'Welcome back! Progress restored', { size: 26, fill: 0xffe08a, dur: 2400 }), 700);
   });
 } else {
-  startGame();
+  fontsReady.then(startGame);
 }
 
 // ---------- main loop ----------
