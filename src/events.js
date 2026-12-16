@@ -18,14 +18,33 @@
 //   'onboard:done'  { skipped }                 first-session flow finished (first purchase) or skipped
 //   (coins/items granted by the first-session flow use source 'onboard'; rewarded videos use 'ad')
 //   'battle:start'  { room }                    a Style Battle scene opened (room: src/battle/room.js)
-//   'battle:end'    { place, stars, avg, theme, field, won, score }  a Style Battle finished
+//   'battle:end'    { place, stars, avg, theme, field, won, score, realPlayers }  a Style Battle finished
+//                   (realPlayers = other real people in an online room, 0 offline; src/battle/onlineroom.js)
 //                   (it ALSO emits 'show:end' with mode: 'battle' and rating = avg stars x 2,
 //                   so show counters/challenges count battles; coins use source 'battle')
 //   'capsule:open'  { tier, id, rarity, dup, dust }  a Glam Capsule was opened (src/capsule.js)
-//                   tier 'sparkle'|'royal'|'free'|'ad'; rarity 'common'|'rare'|'epic'|'legendary';
+//                   tier 'sparkle'|'royal'|'free'|'ad'|'gift'; rarity 'common'|'rare'|'epic'|'legendary';
 //                   dup = already owned (turned into `dust` Glitter Dust). New items: 'item:got' source 'capsule'
 //   'capsule:exchange' { id, cost }             a capsule item bought with Glitter Dust ('item:got' source 'dust')
 //   'capsule:set'   { set, bonus }              a whole capsule set completed (one-time Dust bonus)
+//   'pass:xp'       { n, reason, xp, tier }     Glam XP added (src/pass.js addXp(); n after catch-up boost)
+//   'pass:tier'     { tier, season }            a new Glam Pass tier was reached
+//   'pass:claim'    { tier, row, reward }       a pass reward claimed (row 'free'|'gold'|'encore')
+//   'pass:quest'    { id, kind, scope }         a weekly ('week') or daily ('day') quest was completed
+//   'pass:gold'     { season }                  the Golden Row was unlocked (6 weekly quests)
+//   'pass:title'    { id }                      a stylist title was earned or equipped (id null = none)
+//   (pass items/coins use source 'pass'; on-screen notices: toast(text, opts) in src/toast.js)
+//   'league:points' { n, reason, gp, rank, tier }  Glam Points added to this week's Style League (src/league.js)
+//   'league:rank'   { rank, prev, tier, passed }  the player's league place changed (passed = names overtaken)
+//   'league:end'    { week, tier, newTier, rank, result, reward }  a league week finished ('up'|'down'|'stay')
+//   'league:claim'  { week, coins, dust, capsule, quiet }  week-end reward paid (coins source 'league')
+//   'boutique:collect' { coins, doubled }       My Boutique's till emptied (src/boutique.js; coins source 'boutique')
+//   'boutique:upgrade' { kind, lv }             kind 'window'|'storage'|'manq'
+//   'boutique:tip'  { coins }                   a shopper's tip tapped in the boutique scene
+//   'pet:adopt'     { kind, source }            a new pet (src/pets.js); source 'starter'|'shop'|'milestone'|'capsule'
+//   'pet:care'      { kind, action, hap }       daily care done: action 'feed'|'play'
+//   'pet:grow'      { kind, stage }             a pet grew up (1 teen, 2 grown-up)
+//   'pet:equip'     { kind }                    the companion pet changed (pet care coins use source 'pets')
 
 const handlers = {};
 

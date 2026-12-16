@@ -146,20 +146,30 @@ export function updateEffects(ms) {
   }
 }
 
-/** Quick screen shake on a container (usually the scene root). */
+/** Quick screen shake on a container (usually the scene root). Overlapping
+ *  shakes merge into one (the container always returns to where it was). */
 export function shake(container, power = 8, dur = 300) {
-  const ox = container.x, oy = container.y;
-  const start = performance.now();
+  const cur = container._shake;
+  if (cur && !cur.done) {
+    // already shaking: restart the decay at the stronger power
+    cur.power = Math.max(power, cur.power * (1 - Math.min(1, (performance.now() - cur.start) / cur.dur)));
+    cur.dur = Math.max(dur, 120);
+    cur.start = performance.now();
+    return;
+  }
+  const sh = { ox: container.x, oy: container.y, power, dur, start: performance.now(), done: false };
+  container._shake = sh;
   const step = () => {
-    const t = (performance.now() - start) / dur;
+    const t = (performance.now() - sh.start) / sh.dur;
     if (t >= 1 || container.destroyed) {
-      if (!container.destroyed) { container.x = ox; container.y = oy; }
+      sh.done = true;
+      if (!container.destroyed) { container.x = sh.ox; container.y = sh.oy; }
       PIXI.Ticker.shared.remove(step);
       return;
     }
     const damp = 1 - t;
-    container.x = ox + rand(-power, power) * damp;
-    container.y = oy + rand(-power, power) * damp;
+    container.x = sh.ox + rand(-sh.power, sh.power) * damp;
+    container.y = sh.oy + rand(-sh.power, sh.power) * damp;
   };
   PIXI.Ticker.shared.add(step);
 }

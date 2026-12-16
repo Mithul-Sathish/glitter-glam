@@ -7,6 +7,8 @@
 //   free     one Sparkle capsule every 4 hours (come-back hook, badge on the
 //            home-screen side button)
 //   ad       optional rewarded video on CrazyGames only, Sparkle odds, a few a day
+//   gift     a Sparkle capsule handed out by another feature (reward tracks,
+//            events): openCapsule('gift') costs nothing and leaves the free timer alone
 //
 // Fairness, all shown to the player in the Odds sheet:
 //   - fixed per-tier odds (TIERS[...].odds, in %)
@@ -50,6 +52,7 @@ export const TIERS = {
   royal: { id: 'royal', name: 'Royal Capsule', price: 700, odds: { common: 0, rare: 65, epic: 28, legendary: 7 }, shell: 0x9a5ae8, shell2: 0xffd35c },
   free: { id: 'free', name: 'Free Capsule', price: 0, odds: SPARKLE_ODDS, shell: 0xff7ab8, shell2: 0xffffff },
   ad: { id: 'ad', name: 'Bonus Capsule', price: 0, odds: SPARKLE_ODDS, shell: 0xff7ab8, shell2: 0xffffff },
+  gift: { id: 'gift', name: 'Gift Capsule', price: 0, odds: SPARKLE_ODDS, shell: 0xff7ab8, shell2: 0xffffff },
 };
 
 export const PITY_EPIC = 10;
@@ -210,7 +213,7 @@ function pickItem(rarity, rng, now) {
   return pool[pool.length - 1];
 }
 
-function checkSet(setId, res) {
+function checkSet(setId, res, events) {
   const st = capsuleState();
   if (st.setsDone.includes(setId) || !setProgress(setId).done) return;
   st.setsDone.push(setId);
@@ -219,7 +222,17 @@ function checkSet(setId, res) {
   const set = setId === 'core' ? CORE_SET : SETS.find((s) => s.id === setId);
   res.setDone = set;
   res.setBonus = SET_BONUS;
-  emit('capsule:set', { set: setId, bonus: SET_BONUS });
+  events.push(['capsule:set', { set: setId, bonus: SET_BONUS }]);
+}
+
+/** Emit a result's queued events exactly once (res.announce). */
+function announcer(events) {
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    for (const [evt, data] of events) emit(evt, data);
+  };
 }
 
 /** Can this tier be opened right now? Returns null or a reason string. */
@@ -228,16 +241,20 @@ export function cantOpen(tierId) {
   if (!t) return 'unknown';
   if (tierId === 'free') return freeReady() ? null : 'wait';
   if (tierId === 'ad') return adLeft() > 0 ? null : 'limit';
+  if (tierId === 'gift') return null;
   return save.coins >= t.price ? null : 'coins';
 }
 
 /**
  * Open one capsule: pays (coins / free timer / ad allowance), rolls with pity,
- * grants the item or Glitter Dust. Call the 'ad' tier only after a fully
- * watched rewarded video. Returns { item, rarity, dup, dust, pity, setDone,
- * setBonus, tier } or { error }.
+ * grants the item or Glitter Dust, and saves. Call the 'ad' tier only after a
+ * fully watched rewarded video. Returns { item, rarity, dup, dust, pity,
+ * setDone, setBonus, tier, announce } or { error }.
+ * Events ('item:got', 'capsule:set', 'capsule:open') fire right away, unless
+ * opts.defer: then they fire when res.announce() is called (the machine calls
+ * it when the reveal closes, so XP toasts don't cover the prize).
  */
-export function openCapsule(tierId, rng = Math.random) {
+export function openCapsule(tierId, rng = Math.random, { defer = false } = {}) {
   const tier = TIERS[tierId];
   const why = cantOpen(tierId);
   if (why) return { error: why };
@@ -263,7 +280,8 @@ export function openCapsule(tierId, rng = Math.random) {
 
   const item = pickItem(rarity, rng, now);
   const dup = isOwned(item.id);
-  const res = { item, rarity, dup, dust: 0, pity, tier: tierId, setDone: null, setBonus: 0 };
+  const events = [];
+  const res = { item, rarity, dup, dust: 0, pity, tier: tierId, setDone: null, setBonus: 0, announce: announcer(events) };
   st.pulls++;
   st.byTier[tierId] = (st.byTier[tierId] || 0) + 1;
   st.introSeen = true;
@@ -273,10 +291,14 @@ export function openCapsule(tierId, rng = Math.random) {
     st.dustEarned += res.dust;
   }
   st.history = [{ id: item.id, rarity, dup, tier: tierId, t: Date.now() }, ...st.history].slice(0, 12);
-  if (!dup) ownItem(item.id, 'capsule'); // persists + 'item:got'
-  checkSet(item.set, res);
+  if (!dup) {
+    save.owned.push(item.id); // what ownItem() does, with its 'item:got' queued
+    events.push(['item:got', { id: item.id, source: 'capsule' }]);
+  }
+  checkSet(item.set, res, events);
   persist();
-  emit('capsule:open', { tier: tierId, id: item.id, rarity, dup, dust: res.dust });
+  events.push(['capsule:open', { tier: tierId, id: item.id, rarity, dup, dust: res.dust }]);
+  if (!defer) res.announce();
   return res;
 }
 
@@ -292,8 +314,10 @@ export function exchangeItem(id) {
   st.dust -= cost;
   const res = { item: it, cost, setDone: null, setBonus: 0 };
   ownItem(id, 'dust');
-  checkSet(it.set, res);
+  const events = [];
+  checkSet(it.set, res, events);
   persist();
+  announcer(events)();
   emit('capsule:exchange', { id, cost });
   return res;
 }
@@ -310,7 +334,7 @@ registerSideButton({
   icon: 'capsule',
   color: 0xb05ef0,
   order: 10,
-  label: () => (freeReady() ? 'FREE!' : shortTime(freeIn()).replace(/ \d+s$/, '')),
+  label: () => sideKey(),
   badge: () => (freeReady() ? 1 : 0),
   onTap: () => goMachine(),
 });
@@ -326,10 +350,16 @@ registerFeatureInit(() => {
       if (!scene.root || scene.root.destroyed || G.scene !== scene) { clearInterval(timer); timer = null; return; }
       const k = sideKey();
       if (k !== last) { last = k; if (scene.buildSideButtons) scene.buildSideButtons(); }
-    }, 5000);
+    }, 1000);
   });
 });
-function sideKey() { return freeReady() ? 'free' : shortTime(freeIn()).replace(/ \d+s$/, ''); }
+/** Side-button label: 'FREE!' or a minute-precision countdown ("3h 05m", "12m", "<1m"). */
+function sideKey() {
+  if (freeReady()) return 'FREE!';
+  const m = Math.ceil(freeIn() / 60000);
+  if (m >= 60) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  return m > 1 ? `${m}m` : '<1m';
+}
 
 /** First visit: "your first capsule is free"; later: "a new set is in the machine". */
 registerMenuPopup({

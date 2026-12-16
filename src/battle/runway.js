@@ -3,6 +3,7 @@
 
 import { textStyle, PALETTE } from '../ui.js';
 import { createCharacter } from '../character.js';
+import { petForCharacter } from '../pets.js';
 import { sparkleBurst, floatText, floatHearts } from '../effects.js';
 import { tween, Ease } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -205,6 +206,7 @@ export class RunwayUI {
     if (!p) return;
     for (const w of this.walkers) if (!w.exiting) { w.exiting = true; w.exitT = 0; }
     const ch = createCharacter(p.avatar.eq, p.avatar.skin, { look: p.avatar.look });
+    if (p.isMe) petForCharacter(ch); // the companion pet struts along
     const score = themeScore(p.avatar.eq, this.theme, p.avatar.look).score;
     const hype = expectedStars(score);
     const w = {

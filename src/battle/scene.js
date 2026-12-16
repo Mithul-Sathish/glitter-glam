@@ -17,6 +17,8 @@ import { emit } from '../events.js';
 import { shuffle } from '../util.js';
 import { THEMES } from './themes.js';
 import { createLocalRoom } from './room.js';
+import { createOnlineRoom, onlineBattleAvailable } from './onlineroom.js';
+import { toast } from '../toast.js';
 import { battleStats, themeCrowns, forfeitBattle } from './stats.js';
 import { drawStageBg, nameBlock, themePill, stamp } from './widgets.js';
 import { DressingUI } from './dressing.js';
@@ -49,7 +51,10 @@ export class StyleBattleScene {
     r.addChild(this.backBtn);
 
     const st = battleStats();
-    this.room = createLocalRoom({
+    // live rooms with real players when a game server is set up (your very
+    // first battle is always the friendly offline one)
+    const makeRoom = onlineBattleAvailable() && st.played > 0 ? createOnlineRoom : createLocalRoom;
+    this.room = makeRoom({
       me: { name: 'You', avatar: { eq: { ...save.eq }, skin: save.skin, look: { ...save.look } } },
       owned: save.owned.slice(),
       level: level(),
@@ -66,6 +71,8 @@ export class StyleBattleScene {
       room.on('walk', (e) => this.ui && this.ui.onWalk && this.ui.onWalk(e)),
       room.on('voted', (e) => this.ui && this.ui.onVoted && this.ui.onVoted(e)),
       room.on('results', (e) => this.showResults(e)),
+      room.on('leave', ({ playerId }) => this.lobby && this.lobby.removePlayer(playerId)),
+      room.on('mode', (e) => this.onMode(e)),
     );
 
     this.lobby = new Lobby(this);
@@ -109,6 +116,13 @@ export class StyleBattleScene {
   }
 
   me() { return this.room.players.find((p) => p.isMe); }
+
+  /** Online room status changed (src/battle/onlineroom.js). */
+  onMode({ online, reason }) {
+    if (!this.alive) return;
+    if (this.lobby) this.lobby.setMode(online);
+    if (reason === 'lost') toast('Connection lost', { icon: 'sparkle', color: 0x7a4ab0, sub: 'Finishing this battle offline', dur: 3200 });
+  }
 
   // ------------------------------------------------------------ flow
   onPhase({ phase }) {
@@ -389,7 +403,7 @@ export class StyleBattleScene {
         flash.drawRect(0, 0, W, H);
         flash.endFill();
         ov.addChild(flash);
-        tween(flash, { alpha: 0 }, 420, { onDone: () => flash.destroy() });
+        tween(flash, { alpha: 0 }, 420, { onDone: () => !flash.destroyed && flash.destroy() });
         killTweensOf(box.scale);
         box.scale.set(fit * 1.12);
         tween(box.scale, { x: fit, y: fit }, 500, { ease: Ease.elasticOut });
@@ -449,6 +463,8 @@ class Lobby {
     this.root = new PIXI.Container();
     this.slots = [];
     this.chars = [];
+    this.shown = [];
+    this.added = [];
     const { W, H, portrait } = scene;
     const r = this.root;
 
@@ -461,10 +477,12 @@ class Lobby {
     title.position.set(W / 2, portrait ? 96 : (short ? 34 : 60));
     r.addChild(title);
     this.title = title;
-    const sub = new PIXI.Text('You  vs  the Glam Squad', textStyle(portrait ? 17 : (short ? 14 : 19), 0xffffff, 0x5a1f3c, 4));
+    const connecting = scene.room.status === 'connecting';
+    const sub = new PIXI.Text(connecting ? 'Finding a live room…' : 'You  vs  the Glam Squad', textStyle(portrait ? 17 : (short ? 14 : 19), 0xffffff, 0x5a1f3c, 4));
     sub.anchor.set(0.5);
     sub.position.set(W / 2, title.y + title.height * 0.5 + 14);
     r.addChild(sub);
+    this.sub = sub;
 
     // 8 booths
     const cols = portrait || W / 8 < 92 ? 4 : 8;
@@ -507,19 +525,42 @@ class Lobby {
     chips.position.set(W / 2, H - (short ? 44 : 84));
     if (chips.width > W - 30) chips.scale.set((W - 30) / chips.width);
     r.addChild(chips);
-    this.status = new PIXI.Text('The Glam Squad is arriving…', textStyle(short ? 15 : 18, 0xffffff, 0x5a1f3c, 4));
+    this.status = new PIXI.Text(connecting ? 'Connecting…' : 'The Glam Squad is arriving…', textStyle(short ? 15 : 18, 0xffffff, 0x5a1f3c, 4));
     this.status.anchor.set(0.5);
     this.status.position.set(W / 2, H - (short ? 18 : 44));
     r.addChild(this.status);
     this.t = 0;
   }
 
-  setStatus(s) { if (!this.status.destroyed) this.status.text = s; }
+  setStatus(s) {
+    if (this.status.destroyed || this.status.text === s) return;
+    this.status.text = s;
+    this.status.scale.set(1);
+    if (this.status.width > this.scene.W - 24) this.status.scale.set((this.scene.W - 24) / this.status.width);
+  }
 
-  addPlayer(p) {
+  setMode(online) {
+    if (this.sub.destroyed) return;
+    this.sub.text = online ? 'LIVE ROOM  ·  real players + Glam Squad' : 'You  vs  the Glam Squad';
+    if (!online) this.setStatus('The Glam Squad is arriving…');
+  }
+
+  /** A real player left before the match: rebuild the booths without her. */
+  removePlayer(id) {
+    const players = this.scene.room.players.filter((p) => this.shown.some((q) => q.id === p.id) && p.id !== id);
+    for (const o of this.added) if (!o.destroyed) o.destroy({ children: true });
+    this.added = [];
+    for (const s of this.slots) { s.booth.q.visible = true; if (s.glow && !s.glow.destroyed) s.glow.destroy(); s.glow = null; }
+    this.chars = [];
+    this.shown = [];
+    for (const p of players) this.addPlayer(p, true);
+  }
+
+  addPlayer(p, quiet = false) {
     const i = this.chars.length;
     const slot = this.slots[i];
     if (!slot || this.root.destroyed) return;
+    this.shown.push(p);
     const { booth } = slot;
     booth.q.visible = false;
     const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, slot.h * 0.66, { look: p.avatar.look });
@@ -531,11 +572,14 @@ class Lobby {
     this.chars.push(ch);
     const nb = nameBlock(p, Math.min(16, slot.w * 0.15));
     nb.position.set(slot.x, slot.y + slot.h * 0.33);
+    if (nb.width > slot.w - 6) nb.scale.set((slot.w - 6) / nb.width);
     this.root.addChild(nb);
+    this.added.push(ch, nb);
     if (p.isMe) {
       const crown = makeIcon('heart', 22, PALETTE.pink);
       crown.position.set(slot.x, slot.y - slot.h * 0.42);
       this.root.addChild(crown);
+      this.added.push(crown);
       tween(crown, { y: crown.y - 5 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
     }
     const glow = new PIXI.Graphics();
@@ -543,6 +587,8 @@ class Lobby {
     glow.drawRoundedRect(-slot.w / 2 + 4, -slot.h / 2 + 4, slot.w - 8, slot.h - 8, 16);
     glow.endFill();
     booth.addChildAt(glow, 0);
+    slot.glow = glow;
+    if (quiet) return;
     Sfx.pop();
     sparkleBurst(slot.x, slot.y, { n: 8, power: 0.7 });
     floatHearts(slot.x, slot.y - slot.h * 0.2, 1, p.color);
@@ -552,6 +598,12 @@ class Lobby {
   update(ms) {
     this.t += ms;
     if (this.title && !this.title.destroyed) this.title.scale.set(1 + Math.sin(this.t / 420) * 0.03);
+    const live = this.scene.room.lobbyInfo && this.scene.room.lobbyInfo();
+    if (live && live.filling) this.setStatus(live.real >= 8 ? 'A full room of real players!' : live.real > 1 ? `${live.real} real players  ·  the Glam Squad takes the empty seats` : 'The Glam Squad takes the empty seats…');
+    else if (live) {
+      const others = live.real - 1;
+      this.setStatus(`Waiting for stylists…  ${Math.ceil(live.endsIn / 1000)}s` + (others > 0 ? `  ·  ${others} other real player${others > 1 ? 's' : ''}` : ''));
+    }
     for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate(ms);
   }
 }

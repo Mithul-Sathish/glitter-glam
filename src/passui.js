@@ -993,7 +993,8 @@ export function openPassPanel(scene, opts = {}) {
     const list = P.claimAllCurrent();
     if (!list.length) return;
     busy = true;
-    summarize(list, `${list.length} rewards claimed!`, () => { busy = false; render(); });
+    // re-focus the track on what's next once the summary closes
+    summarize(list, `${list.length} rewards claimed!`, () => { busy = false; scrollX = null; render(); });
   };
 
   const claimPrev = () => {
@@ -1252,10 +1253,17 @@ export function openPassPanel(scene, opts = {}) {
       none.position.set(x + w / 2, y + ph2 * 0.62);
       box.addChild(none);
     }
-    const list = P.allTitles().filter((tt) => tt.owned || tt.k === se.k);
+    const all = P.allTitles();
+    const list = all.filter((tt) => tt.owned || tt.k === se.k);
     const cols = w >= 700 ? 4 : w >= 440 ? 3 : 2;
     const cw = (w - (cols - 1) * 8) / cols;
     const gy = y + ph2 + 10;
+    // titles of coming seasons fill the rest of the grid when there's room
+    const fitRows = Math.floor((h - ph2 - 10 - 24 + 8) / (52 + 8));
+    const later = all.filter((tt) => !tt.owned && tt.k !== se.k)
+      .map((tt) => ({ ...tt, next: se.num + (((tt.k - se.k) % P.THEMES.length + P.THEMES.length) % P.THEMES.length) }))
+      .sort((a, b) => a.next - b.next);
+    for (const tt of later) { if (Math.ceil((list.length + 2) / cols) > fitRows) break; list.push(tt); }
     const rows = Math.ceil((list.length + 1) / cols);
     const chh = clamp(Math.floor((h - ph2 - 10 - 24) / rows) - 8, 40, 64);
     const cells = [{ none: true }, ...list];
@@ -1281,7 +1289,7 @@ export function openPassPanel(scene, opts = {}) {
         s.position.set(cx + cw / 2, cy + chh * 0.72);
         c.addChild(s);
       } else if (!owned) {
-        const s = txt(`${tt.row === 'gold' ? 'Golden' : 'Free'} Tier ${tt.tier}`, 10.5, 0xa898b0, { weight: '800' });
+        const s = txt(tt.next ? `Season ${tt.next}: ${P.THEMES[tt.k].name}` : `${tt.row === 'gold' ? 'Golden' : 'Free'} Tier ${tt.tier}`, 10.5, 0xa898b0, { weight: '800', maxW: cw - 30 });
         s.position.set(cx + cw / 2, cy + chh * 0.72);
         c.addChild(s);
         const lk = makeIcon('lock', 13, 0xc0b0c8);
@@ -1293,7 +1301,7 @@ export function openPassPanel(scene, opts = {}) {
       c.on('pointertap', () => {
         if (!owned) {
           Sfx.miss();
-          floatText(W / 2, H / 2 - 20, `Reach ${tt.row === 'gold' ? 'Golden ' : ''}Tier ${tt.tier} to unlock`, { size: 18, fill: 0xffffff, stroke: 0x7a4fd0 });
+          floatText(W / 2, H / 2 - 20, tt.next ? `Arrives in Season ${tt.next}` : `Reach ${tt.row === 'gold' ? 'Golden ' : ''}Tier ${tt.tier} to unlock`, { size: 18, fill: 0xffffff, stroke: 0x7a4fd0 });
           return;
         }
         if (on) return;
@@ -1372,13 +1380,11 @@ function openSummary(scene, head, s, cb) {
 
 // ------------------------------ popups ------------------------------
 
-/** "NEW SEASON!" reveal. done() fires when the player moves on. */
-export function openSeasonPopup(scene, done) {
+/** "NEW SEASON!" reveal (first: the player's first Glam Pass ever). done() fires when the player moves on. */
+export function openSeasonPopup(scene, done, { first = false } = {}) {
   const W = G.W, H = G.H;
   const se = P.seasonInfo();
   const th = se.theme;
-  const st = P.passState();
-  const first = (st.seasons || 0) === 0 && (st.lifetimeXp || 0) < 400 && se.num === st.season && !st.titles.length;
   const ov = new PIXI.Container();
   ov.addChild(makeDim(0.7));
   const portrait = H > W * 0.95;

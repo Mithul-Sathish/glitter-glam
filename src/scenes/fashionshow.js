@@ -8,6 +8,7 @@ import { save, earnCoins, persist, level, todayStats } from '../save.js';
 import { styleScore, randomOutfit, randomLook, SKINS } from '../items.js';
 import { makeButton, makeHUD, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { createCharacter } from '../character.js';
+import { petForCharacter } from '../pets.js';
 import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -328,6 +329,7 @@ export class FashionShowScene {
     const { W, H } = this;
     const charH = Math.min(H * 0.34, 300);
     const ch = createCharacter(c.eq, c.skin, { look: c.look });
+    if (c.isPlayer) petForCharacter(ch); // the companion pet struts along
     const s = charH / 560;
     ch.scale.set(s);
     ch.position.set(-80, this.carpetY + 50);

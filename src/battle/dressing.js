@@ -574,7 +574,7 @@ export class DressingUI {
   updateReadyLabel() {
     const n = this.room.players.filter((p) => p.ready).length;
     this.readyLabel.text = `${n}/${this.room.players.length} ready`;
-    if (this.waitText) this.waitText.text = n >= this.room.players.length ? 'Everyone is ready!' : `Waiting for the Glam Squad… ${n}/${this.room.players.length}`;
+    if (this.waitText) this.waitText.text = n >= this.room.players.length ? 'Everyone is ready!' : `Waiting for the ${this.room.online ? 'other stylists' : 'Glam Squad'}… ${n}/${this.room.players.length}`;
   }
 
   update(ms) {

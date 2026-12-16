@@ -431,6 +431,58 @@ export function makeIcon(kind, size = 32, color) {
       g.endFill();
       break;
     }
+    case 'league': {
+      // Style League shield with a star (src/league.js)
+      const c = color || 0xf0a414;
+      const white = c === 0xffffff;
+      const w = s * 0.82, h = s * 0.95;
+      g.beginFill(c);
+      g.moveTo(-w, -h * 0.72);
+      g.quadraticCurveTo(0, -h * 1.08, w, -h * 0.72);
+      g.lineTo(w, h * 0.02);
+      g.quadraticCurveTo(w * 0.85, h * 0.68, 0, h);
+      g.quadraticCurveTo(-w * 0.85, h * 0.68, -w, h * 0.02);
+      g.closePath();
+      g.endFill();
+      g.beginFill(white ? 0x000000 : 0xffffff, white ? 0.22 : 0.85);
+      g.drawPolygon(starPoints(0, -h * 0.05, 5, s * 0.42, s * 0.19));
+      g.endFill();
+      break;
+    }
+    case 'shop': {
+      // My Boutique storefront: striped awning over a window + door (src/boutique.js)
+      const c = color || 0xff5f9e;
+      const white = c === 0xffffff;
+      g.beginFill(white ? 0xffffff : 0xfff6fa, white ? 0.9 : 1);
+      g.drawRoundedRect(-s * 0.78, -s * 0.3, s * 1.56, s * 1.12, s * 0.12);
+      g.endFill();
+      g.beginFill(c);
+      g.drawRoundedRect(-s * 0.92, -s * 0.86, s * 1.84, s * 0.3, s * 0.1);
+      g.endFill();
+      for (let k = 0; k < 4; k++) {
+        g.beginFill(k % 2 && !white ? 0xffffff : c);
+        g.arc(-s * 0.69 + k * s * 0.46, -s * 0.56, s * 0.23, 0, Math.PI);
+        g.closePath();
+        g.endFill();
+      }
+      g.beginFill(white ? 0x000000 : 0x8ecdf5, white ? 0.25 : 1);
+      g.drawRoundedRect(-s * 0.62, -s * 0.12, s * 0.62, s * 0.5, s * 0.06);
+      g.drawRoundedRect(s * 0.16, -s * 0.12, s * 0.46, s * 0.94, s * 0.06);
+      g.endFill();
+      break;
+    }
+    case 'paw': {
+      // Pets: a paw print (src/pets.js)
+      const c = color || 0xff8fc7;
+      g.beginFill(c);
+      g.drawEllipse(0, s * 0.3, s * 0.5, s * 0.42);
+      g.drawEllipse(-s * 0.62, -s * 0.12, s * 0.2, s * 0.26);
+      g.drawEllipse(-s * 0.24, -s * 0.52, s * 0.21, s * 0.27);
+      g.drawEllipse(s * 0.24, -s * 0.52, s * 0.21, s * 0.27);
+      g.drawEllipse(s * 0.62, -s * 0.12, s * 0.2, s * 0.26);
+      g.endFill();
+      break;
+    }
   }
   return g;
 }

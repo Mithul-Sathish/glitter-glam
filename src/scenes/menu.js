@@ -21,12 +21,14 @@ import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx, setSoundEnabled, soundEnabled } from '../sound.js';
 import { rand, choice, darken, lighten, fmt, mixColor } from '../util.js';
 import { battleStats, themeCrowns } from '../battle/stats.js';
+import { onlineBattleAvailable } from '../battle/onlineroom.js';
 
 /** Live subtitle for the Style Battle hero card. */
 function battleCardSub() {
   const st = battleStats();
   if (!st.played) return 'NEW! Dress for the theme';
   if (st.streak >= 2) return `🔥 ${st.streak} wins in a row!`;
+  if (onlineBattleAvailable()) return `LIVE online rooms • ${fmt(st.wins)} win${st.wins === 1 ? '' : 's'}`;
   const cr = themeCrowns();
   return `${fmt(st.wins)} wins • ${cr.won}/${cr.total} crowns`;
 }
@@ -38,6 +40,11 @@ export class MenuScene {
     const r = this.root;
     const portrait = H > W * 0.95;
     const night = isNight();
+    // short landscape screens: when the side rail needs extra columns (same rows/columns maths as
+    // buildSideButtons), the title + character move left and the cards fit between them and the rail
+    const railN = 2 + sideButtons.length, railSpan = H - 200;
+    const railCols = portrait || (railN - 1) * 60 <= railSpan ? 1 : Math.ceil(railN / (Math.floor(railSpan / 78) + 1));
+    const leftX = portrait ? W / 2 : W * (railCols > 2 ? 0.22 : 0.31);
     this.portrait = portrait;
     r.addChild(makeBackground(W, H, 0xffd9ec, 0xffabd3));
 
@@ -106,7 +113,7 @@ export class MenuScene {
     }
 
     // ---------- title ----------
-    const titleX = portrait ? W / 2 : W * 0.31;
+    const titleX = leftX;
     const titleY = Math.max(portrait ? 92 : 76, H * 0.1);
     const title = new PIXI.Container();
     const glow = new PIXI.Graphics();
@@ -116,7 +123,7 @@ export class MenuScene {
     title.addChild(glow);
     this.titleGlow = glow;
     const t1 = new PIXI.Text('Glitter & Glam', {
-      ...textStyle(portrait ? Math.min(52, W * 0.105) : Math.min(58, W * 0.055), 0xffffff, 0xc2447c, 8),
+      ...textStyle(portrait ? Math.min(52, W * 0.105) : Math.min(58, W * (railCols > 2 ? 0.045 : 0.055)), 0xffffff, 0xc2447c, 8),
       fill: ['#ffffff', '#ffe3f2', '#ffc7e4'],
       fillGradientType: 0,
     });
@@ -139,7 +146,7 @@ export class MenuScene {
     this.title = title;
 
     // ---------- character on pedestal ----------
-    const charX = portrait ? W / 2 : W * 0.31;
+    const charX = leftX;
     const charH = portrait
       ? Math.min((floorY - titleY - 128) * 0.96, 470)
       : Math.min((floorY - titleY - 60) * 0.98, 560);
@@ -214,13 +221,14 @@ export class MenuScene {
         go: async () => (await import('./fashionshow.js')).FashionShowScene,
       },
     ];
-    const cw = portrait ? Math.min(352, W * 0.9) : Math.min(400, W * 0.36);
+    const bandL = leftX + W * (railCols > 2 ? 0.165 : 0.2) + 6, bandR = W - 78 - (railCols - 1) * 62;
+    const cw = portrait ? Math.min(352, W * 0.9) : railCols > 1 ? Math.min(400, bandR - bandL) : Math.min(400, W * 0.36);
     // the Style Battle hero card is taller; the rest share the remaining room
     const cardHs = cardDefs.map((d) => (d.hero ? (portrait ? 90 : 108) : (portrait ? 62 : 80)));
     const gap = portrait ? 7 : 14;
     const stack = cardHs.reduce((a, b) => a + b, 0) + gap * (cardDefs.length - 1);
     const fitK = portrait ? 1 : Math.min(1, (H - 84) / stack);
-    const cardsX = portrait ? W / 2 : W * 0.71;
+    const cardsX = portrait ? W / 2 : railCols > 1 ? (bandL + bandR) / 2 : W * 0.71;
     const cardsTop = portrait ? floorY + 25 : Math.max(66, H / 2 - (stack * fitK) / 2 + 12);
     let cardY = cardsTop;
     cardDefs.forEach((def, i) => {
@@ -293,7 +301,7 @@ export class MenuScene {
     // subtle nudge
     const hint = new PIXI.Text(this.hintText(), textStyle(15, 0xffffff, 0xd66d9e, 3));
     hint.anchor.set(0.5);
-    hint.position.set(portrait ? W / 2 : W * 0.71, portrait ? H - 12 : Math.min(H - 12, cardY + 18));
+    hint.position.set(portrait ? W / 2 : cardsX, portrait ? H - 12 : Math.min(H - 12, cardY + 18));
     if (hint.width > W - 110) hint.scale.set((W - 110) / hint.width);
     hint.alpha = 0.9;
     r.addChild(hint);
@@ -444,7 +452,9 @@ export class MenuScene {
       play.position.set(w / 2 - pw / 2 - h * 0.16, 0);
       tween(play.scale, { x: 1.1, y: 1.1 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
       c.addChild(play);
-      textMaxW = w / 2 - pw - h * 0.22 - (-w / 2 + h * 0.95);
+      const heroMaxW = w / 2 - pw - h * 0.22 - (-w / 2 + h * 0.95);
+      // a narrow card (crowded landscape phones) keeps its title readable: chevron instead of the pill
+      if (heroMaxW < name.width * 0.7) { play.visible = false; chev.visible = true; } else textMaxW = heroMaxW;
     }
     if (name.width > textMaxW) name.scale.set(textMaxW / name.width);
     if (sub.width > textMaxW) sub.scale.set(textMaxW / sub.width);

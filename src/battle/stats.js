@@ -122,7 +122,8 @@ export function recordBattle({ results, theme, myVotes, meId, players }) {
   persist();
   const { levels } = earnCoins(coins, { source: 'battle' });
 
-  emit('battle:end', { place, stars: me.total, avg, theme: theme.id, field, won, score: me.score });
+  const realPlayers = players.filter((p) => p.isHuman && !p.isMe).length; // other people in an online room
+  emit('battle:end', { place, stars: me.total, avg, theme: theme.id, field, won, score: me.score, realPlayers });
   emit('show:end', { rating, place, won, field, theme: theme.id, mode: 'battle' });
 
   const crowns = themeCrowns();

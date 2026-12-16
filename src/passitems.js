@@ -23,7 +23,7 @@ export const PASS_ITEMS = [
   P('pass_hat_galatiara', 'hat', 'Gala Star Tiara', 4, 0, { style: 'tiara', c1: 0xffd35c, c2: 0xfff3c0 }),
   P('pass_neck_comet', 'neck', 'Comet Pendant', 4, 0, { style: 'gem', c1: 0xffe08a, sparkle: true }),
   P('pass_shoes_moonglass', 'shoes', 'Moonglass Heels', 4, 0, { style: 'heel', c1: 0x8f9bff, glass: true }),
-  P('pass_bag_nightsky', 'bag', 'Night Sky Clutch', 3, 0, { style: 'clutch', c1: 0x2b2a6b }),
+  P('pass_bag_nightsky', 'bag', 'Starlit Gala Clutch', 3, 0, { style: 'clutch', c1: 0x2b2a6b }),
   P('pass_sp_moonbeam', 'special', 'Moonbeam Aura', 5, 0, { style: 'aura', c1: 0x9fb8ff }),
 
   // ---------------- Season theme 1: Pop Star Tour ----------------

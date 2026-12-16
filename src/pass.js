@@ -30,7 +30,7 @@ import { save, persist, ext, earnCoins, ownItem, isOwned } from './save.js';
 import { byId, DYES } from './items.js';
 import { PASS_ITEMS } from './passitems.js';
 import { on, emit } from './events.js';
-import { registerSideButton, registerMenuPopup, registerFeatureInit } from './features.js';
+import { registerSideButton, registerMenuPopup, registerFeatureInit, popupsHeld } from './features.js';
 import { GAME_NAMES } from './mythic.js';
 import { capsuleState, openCapsule, RARITY } from './capsule.js';
 import { colorFamily, fmt } from './util.js';
@@ -599,6 +599,8 @@ export function claimQuest(id) {
 
 // ------------------------------ claiming rewards ------------------------------
 
+let granting = false; // a pass reward capsule is being opened right now
+
 /** Pay one reward descriptor. Returns a result for the UI. */
 function grant(r, k) {
   const res = { reward: r, coins: 0, item: null, title: null, dust: 0, capsule: null, converted: false };
@@ -636,15 +638,11 @@ function grant(r, k) {
       break;
     }
     case 'capsule': {
-      // a free Sparkle Capsule, opened right here; the machine's own free
-      // timer is left exactly as it was
-      const cs = capsuleState();
-      const keep = cs.freeAt;
-      cs.freeAt = 0;
-      const out = openCapsule('free');
-      const cs2 = capsuleState();
-      cs2.freeAt = keep;
-      persist();
+      // a free gift capsule (Sparkle odds), opened right here; the machine's
+      // own 4-hour free timer is left alone
+      granting = true; // its 'capsule:open' still counts for quests, but pays no XP
+      let out;
+      try { out = openCapsule('gift'); } finally { granting = false; }
       if (out && !out.error) {
         res.capsule = { item: out.item, rarity: out.rarity, rarityName: RARITY[out.rarity] ? RARITY[out.rarity].name : out.rarity, color: RARITY[out.rarity] ? RARITY[out.rarity].color : 0xff5f9e, dup: out.dup, dust: out.dust };
       } else {
@@ -790,7 +788,7 @@ registerFeatureInit(() => {
 
   on('capsule:open', () => {
     bump('capsule', 1);
-    addXp(30, 'Capsule', { delayMs: 1800 });
+    if (!granting) addXp(30, 'Capsule', { delayMs: 1800 });
   });
 
   on('level:up', ({ lv }) => addXp(60, `Level ${lv}`, { delayMs: 900 }));
@@ -802,7 +800,9 @@ registerFeatureInit(() => {
   on('menu:built', ({ scene }) => {
     const st = passState();
     const d = localDay();
-    if (st.login !== d && !onboardingScene()) {
+    // (G.scene is still the previous scene while the menu builds; the first-session
+    // guide holds popups until the first purchase, so the visit XP waits for that too)
+    if (st.login !== d && !popupsHeld()) {
       st.login = d;
       persist();
       bump('days', 1);
@@ -856,9 +856,10 @@ registerMenuPopup({
   },
   open: async (scene, done) => {
     const st = passState();
+    const first = !st.seen; // this player's very first look at the Glam Pass
     st.seen = st.season;
     persist();
     const { openSeasonPopup } = await import('./passui.js');
-    openSeasonPopup(scene, done);
+    openSeasonPopup(scene, done, { first });
   },
 });

@@ -468,6 +468,12 @@ export class ResultsUI {
           if (rec.x + rec.width > pw / 2 - 90) rec.visible = false;
           box.addChild(rec);
         }
+      } else if (!p.isMe) {
+        const rb = squadRibbon(false, 8, true);
+        const room = pw / 2 - 86 - nm.x - rb.width - 8;
+        if (nm.width > room) nm.scale.set(Math.max(0.5, room / nm.width));
+        rb.position.set(nm.x + nm.width + 8 + rb.width / 2, y);
+        box.addChild(rb);
       }
       const mv = this.room.myVotes[r.id];
       const st = new PIXI.Text(`★${r.total}   ${p.isMe ? '—' : mv ? '★' + mv : '·'}`, textStyle(15, 0xf5a91a, 0xffffff, 0));

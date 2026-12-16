@@ -14,6 +14,7 @@
 //     onTap  optional: tapping the toast calls it (and dismisses the toast)
 //
 // Returns nothing; toasts are fire-and-forget.
+// holdToasts(on) parks new toasts during a big reveal (see below).
 
 import { G } from './game.js';
 import { makeIcon, textStyle, PALETTE } from './ui.js';
@@ -148,7 +149,7 @@ function dismiss(t) {
 }
 
 function pump() {
-  while (visible.length < MAX_VISIBLE && queue.length) {
+  while (!held && visible.length < MAX_VISIBLE && queue.length) {
     const { text, o } = queue.shift();
     if (!G.app) return;
     const lay = ensureLayer();
@@ -173,6 +174,22 @@ export function toast(text, opts = {}) {
   // a burst of many toasts collapses: drop the oldest queued ones beyond 4
   while (queue.length > 4) queue.shift();
   pump();
+}
+
+/**
+ * holdToasts(true) during a big moment that toasts must not cover (e.g. the
+ * capsule reveal): visible toasts step aside and new ones wait in the queue
+ * until holdToasts(false). A hold releases itself after maxMs as a safety net.
+ */
+let held = false;
+let holdTimer = null;
+export function holdToasts(on, maxMs = 20000) {
+  clearTimeout(holdTimer);
+  held = !!on;
+  if (held) {
+    for (const t of visible.slice()) dismiss(t);
+    holdTimer = setTimeout(() => holdToasts(false), maxMs);
+  } else pump();
 }
 
 /** Recentre visible toasts (call after a resize; harmless any time). */

@@ -60,6 +60,13 @@ function noise(dur = 0.15, vol = 0.08, when = 0) {
   src.start(t0);
 }
 
+// Streak pitch: climbs a major scale from C5, two octaves at most.
+const SCALE = [0, 2, 4, 5, 7, 9, 11];
+function comboFreq(n) {
+  const k = Math.max(0, Math.min(14, (n | 0) - 1));
+  return 523.25 * Math.pow(2, (Math.floor(k / 7) * 12 + SCALE[k % 7]) / 12);
+}
+
 export const Sfx = {
   tap() { tone(660, 0.06, 'sine', 0.1); },
   pop() { tone(520, 0.09, 'triangle', 0.18, 0, 400); noise(0.06, 0.05); },
@@ -109,5 +116,17 @@ export const Sfx = {
     const seq = [523, 659, 784, 1047, 1319, 1568, 2093];
     seq.forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.08));
     tone(1047, 0.8, 'sine', 0.1, 0.6); tone(1319, 0.8, 'sine', 0.08, 0.6); tone(1568, 0.9, 'sine', 0.08, 0.6);
+  },
+  // My Boutique + Pets
+  ding() { tone(1568, 0.5, 'sine', 0.07); tone(2093, 0.6, 'sine', 0.04, 0.02); },
+  register() { noise(0.05, 0.08); tone(420, 0.05, 'square', 0.05, 0.04); tone(1568, 0.45, 'sine', 0.11, 0.1); tone(2093, 0.5, 'sine', 0.06, 0.12); },
+  munch() { for (let i = 0; i < 3; i++) { noise(0.05, 0.07, i * 0.13); tone(300 + i * 30, 0.05, 'triangle', 0.06, i * 0.13); } },
+  petHappy() { tone(880, 0.08, 'sine', 0.11, 0, 300); tone(1175, 0.1, 'sine', 0.1, 0.09, 300); },
+  // Minigame streaks (src/juice.js): each hit rings a note higher; milestones arpeggiate
+  combo(n) { const f = comboFreq(n); tone(f, 0.09, 'triangle', 0.13, 0, f * 0.06); tone(f * 2, 0.07, 'sine', 0.045, 0.03); },
+  milestone(k = 1) {
+    const f = comboFreq(3 + Math.min(4, k) * 2);
+    [1, 1.26, 1.5, 2].forEach((m, i) => tone(f * m, 0.13, 'triangle', 0.11, i * 0.05));
+    noise(0.05, 0.035);
   },
 };

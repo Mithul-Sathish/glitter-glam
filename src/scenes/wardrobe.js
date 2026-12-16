@@ -506,7 +506,7 @@ export class WardrobeScene {
     else { label = fmt(it.price); icon = 'coin'; color = afford ? PALETTE.mint : PALETTE.pink; }
     const buy = makeButton(label, {
       w: Math.max(112, label.length * 11 + 66), h: 44, color, fontSize: 18, icon,
-      onTap: () => (mythic ? this.openTrials(it) : capsule ? this.goCapsules() : pass ? this.openPass() : this.tryBuy(it)),
+      onTap: () => (mythic ? this.openTrials(it) : capsule ? this.goCapsules(it) : pass ? this.openPass() : this.tryBuy(it)),
     });
     const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
     const maxW = Math.min(this.area.w - 8, 340);
@@ -573,10 +573,11 @@ export class WardrobeScene {
     return true;
   }
 
-  /** Capsule exclusives can't be bought here: open the Glam Capsule machine (back returns to this tab). */
-  async goCapsules() {
+  /** Capsule exclusives can't be bought here: open the Glam Capsule machine (back returns to this tab).
+   *  A piece whose set is out of season opens the machine's Sets album on that set. */
+  async goCapsules(it) {
     const { CapsuleScene } = await import('./capsule.js');
-    G.go(CapsuleScene, { back: 'wardrobe', cat: this.cat });
+    G.go(CapsuleScene, { back: 'wardrobe', cat: this.cat, focusSet: it && !isInMachine(it) ? it.set : null });
   }
 
   /** Glam Pass rewards can't be bought: open the season track over the wardrobe. */

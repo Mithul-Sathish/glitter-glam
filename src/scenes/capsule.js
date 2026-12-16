@@ -20,6 +20,7 @@ import { tween, Ease, killTweensOf, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { happytime } from '../portal.js';
 import { rewardedButton } from '../adui.js';
+import { holdToasts } from '../toast.js';
 import { isNight } from '../theme.js';
 import { rand, choice, darken, lighten, fmt, starPoints, drawSparkle, clamp } from '../util.js';
 
@@ -260,8 +261,15 @@ export class CapsuleScene {
     r.addChild(back);
     this.backBtn = back;
 
-    // a fresh visit with a free capsule: a little welcome bounce on the crank
-    if (freeReady()) delay(600, () => { if (!this.busy && this.crank && !this.crank.destroyed) this.wiggleCrank(); });
+    // from the wardrobe, an out-of-season piece: show its set in the album (once)
+    const focus = this.params.focusSet;
+    if (focus && setMeta(focus)) {
+      this.params.focusSet = null;
+      delay(380, () => { if (this.alive() && !this.busy) this.openCollection('sets', focus); });
+    } else if (freeReady()) {
+      // a fresh visit with a free capsule: a little welcome bounce on the crank
+      delay(600, () => { if (!this.busy && this.crank && !this.crank.destroyed) this.wiggleCrank(); });
+    }
   }
 
   async leave() {
@@ -568,7 +576,7 @@ export class CapsuleScene {
     const c = new PIXI.Container();
     const t = new PIXI.Text(fmt(st.dust), textStyle(20, 0xf3dcff, 0x3a1060, 3));
     t.anchor.set(0, 0.5);
-    const w = Math.max(110, t.width + 60);
+    const w = Math.max(112, t.width + 74);
     const g = new PIXI.Graphics();
     g.beginFill(0x5a1f8a, 0.88);
     g.drawRoundedRect(0, 0, w, 40, 20);
@@ -591,7 +599,7 @@ export class CapsuleScene {
     plus.lineStyle({ width: 3, color: 0x5a1f8a, cap: PIXI.LINE_CAP.ROUND });
     plus.moveTo(-5, 0); plus.lineTo(5, 0); plus.moveTo(0, -5); plus.lineTo(0, 5);
     plus.lineStyle(0);
-    plus.position.set(w - 16, 20);
+    plus.position.set(w - 18, 20);
     c.addChild(plus);
     // portrait: under the coin pill; wide screens: beside it on the top row
     const px = this.portrait ? G.W - w - 12 : G.W - 162 - w - 10;
@@ -925,6 +933,8 @@ export class CapsuleScene {
     if (this.busy) return;
     const why = cantOpen(tierId);
     if (why) {
+      this.announcePending();
+      holdToasts(false);
       Sfx.bad();
       const tier = TIERS[tierId];
       const p = this.tierCards && this.tierCards[tierId === 'royal' ? 1 : 0];
@@ -940,8 +950,13 @@ export class CapsuleScene {
       }
       return;
     }
-    const res = openCapsule(tierId);
+    // events (XP toasts, quests) are announced when the reveal closes, so no
+    // toast covers the prize; saving happens right now in openCapsule()
+    const res = openCapsule(tierId, Math.random, { defer: true });
     if (res.error) { this.refreshControls(); return; }
+    (this.pending || (this.pending = [])).push(res);
+    holdToasts(true); // nothing pops over the capsule while it's being revealed
+    delay(20000, () => res.announce()); // someone admiring the prize a long time; runs once
     this.busy = true;
     this.resizeMode = 'scale'; // keep the reveal running through a rotation
     if (this.hud && !this.hud.destroyed) this.hud.refresh();
@@ -1308,7 +1323,18 @@ export class CapsuleScene {
     }
   }
 
+  /** Leaving the scene mid-reveal still delivers the opened capsule's events. */
+  dispose() { this.announcePending(); holdToasts(false); }
+
+  announcePending() {
+    const list = this.pending || [];
+    this.pending = null;
+    for (const r of list) r.announce();
+  }
+
   closeReveal(after) {
+    // "open another" keeps the news until that one closes too (one toast, no mid-reveal pop-ups)
+    if (!after) { this.announcePending(); holdToasts(false); }
     const ov = this.reveal;
     this.reveal = null;
     this.prizeChar = null;
@@ -1393,7 +1419,8 @@ export class CapsuleScene {
 
   openCollection(tab = 'exchange', focusSet = null) {
     const W = G.W, H = G.H;
-    const pw = Math.min(560, W - 12);
+    // short landscape screens get a wider sheet so a page still shows plenty of cards
+    const pw = Math.min(H < 480 ? 780 : 560, W - 12);
     const ph = Math.min(680, H - 12);
     const m = modal(this.root, pw, ph, DUST_COLOR, () => { this.modalOpen = false; });
     this.modalOpen = true;

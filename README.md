@@ -74,7 +74,126 @@ places top 3 most of the time. Winning a theme earns its **theme crown**
 (collect all 27). A battle also counts as a runway show for daily challenges,
 Mythic trials and rankings (rating = average stars × 2). Code:
 `src/battle/` (the scene talks only to the Room in `room.js`, a local offline
-room with bots; an online room can use the same interface).
+room with bots; `onlineroom.js` is the online room with the same interface).
+
+**Live rooms (when a server is set up)**: with `ONLINE_API` set, every battle
+after your first joins a live room on the server (`server/battle.js`): up to 8
+real players dress for the same server-picked theme, walk the same runway and
+rate each other, and every player sees the same results. Other people carry a
+**REAL PLAYER** tag (signed-in players show their account name, guests get a
+name like `Stylist#1234`); empty seats go to the Glam Squad, so a match starts
+within ~15 s even when nobody else is online. No server, server unreachable or
+full: the battle is an ordinary offline one. Connection lost mid-match: a
+"Connection lost" toast, and the match finishes offline from where it was.
+Deploy notes and the API: `server/README.md`.
+
+## 💊 Glam Capsules (capsule machine)
+
+The capsule button on the home screen opens a glittering capsule-toy
+machine (`src/scenes/capsule.js`, logic in `src/capsule.js`). Turn the crank,
+catch the capsule, tap it open: it shakes, cracks, and its glow climbs through
+the rarity colours (mint Common, blue Rare, purple Epic, gold Legendary).
+Legendary adds a screen flash, double confetti and a fanfare. The prize is
+shown on your own character with **Wear it!** and **open another**.
+
+- **Sparkle Capsule** 250 coins (about 2-3 minigame rounds). **Royal
+  Capsule** 700 coins, Rare or better. A **free capsule every 4 hours**: the
+  side button counts down and shows a red badge when it's ready. On
+  CrazyGames only, up to 3 optional **bonus capsules a day** for a fully
+  watched rewarded video.
+- **Honest odds**: the Odds sheet lists every rate (Sparkle 60/30/8.5/1.5%,
+  Royal 0/65/28/7%) and the rules. **Pity**: Epic or better within 10
+  capsules, Legendary within 40, shown as live meters on the machine.
+- **56 capsule-exclusive items** (`src/capsuleitems.js`, `src: 'capsule'`):
+  never sold for coins. The wardrobe shows them with a capsule badge and
+  rarity border, and its button leads to the machine (or to the item's set
+  when it's out of season).
+- **Seasonal sets**: the always-on Glam Classics plus one featured set per
+  week (Moonlight, Mermaid Lagoon, Candy Pop, Fairy Garden, Sunset Starlet,
+  Snow Princess), rotating every Monday: "THIS WEEK ONLY · 5 days left".
+  Half of each rarity's drops come from the featured set.
+- **Glitter Dust**: duplicates turn into Dust. The **Dust Exchange** sells
+  any piece that is in the machine this week. Completing a set pays a
+  one-time +200 Dust. A Sets album shows progress and when each set returns.
+- Events: `capsule:open`, `capsule:exchange`, `capsule:set` (see
+  `src/events.js`). `openCapsule('gift')` gives a free capsule from other
+  features without touching the 4-hour timer.
+
+## 👑 Glam Pass (free season track, Glam XP, quests)
+
+The crown button on the home screen (badge = rewards and quests ready to
+claim) opens the season panel (`src/pass.js` logic, `src/passui.js` screens).
+Everything is free: nothing in it is sold for money.
+
+- **Seasons** last 14 days and are computed from a fixed date (Mon 14 Dec 2026
+  UTC), so every player shares the same season, quests and countdown. Four
+  themes rotate: Starlight Gala, Pop Star Tour, Enchanted Masquerade, Tropical
+  Getaway (a returning theme is an "Encore season"; pieces you already own pay
+  coins instead).
+- **Glam XP** from everything: each minigame round (more for better rounds and
+  records), Style Battles and Fashion Shows (more for higher places), the
+  first home-screen visit of the day, capsule opens, new styles bought, level-ups
+  and quests. A ×1.5 catch-up boost helps players far behind the season pace.
+  XP toasts slide in after rounds (tap one to open the pass).
+- **30 tiers**, two rows. The free row pays coins, Sparkle capsules, Glitter
+  Dust, pass-only outfit pieces and stylist titles. The **Golden Row** (more
+  coins, the season's star gown, more pieces and titles) unlocks by finishing
+  6 weekly quests in the season, never by paying. After tier 30, an Encore Gift
+  every 600 XP. The track is a horizontal scroller (drag, wheel or arrows) with
+  claim animations, Claim all, and a showcase of your character in the next
+  piece.
+- **32 pass-exclusive items** (`src/passitems.js`, `src: 'pass'`, 8 per theme):
+  never for sale. The wardrobe shows this season's pieces with a "Glam Pass
+  reward" badge that opens the pass.
+- **Stylist titles** (4 per theme, legend titles in gold) show as a ribbon
+  under your character on the home screen; pick one on the Titles tab.
+- **Quests**: 5 weekly quests (new every Monday 00:00 UTC, e.g. Win 3 Style
+  Battles, Score 500 in Star Catch, Open 2 capsules, Wear a full pink outfit)
+  and 3 daily quests (new at local midnight). Finished quests you forget to
+  claim are paid when they reset.
+- **Season end**: rewards reached but not claimed stay claimable for 3 days
+  (a home-screen popup offers Claim all), then the next season's reveal popup.
+- Events: `pass:xp`, `pass:tier`, `pass:claim`, `pass:quest`, `pass:gold`,
+  `pass:title`. API: `addXp(n, reason)`, `passSummary()`, `equippedTitle()`.
+  `toast(text, { icon, color, sub, bar, onTap })` in `src/toast.js` is a
+  global notice any feature can use.
+
+## 🏆 Weekly Style Leagues
+
+The shield button on the home screen ("#4 GOLD") and the badge next to the
+level pill open your league (`src/league.js` logic, `src/leagueui.js`
+screens). Every week (Monday 00:00 UTC) you race 19 other stylists in a group
+of 20 for **Glam Points (GP)**.
+
+- **Tiers**: Bronze, Silver, Gold, Pink Diamond, Ruby, Crystal, Mythic Glam
+  (each with its own shield: crowns from Gold, wings from Pink Diamond, light
+  rays and a rainbow on the top tiers).
+- **Glam Points** from everything you play: minigame rounds (more for better
+  rounds and records), Style Battles and Fashion Shows (more for higher
+  places) and Glam Pass quests. Your first 3 rounds each day count ×2.
+- **Zones**: the top 5 move up a tier (green zone), the bottom 5 move down
+  (red zone; nobody drops out of Bronze). In Mythic Glam the top 5 are
+  champions with a ×1.5 reward.
+- **The rivals** are in-game stylists (the Glam Squad plus league regulars,
+  each with her own face, tagged GLAM SQUAD; never presented as real people).
+  Their points grow through the week in play sessions at different paces
+  (steady, early birds, weekend warriors, last-minute sprinters), seeded by
+  the week and your save, and scaled to your own recent weeks so the race
+  stays close. A green dot shows who is "styling now".
+- **Toasts** after each round: "+44 Glam Points · 12 to pass Coco", "You
+  passed Bella!", "Promotion zone!". Coming back to the home screen after a
+  while: a "Bella overtook you!" popup with the rivals zooming past you, and
+  a last-day push when you are near a zone line.
+- **Week end**: a results popup with the promotion (flash, new shield,
+  confetti, fanfare) or demotion animation, the final top 3, and the tier
+  reward: coins for every place, Glitter Dust for #1-3 and a free Glam
+  Capsule for #1. A reward that was never collected is still paid.
+- **Online** (server set up and signed in): the server keeps real league
+  groups (`server/league.js`); real players replace rivals and are tagged
+  REAL PLAYER. Offline and on portals without the server, everything works
+  with the rival stylists only.
+- Events: `league:points`, `league:rank`, `league:end`, `league:claim`. API:
+  `addPoints(n, reason)`, `myStanding()`, `standings()`, `leagueState()`.
 
 **Daily**: an attendance calendar pays coins for each day in a row (a gift
 item on day 7, one missed day is forgiven), plus three daily challenges with a
@@ -88,8 +207,9 @@ key that is used if the main save is damaged. The save button on the home
 screen gives a copyable save code for moving progress to another browser or
 device.
 
-**Accounts and world rankings (optional)**: the small server in `server/`
-adds nickname accounts, cloud saves and real-player rankings. It is off unless
+**Accounts, world rankings and live battles (optional)**: the small server in
+`server/` adds nickname accounts, cloud saves, real-player rankings and live
+Style Battle rooms. It is off unless
 `ONLINE_API` is set in `src/config.js`; see `server/README.md`. Left empty, the
 game has no accounts and makes no network requests.
 
@@ -97,6 +217,56 @@ game has no accounts and makes no network requests.
 boutique into a starry evening theme (crescent moon, deepened colors, brighter
 sparkles); every scene keeps its hue identity, just after dark. Persisted with
 the save.
+
+## 🛍️ My Boutique (idle earnings) & 🐾 Pets
+
+**My Boutique** (shop button on the home screen, `src/boutique.js` logic,
+`src/scenes/boutique.js` scene): a storefront with a chasing-bulb sign,
+striped awning and your **saved looks on mannequins** in the window. NPC
+shoppers stroll in, the door bell rings, the cash register dings "Sold!" and
+they leave with a bag; tap shoppers with a coin bubble for a small tip (20 a
+day).
+
+- The till fills while you're away: **+N coins/hour** from styles owned,
+  the outfit you wear, each mannequin (more for a stylish saved look), the
+  shop window level and a happy companion pet (+10%). The breakdown is shown.
+- The till holds **4 hours** (Storage upgrades: up to 8 h), so short visits
+  a few times a day pay best. The side button shows the till (`+312`,
+  `FULL!` with a red badge).
+- **Welcome back** popup on a new visit: "Your boutique earned 312 coins
+  while you were away", a count-up, coin rain, and an optional rewarded
+  **×2** on CrazyGames only. The first one (after 3 rounds) introduces the
+  shop with a 50-coin welcome till.
+- Upgrades for coins: Shop Window (+20% per level, 5 levels), Storage
+  (+1 h, 4 levels), Mannequins (up to 4, each shows saved look 1-4).
+- Clock guard: a clock moved backwards earns nothing until real time catches
+  up (a rollback of more than 36 h restarts the timer); a jump forward only
+  fills the till to its cap.
+
+**Pets** (paw button, `src/pets.js` drawing + logic, `src/scenes/pets.js`
+Pet Parlor): kitten, puppy, bunny, fox, penguin, panda, unicorn and baby
+dragon, all drawn procedurally (idle bob, blinking, tail wag, happy hop,
+sad face with a tear when neglected).
+
+- **Getting them**: a free starter (kitten, puppy or bunny) offered after the
+  first round; the Pet Shop for coins (500-1800); milestones (panda: 7-day
+  daily streak, unicorn: Level 6); Glam Capsules: every capsule has a 6%
+  bonus chance (Royal 12%) to hatch a pet you don't have yet, and the baby
+  dragon only hatches there (the odds are shown in the parlor).
+- **Daily care**: happiness drops 20 a day. Feed once a day (a treat flies
+  into her mouth) and pat her 6 times (on the home screen too). Doing both is
+  a care day: +30 coins (first one each day), and pets grow baby, then teen
+  (3 care days, +100 coins), then grown-up (7, +250 coins). They get bigger
+  with a ribbon collar, then a gold heart-tag collar. Pets never run away.
+- **Accessories** for coins, wearable by any pet: bow, daisy clip, cozy
+  scarf, heart shades, star clip, tiny crown. Tap the name tag to rename.
+- The **companion** (Walk me!) stands beside you on the home screen (with a
+  "yum?" or "pat!" bubble when she wants care), trots down the Fashion Show and
+  Style Battle runways with you, and waits outside the boutique.
+- Events: `boutique:collect`, `boutique:upgrade`, `boutique:tip`,
+  `pet:adopt`, `pet:care`, `pet:grow`, `pet:equip` (see `src/events.js`).
+  `petForCharacter(ch)` adds the companion beside any character, and
+  `drawPet(kind, opts)` draws any pet.
 
 ## Desktop & portal readiness
 

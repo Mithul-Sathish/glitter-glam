@@ -173,15 +173,18 @@ export function timerBubble(r = 30) {
   return c;
 }
 
-/** "GLAM SQUAD" ribbon that marks an NPC stylist (or "YOU" for the player). */
-export function squadRibbon(isMe, size = 10) {
+/**
+ * "GLAM SQUAD" ribbon that marks an NPC stylist, "YOU" for the player, or
+ * (real = true) "REAL PLAYER" for another person in an online room.
+ */
+export function squadRibbon(isMe, size = 10, real = false) {
   const c = new PIXI.Container();
-  const label = isMe ? 'YOU' : 'GLAM SQUAD';
+  const label = isMe ? 'YOU' : real ? 'REAL PLAYER' : 'GLAM SQUAD';
   const t = new PIXI.Text(label, { ...textStyle(size, 0xffffff, 0x000000, 0), fontWeight: '900', letterSpacing: 0.5 });
   t.anchor.set(0.5);
   const w = t.width + size * 1.2, h = size * 1.7;
   const g = new PIXI.Graphics();
-  g.beginFill(isMe ? PALETTE.pink : 0x7a4ab0);
+  g.beginFill(isMe ? PALETTE.pink : real ? 0x1f9e8a : 0x7a4ab0);
   g.drawRoundedRect(-w / 2, -h / 2, w, h, h / 2);
   g.endFill();
   g.lineStyle({ width: 1.5, color: 0xffffff, alpha: 0.8 });
@@ -197,7 +200,7 @@ export function nameBlock(player, size = 16) {
   const n = new PIXI.Text(player.name, textStyle(size, 0xffffff, darken(player.color, 0.35), Math.max(3, size / 5)));
   n.anchor.set(0.5);
   c.addChild(n);
-  const rb = squadRibbon(player.isMe, Math.max(8, size * 0.52));
+  const rb = squadRibbon(player.isMe, Math.max(8, size * 0.52), !player.isMe && !player.isBot);
   rb.y = size * 0.95;
   c.addChild(rb);
   return c;

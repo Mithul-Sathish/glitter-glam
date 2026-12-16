@@ -26,6 +26,10 @@ if (session && (!session.name || !session.token)) session = null;
 
 export const onlineEnabled = () => !!API;
 export const account = () => (API && session ? { name: session.name } : null);
+/** Server address ('' when offline) — used by the Style Battle online room. */
+export const apiBase = () => API;
+/** Authorization header for the signed-in player (empty when signed out). */
+export const authHeaders = () => (API && session ? { Authorization: 'Bearer ' + session.token } : {});
 
 function setSession(s) {
   session = s;

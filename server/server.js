@@ -1,4 +1,5 @@
-// Glitter & Glam online server: player accounts, cloud saves and world rankings.
+// Glitter & Glam online server: player accounts, cloud saves, world rankings
+// and live Style Battle rooms (server/battle.js).
 //
 // No dependencies — plain Node 18+.  Start it with:
 //
@@ -9,6 +10,7 @@
 //   DATA_FILE       where accounts and scores are stored (default server/data/db.json)
 //   ALLOWED_ORIGINS comma-separated list of sites allowed to call this server,
 //                   e.g. "https://yourname.github.io". Default "*" (any site).
+//                   "https://*.crazygames.com" allows every subdomain.
 //
 // What it stores per player: a display name, a salted password hash, their
 // game save and their best scores. No email, no real name, no payments.
@@ -18,6 +20,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleBattle } from './battle.js';
+import { handleLeague } from './league.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -124,12 +128,21 @@ function board(game, me) {
   return { game, total: rows.length, top, you };
 }
 
+// an entry like "https://*.crazygames.com" allows every subdomain of that site
+function originAllowed(origin) {
+  return ORIGINS.some((a) => {
+    if (a === origin) return true;
+    const i = a.indexOf('*.');
+    return i > 0 && origin.startsWith(a.slice(0, i)) && origin.endsWith(a.slice(i + 1)) && !origin.slice(a.slice(0, i).length).includes('/');
+  });
+}
+
 // ---------- routes ----------
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   if (ORIGINS.includes('*')) res.setHeader('Access-Control-Allow-Origin', '*');
-  else if (origin && ORIGINS.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  else if (origin && originAllowed(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Battle-Key');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
 
@@ -137,7 +150,15 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const route = req.method + ' ' + url.pathname;
   try {
+    // Style Battle rooms (server/battle.js) have their own, higher limits
+    if (url.pathname.startsWith('/api/battle/')) {
+      await handleBattle({ req, res, url, ip, send, readBody, limited, userFor, nameProblem });
+      return;
+    }
     if (limited(ip, 'all', 240, 60e3)) return send(res, 429, { error: 'Slow down a little and try again' });
+
+    // weekly Style League groups (server/league.js)
+    if (await handleLeague({ req, res, url, send, readBody, userFor, db, touch })) return;
 
     if (route === 'GET /api/health') return send(res, 200, { ok: true, players: Object.keys(db.users).length });
 
