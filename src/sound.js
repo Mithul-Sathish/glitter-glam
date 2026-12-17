@@ -11,20 +11,42 @@ export function soundEnabled() { return enabled; }
 const holds = new Set();
 export function setMuted(reason, on) { if (on) holds.add(reason); else holds.delete(reason); }
 const audible = () => enabled && holds.size === 0;
+// Background music (src/music.js) shares the context and has its own on/off
+// setting, but obeys the same temporary mutes (ad playing, portal settings).
+/** True when no temporary mute is active (no ad playing, portal allows audio). */
+export function isAudible() { return holds.size === 0; }
+/** The shared AudioContext, or null before the first user gesture created it. */
+export function audioContext() { return ctx; }
 
 function ac() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) ctx = new AC();
   }
-  if (ctx && ctx.state === 'suspended') ctx.resume();
+  if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) resumeCtx();
   return ctx;
 }
 
-// Unlock audio on first user gesture (mobile requirement).
+function resumeCtx() {
+  try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* old webkit */ }
+}
+
+// Unlock audio on a user gesture (mobile requirement). iOS only counts some
+// events as gestures (touchend / click, not always pointerdown), and a phone
+// call or tab switch can suspend the context again, so keep listening until
+// the context is actually running and resume it when the tab comes back.
 export function initSound() {
-  const unlock = () => { ac(); window.removeEventListener('pointerdown', unlock); };
-  window.addEventListener('pointerdown', unlock);
+  const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  const unlock = () => {
+    const c = ac();
+    if (c && c.state === 'running') evs.forEach((e) => window.removeEventListener(e, unlock, true));
+  };
+  evs.forEach((e) => window.addEventListener(e, unlock, true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !ctx || ctx.state === 'running') return;
+    resumeCtx();
+    evs.forEach((e) => window.addEventListener(e, unlock, true)); // in case resume needs a fresh gesture
+  });
 }
 
 function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) {

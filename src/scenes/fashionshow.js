@@ -229,6 +229,9 @@ export class FashionShowScene {
     this.nameTag.anchor.set(0.5);
     this.nameTag.position.set(W / 2, short ? 68 : H * 0.66 - 130 - H * 0.30);
     if (short) this.nameTag.scale.set(0.8);
+    // shorter portrait phones: no room between the banner and the rating bar,
+    // so the name goes just under the rating bar instead of behind the banner
+    else if (this.nameTag.y - 16 < this.banner.y + this.banner.height / 2 + 4) this.nameTag.y = this.meter.y + 54;
     this.nameTag.alpha = 0;
     r.addChild(this.nameTag);
 
@@ -240,6 +243,7 @@ export class FashionShowScene {
     });
     back.position.set(36, H - 40);
     r.addChild(back);
+    this.backBtn = back;
     this.hud = makeHUD(W);
     r.addChild(this.hud);
 
@@ -486,7 +490,8 @@ export class FashionShowScene {
     const reveal = [...ranked].reverse();
     const cardW = Math.min(W * 0.86, 420);
     const rowsC = new PIXI.Container();
-    rowsC.position.set(W / 2, H * 0.17);
+    // (low enough that the winner title above the cards clears the coin/level HUD)
+    rowsC.position.set(W / 2, Math.max(H * 0.17, 150));
     this.root.addChild(rowsC);
     for (let i = 0; i < reveal.length; i++) {
       if (!this.alive) return;
@@ -531,7 +536,7 @@ export class FashionShowScene {
       textStyle(Math.min(44, W * 0.085), 0xffe08a, 0xc2447c, 8),
     );
     wt.anchor.set(0.5);
-    wt.position.set(W / 2, Math.max(56, H * 0.17 - 68));
+    wt.position.set(W / 2, Math.max(56, rowsC.y - 64));
     wt.scale.set(0);
     this.root.addChild(wt);
     tween(wt.scale, { x: 1, y: 1 }, 500, { ease: Ease.elasticOut });
@@ -589,7 +594,7 @@ export class FashionShowScene {
     const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => midgameAd().then(() => G.go(FashionShowScene)) });
     again.position.set(-pw * 0.22, 66);
     panel.addChild(again);
-    const home = makeButton('Boutique', {
+    const home = makeButton('Home', { // (not "Boutique": that is My Boutique now)
       w: pw * 0.4, h: 56, color: PALETTE.purple, fontSize: 20,
       onTap: async () => {
         const { MenuScene } = await import('./menu.js');
@@ -602,7 +607,10 @@ export class FashionShowScene {
     // Keep the reward panel clear of the score cards on every screen shape.
     const rowsBottom = rowsC.y + 3 * 56 + 28;
     let pk = 1;
-    if (rowsBottom + 262 <= H) {
+    if (rowsBottom + 284 <= H) {
+      // a little extra gap so the "Challenge!" sticker on its corner clears the last card
+      panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 155));
+    } else if (rowsBottom + 262 <= H) {
       panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 133));
     } else if (W > H * 1.3) {
       // short, wide screens (sideways phones): cards on the left, rewards on the right
@@ -619,6 +627,8 @@ export class FashionShowScene {
     }
     panel.scale.set(0);
     this.root.addChild(panel);
+    // the back (home) button stays tappable over the panel's corner on short phones
+    if (this.backBtn && !this.backBtn.destroyed) this.root.addChild(this.backBtn);
     tween(panel.scale, { x: pk, y: pk }, 450, { ease: Ease.backOut });
     coinFly(W / 2, H * 0.4, W - 130, 34, 10, () => this.hud.bumpCoin());
   }

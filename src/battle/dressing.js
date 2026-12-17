@@ -7,6 +7,7 @@ import { save } from '../save.js';
 import { CATS, byId, isMythic } from '../items.js';
 import { makeButton, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
 import { characterAtHeight } from '../character.js';
+import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, floatHearts } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -105,6 +106,8 @@ export class DressingUI {
       const top = 124, bottom = this.panel.y - 6;
       this.charArea = { x: W * 0.44, feet: bottom - 4, h: clamp(bottom - top - 12, 120, 380) };
       this.meterPos = { x: W - 34, y: top + 42, h: Math.min(180, bottom - top - 130) };
+      // short phones: keep the hint wand's "HINT ×n" label above the clothes panel
+      this.meterPos.h = Math.max(90, Math.min(this.meterPos.h, this.panel.y - this.meterPos.y - 122));
     } else {
       const x0 = Math.max(W * 0.46, 300);
       const y0 = short ? 58 : 66;
@@ -464,8 +467,10 @@ export class DressingUI {
       const meta = CATS.find((cc) => cc.id === it.cat);
       const pale = ((main >> 16) & 255) + ((main >> 8) & 255) + (main & 255) > 700;
       const ic = makeIcon(meta.icon, Math.min(34, w * 0.36), mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
-      ic.position.set(0, -h / 2 + 34);
-      c.addChild(ic);
+      // the real piece (src/thumbs.js); the icon shows until the picture is drawn
+      const pic = itemThumb(it, Math.min(26, w * 0.28) * 2, ic);
+      pic.position.set(0, -h / 2 + 34);
+      c.addChild(pic);
       const stars = rarityStars(Math.min(6, it.rar), 9);
       stars.position.set(0, -h / 2 + 66);
       c.addChild(stars);

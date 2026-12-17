@@ -4,6 +4,8 @@
 //       A glossy pill with a play badge. Returns null (render nothing) unless
 //       portal.canShowRewarded() is true, i.e. only on CrazyGames with the SDK
 //       ready and no ad playing. onReward() runs only after a fully watched video.
+//       evenIfGone: still pay if the button was destroyed while the video played
+//       (screen rebuilt on rotate); only for rewards that don't need the UI.
 //
 //   doubleCoinsButton({ coins, hud, onDone }) -> PIXI.Container | null
 //       The common case: watching pays the same coins again (source 'ad'),
@@ -29,7 +31,7 @@ function playBadge(r, color) {
   return g;
 }
 
-export function rewardedButton({ label = '×2', w = 136, h = 46, color = 0x7a4fd0, fontSize, onReward } = {}) {
+export function rewardedButton({ label = '×2', w = 136, h = 46, color = 0x7a4fd0, fontSize, onReward, evenIfGone = false } = {}) {
   if (!canShowRewarded()) return null;
   const c = new PIXI.Container();
   let busy = false;
@@ -50,7 +52,12 @@ export function rewardedButton({ label = '×2', w = 136, h = 46, color = 0x7a4fd
     c.scale.set(1);
     build('…', false, 18);
     const ok = await rewardedAd();
-    if (c.destroyed) return;
+    if (c.destroyed) {
+      // the screen was rebuilt while the video played (e.g. the phone was
+      // turned): a watched video still pays when the reward doesn't need this UI
+      if (ok && evenIfGone && onReward) { try { onReward(); } catch (e) { console.warn('[adui] reward', e); } }
+      return;
+    }
     if (ok) {
       try { if (onReward) onReward(); } catch (e) { console.warn('[adui] reward', e); }
       if (c.destroyed) return;
@@ -79,7 +86,7 @@ export function rewardedButton({ label = '×2', w = 136, h = 46, color = 0x7a4fd
 export function doubleCoinsButton({ coins, hud, label = '×2 coins', w = 150, h = 46, fontSize, onDone } = {}) {
   if (!(coins > 0)) return null;
   const c = rewardedButton({
-    label, w, h, fontSize, color: 0x7a4fd0,
+    label, w, h, fontSize, color: 0x7a4fd0, evenIfGone: true,
     onReward: () => {
       earnCoins(coins, { source: 'ad' });
       Sfx.fanfare();

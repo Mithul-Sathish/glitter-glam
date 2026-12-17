@@ -197,6 +197,14 @@ function finish(room, now) {
       tally[p.id].received[voter.id] = s;
     }
   }
+  // equal vote counts for everyone (a skipped vote counts as that look's rounded
+  // average), so the star totals shown on the podium agree with the places
+  const nVotes = Object.values(tally).reduce((m, r) => Math.max(m, r.votes), 0);
+  for (const r of Object.values(tally)) {
+    if (!r.votes || r.votes >= nVotes) continue;
+    r.total += Math.round(r.total / r.votes) * (nVotes - r.votes);
+    r.votes = nVotes;
+  }
   const res = Object.values(tally).map((r) => ({ ...r, avg: r.votes ? Math.round((r.total / r.votes) * 1000) / 1000 : 0, tie: Math.random() }));
   res.sort((a, b) => b.avg - a.avg || b.score - a.score || a.tie - b.tie);
   res.forEach((r, i) => { r.place = i + 1; delete r.tie; });

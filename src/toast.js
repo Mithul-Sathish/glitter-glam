@@ -11,7 +11,8 @@
 //     bar    optional progress bar { from, to } (0..1): animates from -> to
 //     dur    ms on screen (default 2400)
 //     sfx    an Sfx name to play when it appears (e.g. 'sparkle'), or null
-//     onTap  optional: tapping the toast calls it (and dismisses the toast)
+//     onTap  optional: tapping the toast calls it (and dismisses the toast);
+//            only on the home screen and game hub, elsewhere taps pass through
 //
 // Returns nothing; toasts are fire-and-forget.
 // holdToasts(on) parks new toasts during a big reveal (see below).
@@ -21,6 +22,7 @@ import { makeIcon, textStyle, PALETTE } from './ui.js';
 import { tween, Ease, killTweensOf } from './tween.js';
 import { Sfx } from './sound.js';
 import { darken, lighten } from './util.js';
+import { on } from './events.js';
 
 const MAX_VISIBLE = 3;
 const TOP = 66; // just under the HUD pills
@@ -115,12 +117,28 @@ function build(text, o) {
   }
   c.toastH = h + 4;
   if (o.onTap) {
-    c.eventMode = 'static';
-    c.cursor = 'pointer';
-    c.on('pointertap', () => { try { o.onTap(); } catch (e) { /* ignore */ } dismiss(c); });
+    c.tapFn = o.onTap;
+    c.on('pointertap', () => { if (!tappableHere()) return; try { o.onTap(); } catch (e) { /* ignore */ } dismiss(c); });
   }
+  setTappable(c);
   return c;
 }
+
+// Toasts slide in over whatever is on screen. During play, on results panels,
+// in the Photo Booth... a tap meant for a button under a toast must reach that
+// button, so toasts only take taps (and open their panel) on the calm hub
+// screens. Everywhere else they are see-through to the pointer.
+const TAP_SCENES = new Set(['MenuScene', 'GameHubScene']);
+function tappableHere() {
+  const sc = G.scene;
+  return !!(sc && sc.constructor && TAP_SCENES.has(sc.constructor.name));
+}
+function setTappable(c) {
+  const on = !!c.tapFn && tappableHere();
+  c.eventMode = on ? 'static' : 'none';
+  c.cursor = on ? 'pointer' : 'default';
+}
+try { on('scene:mounted', () => { for (const t of visible) if (!t.destroyed) setTappable(t); }); } catch (e) { /* ignore */ }
 
 function layout() {
   let y = TOP;

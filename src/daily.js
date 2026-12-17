@@ -28,11 +28,19 @@ function dayGap(fromStr, toStr) {
 
 export function dailyState() {
   const today = todayStr();
-  const gap = dayGap(save.daily.last, today);
+  let gap = dayGap(save.daily.last, today);
+  if (gap < -2) {
+    // the last claim is dated well in the future (a clock that was wrong and got
+    // fixed): re-anchor to today so she can claim again tomorrow, streak kept
+    save.daily.last = today;
+    persist();
+    gap = 0;
+  }
   const alive = gap <= 2; // 1-day grace
   return {
     today,
-    claimable: gap !== 0,
+    // (gap < 0: the clock was turned back; no extra claims until it catches up)
+    claimable: gap > 0,
     streak: alive ? save.daily.streak || 0 : 0,          // streak as it stands right now
     nextStreak: alive ? (save.daily.streak || 0) + 1 : 1, // streak after claiming today
   };
@@ -182,7 +190,8 @@ export function openDailyPanel(scene, onClose) {
     t.anchor.set(0, 0.5);
     t.position.set(-pw / 2 + 72, top + 36);
     box.addChild(t);
-    const sub = new PIXI.Text(`Best: ${save.daily.best || 0} days  •  miss one day and it survives`, { ...textStyle(12, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
+    const best = Math.max(save.daily.best || 0, shown || 0);
+    const sub = new PIXI.Text(`Best: ${best} day${best === 1 ? '' : 's'}  •  miss one day and it survives`, { ...textStyle(12, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
     sub.anchor.set(0, 0.5);
     sub.position.set(-pw / 2 + 72, top + 60);
     if (sub.width > pw - 130) sub.scale.set((pw - 130) / sub.width);

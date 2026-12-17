@@ -14,6 +14,7 @@ import { trialReport, trialsMet } from '../mythic.js';
 import { isNight } from '../theme.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
 import { characterAtHeight, playerOpts } from '../character.js';
+import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
 import { tween, Ease } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -397,8 +398,10 @@ export class WardrobeScene {
     // very pale items get a darker tint so they don't vanish into the swatch
     const pale = ((main >> 16) & 255) + ((main >> 8) & 255) + (main & 255) > 700;
     const ic = makeIcon(catMeta.icon, 38, mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
-    ic.position.set(0, -h / 2 + 40);
-    c.addChild(ic);
+    // the real piece on a mini version of her (src/thumbs.js); the icon shows until it's drawn
+    const pic = itemThumb(it, 58, ic);
+    pic.position.set(0, -h / 2 + 40);
+    c.addChild(pic);
 
     const stars = rarityStars(it.rar, 11);
     stars.position.set(0, -h / 2 + 76);

@@ -120,11 +120,16 @@ function call(path, ...args) {
 export function loadingStart() { if (!loading) { loading = true; call('game.loadingStart'); } }
 export function loadingStop() { if (loading) { loading = false; call('game.loadingStop'); } }
 
+// Start/stop are paired and idempotent (CrazyGames QA checks this): a second
+// start without a stop is ignored, and main.js stops any running session when
+// the scene changes (e.g. the player quits a round with the close button).
+let inGameplay = false;
+
 /** A play session (minigame round / fashion show) begins. */
-export function gameplayStart() { call('game.gameplayStart'); }
+export function gameplayStart() { if (!inGameplay && ready) { inGameplay = true; call('game.gameplayStart'); } }
 
 /** The play session ended (results screen, back to menus). */
-export function gameplayStop() { call('game.gameplayStop'); }
+export function gameplayStop() { if (inGameplay) { inGameplay = false; call('game.gameplayStop'); } }
 
 /** A celebratory moment: level up, fashion-show win, new record. */
 export function happytime() { call('game.happytime'); }

@@ -5,7 +5,8 @@ import { updateTweens, tween, Ease } from './tween.js';
 import { updateEffects, fxLayer, ambientSparkle } from './effects.js';
 import { initSound, setSoundEnabled } from './sound.js';
 import { save } from './save.js';
-import { portalInit, isPortal, portalReady, loadingStart, loadingStop } from './portal.js';
+import { isNight } from './theme.js';
+import { portalInit, isPortal, portalReady, loadingStart, loadingStop, gameplayStop } from './portal.js';
 import { reconcileCloudSave } from './cloudsave.js';
 import { MenuScene } from './scenes/menu.js';
 import { OnboardingScene } from './scenes/onboarding.js';
@@ -60,6 +61,7 @@ let switching = false;
 
 function mount(SceneClass, params) {
   if (current) {
+    gameplayStop(); // leaving a round mid-way still ends the portal's gameplay session
     if (current.dispose) current.dispose();
     current.root.destroy({ children: true });
     current = null;
@@ -81,7 +83,7 @@ G.go = (SceneClass, params) => {
   if (switching) return;
   switching = true;
   const cover = new PIXI.Graphics();
-  cover.beginFill(0xff8fc7);
+  cover.beginFill(isNight() ? 0x4a2c66 : 0xff8fc7); // plum after dark, so night mode never flashes pink
   cover.drawRect(0, 0, 4000, 4000);
   cover.endFill();
   cover.alpha = 0;
@@ -183,3 +185,14 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
+
+// Inside a portal iframe, arrow keys / space / wheel must never scroll the host
+// page (CrazyGames QA). The DOM sheets' text boxes and buttons (share sheet,
+// name entry) keep their keys and their own scrolling.
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End']);
+window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  const dom = t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName || '') || t.isContentEditable);
+  if (!dom && SCROLL_KEYS.has(e.key)) e.preventDefault();
+});
+app.view.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });

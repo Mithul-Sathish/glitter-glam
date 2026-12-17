@@ -28,7 +28,7 @@
 import { ITEMS, isMythic, isCapsule, isPassItem } from '../items.js';
 import { THEMES, themeScore, dressBot, battleRack, bestOutfit } from './themes.js';
 import { STYLISTS, stylistLook, stylistSignature, stylistSkin, seededRng } from './stylists.js';
-import { createLocalRoom, expectedStars, LOCAL_TIMING } from './room.js';
+import { createLocalRoom, expectedStars, evenVotes, LOCAL_TIMING } from './room.js';
 import { apiBase, authHeaders } from '../online.js';
 
 const GUEST_KEY = 'glitterglam_battle_guest_v1';
@@ -759,6 +759,7 @@ class OnlineRoom extends Emitter {
       tally[id].votes++;
       tally[id].received[this._meId] = s;
     }
+    evenVotes(tally);
     const res = Object.values(tally).map((r) => ({ ...r, avg: r.votes ? r.total / r.votes : 0 }));
     res.sort((a, b) => b.avg - a.avg || b.score - a.score);
     res.forEach((r, i) => { r.place = i + 1; });

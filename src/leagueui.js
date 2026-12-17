@@ -325,6 +325,7 @@ export function openLeaguePanel(scene, opts = {}) {
   const ph = Math.max(330, wide ? Math.min(620, H - 16) : Math.min(740, H - 14));
   const fit = Math.min(1, (H - 8) / ph, (W - 8) / pw);
   const T = L.tierInfo(st.tier);
+  const openWeek = st.week;
 
   const ov = new PIXI.Container();
   ov.addChild(makeDim(0.66));
@@ -437,9 +438,20 @@ export function openLeaguePanel(scene, opts = {}) {
   const infoX = wide ? Lx + colW / 2 : 0;
   let infoY = ladderY + (wide ? 44 : 38);
   const infoW = colW - 30;
+  const boostStr = (b) => (b > 0 ? `⚡ ×2 Glam Points on your next ${b} round${b > 1 ? 's' : ''} today` : '⚡ Daily ×2 boost used · back tomorrow');
   const boost = L.boostLeft();
-  const boostT = txt(boost > 0 ? `⚡ ×2 Glam Points on your next ${boost} round${boost > 1 ? 's' : ''} today` : '⚡ Daily ×2 boost used · back tomorrow', 12, boost > 0 ? 0xd9480f : 0x9a8aa8, { weight: '800', maxW: infoW });
+  const boostT = txt(boostStr(boost), 12, boost > 0 ? 0xd9480f : 0x9a8aa8, { weight: '800', maxW: infoW });
   boostT.position.set(infoX, infoY);
+  let shownBoost = boost;
+  const setBoost = () => { // (a new day refills the boost while the panel is open)
+    const b = L.boostLeft();
+    if (b === shownBoost || boostT.destroyed) return;
+    shownBoost = b;
+    boostT.text = boostStr(b);
+    boostT.style.fill = b > 0 ? 0xd9480f : 0x9a8aa8;
+    boostT.scale.set(1);
+    if (boostT.width > infoW) boostT.scale.set(infoW / boostT.width);
+  };
   box.addChild(boostT);
   infoY += 18;
   const whoT = txt('', 11, 0x9a6ab0, { weight: '800', maxW: infoW });
@@ -608,7 +620,18 @@ export function openLeaguePanel(scene, opts = {}) {
   // live updates: rivals keep playing while the panel is open
   const refresh = () => {
     if (ov.destroyed) { cleanup(); return; }
+    if (L.leagueState().week !== openWeek) {
+      // the week ended while the panel was open: rebuild it for the new week
+      // (new tier, rewards and boost line), keeping the same onClose
+      closed = true;
+      cleanup();
+      if (panelOpen === ov) panelOpen = null;
+      ov.destroy({ children: true });
+      openLeaguePanel(scene, opts);
+      return;
+    }
     setTimer();
+    setBoost();
     setWho();
     const rows = L.standings();
     const s2 = rows.map((r) => r.id + r.gp).join();
@@ -670,8 +693,8 @@ export function openLeaguePanel(scene, opts = {}) {
   const openRewards = () => {
     // rewards sheet over the panel
     const sheet = new PIXI.Container();
-    const rowH = Math.max(30, Math.min(38, (ph - 120) / 6));
-    const sw = Math.min(420, pw - 30), sh = 6 * rowH + 96;
+    const rowH = Math.max(28, Math.min(38, (ph - 140) / 6));
+    const sw = Math.min(420, pw - 30), sh = 6 * rowH + 124; // room for the button under the last row
     const dim = new PIXI.Graphics();
     dim.beginFill(0x1a0a2e, 0.35); dim.drawRoundedRect(Lx, Tp, pw, ph, 28); dim.endFill();
     dim.eventMode = 'static';

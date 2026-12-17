@@ -18,7 +18,7 @@ import { openRankings } from '../rankings.js';
 import { openSettings } from '../settings.js';
 import { nextGoal } from '../goals.js';
 import { holdToasts } from '../toast.js';
-import { ITEMS } from '../items.js';
+import { ITEMS, byId } from '../items.js';
 import { affordableCount } from '../mastery.js';
 import { isNight, nite, niteSoft } from '../theme.js';
 import { makeHUD, makeBackground, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
@@ -235,7 +235,7 @@ export class MenuScene {
     };
 
     // ---------- mode cards ----------
-    const owned = save.owned.length;
+    const owned = save.owned.filter((id) => byId[id]).length; // retired ids in old saves don't count
     const total = ITEMS.length;
     const cardDefs = [
       {

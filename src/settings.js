@@ -1,4 +1,4 @@
-// Settings panel (gear button on the home screen): sound, night mode, save
+// Settings panel (gear button on the home screen): sound, music, night mode, save
 // code and (when online play is set up, never on CrazyGames) the account.
 // Keeps the home screen free of small utility buttons.
 
@@ -11,6 +11,7 @@ import { openSaveCode } from './savecode.js';
 import { isNight, toggleTheme } from './theme.js';
 import { makeButton, makePanel, makeIcon, iconButton, textStyle, PALETTE } from './ui.js';
 import { Sfx, setSoundEnabled, soundEnabled } from './sound.js';
+import { musicEnabled, setMusicEnabled } from './music.js';
 import { tween, Ease } from './tween.js';
 import { darken } from './util.js';
 
@@ -31,6 +32,7 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
   const showAcct = onlineEnabled() && !isPortal();
   const rows = [
     { id: 'sound', icon: () => 'note', color: PALETTE.purple, label: 'Sound', value: () => (soundEnabled() ? 'ON' : 'OFF'), on: () => soundEnabled() },
+    { id: 'music', icon: () => 'heart', color: PALETTE.pink, label: 'Music', value: () => (musicEnabled() ? 'ON' : 'OFF'), on: () => musicEnabled() },
     { id: 'night', icon: () => (isNight() ? 'moon' : 'sun'), color: 0x5e5a9e, label: 'Night mode', value: () => (isNight() ? 'ON' : 'OFF'), on: () => isNight() },
     { id: 'save', icon: () => 'save', color: PALETTE.blue, label: 'Save code', value: () => 'OPEN', on: () => true },
   ];
@@ -99,7 +101,7 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
       if (lt.width > maxW) lt.scale.set(maxW / lt.width);
       box.addChild(lt);
       const on = row.on();
-      const b = makeButton(row.value(), { w: 96, h: 44, fontSize: 18, color: on ? (row.id === 'sound' || row.id === 'night' ? PALETTE.mint : row.color) : 0xb9a8b8, onTap: () => act(row.id) });
+      const b = makeButton(row.value(), { w: 96, h: 44, fontSize: 18, color: on ? (row.id === 'sound' || row.id === 'music' || row.id === 'night' ? PALETTE.mint : row.color) : 0xb9a8b8, onTap: () => act(row.id) });
       b.position.set(pw / 2 - 16 - 54, y);
       box.addChild(b);
     });
@@ -112,6 +114,10 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
       save.sound = on;
       persist();
       if (on) Sfx.sparkle();
+      render();
+    } else if (id === 'music') {
+      setMusicEnabled(!musicEnabled());
+      Sfx.tap();
       render();
     } else if (id === 'night') {
       toggleTheme();

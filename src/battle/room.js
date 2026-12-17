@@ -72,6 +72,23 @@ export function expectedStars(score) {
   return 1.3 + 3.7 * Math.max(0, Math.min(1, (score - 18) / 66));
 }
 
+/**
+ * Everyone is ranked on the same number of votes, so the star totals shown
+ * on the podium always agree with the places (a rival you didn't rate, or a
+ * stylist who can't vote for herself, would otherwise have fewer votes and a
+ * lower total than someone she beat). A missing vote counts as that look's
+ * rounded average. Mutates the tally rows { total, votes }.
+ */
+export function evenVotes(tally) {
+  const rows = Object.values(tally);
+  const n = rows.reduce((m, r) => Math.max(m, r.votes), 0);
+  for (const r of rows) {
+    if (!r.votes || r.votes >= n) continue;
+    r.total += Math.round(r.total / r.votes) * (n - r.votes);
+    r.votes = n;
+  }
+}
+
 export const LOCAL_TIMING = {
   joinMs: 380,       // per stylist entering the lobby
   revealMs: 6200,    // theme slot machine + 3-2-1
@@ -325,6 +342,7 @@ class LocalRoom extends Emitter {
       tally[id].received[this.meId] = s;
     }
     if (this.challenger) this.pinChallenger(tally[this.challenger.id]);
+    evenVotes(tally);
     const res = Object.values(tally).map((r) => ({ ...r, avg: r.pinned != null ? r.pinned : r.votes ? r.total / r.votes : 0 }));
     res.sort((a, b) => b.avg - a.avg || b.score - a.score);
     res.forEach((r, i) => { r.place = i + 1; });

@@ -231,9 +231,17 @@ export class ChallengeScene {
     r.addChild(drawStageBg(W, H, theme, { dark: 0.3 }));
 
     // where things go
-    const charH = portrait ? Math.min(H * 0.4, W * 0.95, 380) : Math.min(H * 0.68, 460);
+    // portrait: the details column (pill, "Beat 6.9", text, buttons) goes under
+    // her feet, so size her to leave it room and keep the buttons on screen
+    const colNeed = isLook ? 356 : 282;
+    const headBottom = 100;
+    const charH = portrait
+      ? Math.max(150, Math.min(H - 8 - colNeed - 84 - headBottom, W * 0.95, 380))
+      : Math.min(H * 0.68, 460);
     const cx = portrait ? W / 2 : W * 0.3;
-    const groundY = portrait ? H * 0.2 + 40 + charH : Math.min(H * 0.5 + charH * 0.5 + 10, H - 64);
+    const groundY = portrait
+      ? Math.max(headBottom + charH, Math.min(H * 0.2 + 40 + charH, H - 8 - colNeed - 84))
+      : Math.min(H * 0.5 + charH * 0.5 + 10, H - 64);
     const colX = portrait ? W / 2 : W * 0.68;
 
     // spotlight + pedestal
@@ -292,7 +300,7 @@ export class ChallengeScene {
 
     // the details column
     const col = new PIXI.Container();
-    col.position.set(colX, portrait ? groundY + 92 : head.y + (short ? 56 : 84));
+    col.position.set(colX, portrait ? groundY + 84 : head.y + (short ? 56 : 84));
     r.addChild(col);
     let y = 0;
     const pill = themePill(theme, short ? 16 : 19, Math.min(320, W - 40));

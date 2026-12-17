@@ -23,7 +23,9 @@ const DEFAULTS = {
 
 export function battleStats() { return ext('battle', DEFAULTS); }
 
-export const PLACE_COINS = [260, 180, 130, 95, 75, 60, 50, 40];
+// (integration economy pass: lower places pay a little more, so a tough battle still
+// feels worth ~1.5 minigame rounds; a podium finish pays about two)
+export const PLACE_COINS = [260, 190, 150, 120, 100, 85, 75, 65];
 export const FIRST_WIN_TODAY = 120;
 
 function today() {

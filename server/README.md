@@ -121,8 +121,10 @@ Scoring: when the runway starts every player's game reports a 0-100 theme
 score for each look. A look's score is the median of the reports from the
 *other* players (a player's report about herself only counts when nobody else
 reported), so nobody can inflate her own score. Bots vote from those scores;
-real players' votes count as they were cast. The result is each stylist's
-average stars; ties go to the higher theme score.
+real players' votes count as they were cast. Looks with fewer votes (a real
+player who didn't vote for everyone) are topped up with their rounded average,
+so everyone has the same vote count and the shown star totals match the places.
+The result is each stylist's average stars; ties go to the higher theme score.
 
 Names: signed-in players appear under their account name; everyone else gets a
 guest name like `Stylist#1234` (kept on that device). Players can't type a

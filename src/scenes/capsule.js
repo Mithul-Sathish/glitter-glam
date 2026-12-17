@@ -194,7 +194,7 @@ export class CapsuleScene {
     r.addChild(makeBackground(W, H, 0xf1dcff, 0xffbfe0, 0xffffff));
     const st = capsuleState();
     st.introSeen = true;
-    if (st.pulls > 0) st.seenWeek = weekIndex();
+    st.seenWeek = weekIndex(); // she is looking at this week's set (no "new in the machine" popup for it)
     persist();
 
     // ---- layout boxes ----
@@ -1149,13 +1149,20 @@ export class CapsuleScene {
     const L = wide
       ? { DW: 780, DH: 430, charX: -200, feetY: 176, ix: 170, iw: 380, top: -170 }
       : { DW: 400, DH: 660, charX: 0, feetY: 102, ix: 0, iw: 380, top: -296 };
-    // keep the top row (coins, dust) clear
-    const s = Math.min(1.25, (H - 72) / L.DH, (W - 12) / L.DW);
+    // keep the top row (coins, dust) clear; stacked, the close button sits
+    // under the dust pill's column, so start below the pill
+    let top = 64;
+    if (!wide && this.dustPill && !this.dustPill.destroyed) {
+      const db = this.dustPill.getBounds();
+      if (db.height) top = Math.max(top, (db.y + db.height) / G.S + 6);
+    }
+    const s = Math.min(1.25, (H - top - 8) / L.DH, (W - 12) / L.DW);
+    const cy = top + (H - top - 8) / 2;
     const box = new PIXI.Container();
-    box.position.set(W / 2, H / 2 + 28);
+    box.position.set(W / 2, cy);
     box.scale.set(s);
     ov.addChild(box);
-    const glowAt = { x: W / 2 + L.charX * s, y: H / 2 + 28 + (L.feetY - 170) * s };
+    const glowAt = { x: W / 2 + L.charX * s, y: cy + (L.feetY - 170) * s };
     if (this.revealRays) this.revealRays.position.set(glowAt.x, glowAt.y);
     if (this.revealGlow) {
       killTweensOf(this.revealGlow);
@@ -1290,6 +1297,7 @@ export class CapsuleScene {
     box.addChild(againLbl);
     const close = iconButton('close', 46, 0xb9a8b8, () => this.closeReveal());
     close.position.set(L.DW / 2 - 26, -L.DH / 2 + 26);
+    close.hitArea = new PIXI.Circle(0, 0, 38); // still a finger-sized target when the reveal is scaled down
     box.addChild(close);
     for (const b of [wear, again, close, againLbl]) { b.alpha = 0; tween(b, { alpha: 1 }, 300, { delay: 600 }); }
   }

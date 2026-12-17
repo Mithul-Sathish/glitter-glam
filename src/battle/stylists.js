@@ -19,7 +19,7 @@ export const STYLISTS = [
   { id: 'aria', name: 'Aria', title: 'Ballet Belle', color: 0xe58fb1, skin: 8, dye: 0, bias: 0.1 },
   { id: 'nova', name: 'Nova', title: 'Galaxy Girl', color: 0x4a5ad0, skin: 9, dye: 8, bias: -0.1 },
   { id: 'peaches', name: 'Peaches', title: 'Sweet Tooth', color: 0xff9a6a, skin: 2, dye: 5, bias: 0.2 },
-  { id: 'kiki', name: 'Kiki', title: 'Y2K Darling', color: 0xc85ae0, skin: 6, dye: 6, bias: 0.05 },
+  { id: 'kiki', name: 'Kiki', title: 'Y2K Darling', color: 0xc85ae0, skin: 6, dye: 7, bias: 0.05 },
   { id: 'ivy', name: 'Ivy', title: 'Ice Princess', color: 0x5bb8ec, skin: 6, dye: 11, bias: -0.2 },
   { id: 'sol', name: 'Sol', title: 'Beach Babe', color: 0xff7a2a, skin: 3, dye: 3, bias: 0.15 },
   { id: 'raven', name: 'Raven', title: 'Gothic Glam', color: 0x5a1a3e, skin: 6, dye: 2, bias: -0.3 },

@@ -159,7 +159,14 @@ export class RunwayUI {
 
     // name tag + progress
     this.tag = new PIXI.Container();
+    this.tagSize = short ? 22 : 28;
     this.tag.position.set(this.cx, portrait ? Math.max(62, this.y0 - ah - 62) : (short ? 70 : 92));
+    if (portrait) {
+      // short portrait phones: keep the GLAM SQUAD ribbon clear of the theme sign under it
+      const signTop = sign.y - sign.height / 2;
+      if (this.tag.y + 28 * 1.4 > signTop - 2) this.tagSize = 22;
+      this.tag.y = Math.max(44, Math.min(this.tag.y, signTop - 2 - this.tagSize * 1.4));
+    }
     if (!portrait) this.tag.position.set(W * 0.18, H * 0.3);
     r.addChild(this.tag);
     this.progress = new PIXI.Text('', textStyle(15, 0xffffff, 0x3a1030, 4));
@@ -223,7 +230,7 @@ export class RunwayUI {
 
     // tag
     this.tag.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const nb = nameBlock(p, this.scene.H < 520 ? 22 : 28);
+    const nb = nameBlock(p, this.tagSize || 28);
     this.tag.addChild(nb);
     const tl = new PIXI.Text(p.isMe ? 'Strut your stuff!' : p.title, textStyle(13, 0xffe08a, 0x3a1030, 3));
     tl.anchor.set(0.5);

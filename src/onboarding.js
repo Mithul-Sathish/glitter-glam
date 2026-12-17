@@ -23,6 +23,7 @@ import { confetti, floatText, sparkleBurst } from './effects.js';
 import { tween } from './tween.js';
 import { Sfx } from './sound.js';
 import { happytime } from './portal.js';
+import { holdToasts } from './toast.js';
 import { darken, fmt } from './util.js';
 
 const DEFAULTS = { step: '', done: false, skipped: false, paid: false, target: null, gamesHint: false, t0: 0 };
@@ -355,12 +356,14 @@ function guideWardrobe(scene) {
 function celebrateFirstBuy(id) {
   const it = byId[id];
   const W = G.W, H = G.H;
+  // the Glam XP / tier toasts for this purchase wait until the big moment has played
+  holdToasts(true, 2600);
   Sfx.fanfare();
   confetti(W, 110);
   happytime();
   sparkleBurst(W / 2, H / 2, { n: 30, power: 1.6 });
-  floatText(W / 2, H * 0.36, 'Your first style!', { size: 38, fill: 0xffe08a, dur: 2200 });
-  if (it) floatText(W / 2, H * 0.36 + 46, it.name + ' is yours ♥', { size: 22, fill: 0xffffff, dur: 2400 });
+  floatText(W / 2, H * 0.36, 'Your first style!', { size: 38, fill: 0xffe08a, dur: 2200, hold: 1300 });
+  if (it) floatText(W / 2, H * 0.36 + 46, it.name + ' is yours ♥', { size: 22, fill: 0xffffff, dur: 2400, hold: 1500 });
 }
 
 // ------------------------------ wiring ------------------------------

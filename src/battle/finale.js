@@ -13,6 +13,7 @@ import { darken, fmt, rand } from '../util.js';
 import { recordBattle, battleStats } from './stats.js';
 import { starRating, timerBubble, playerToken, squadRibbon, themePill } from './widgets.js';
 import { battleShare } from '../viral/challenge.js';
+import { holdToasts } from '../toast.js';
 
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
@@ -162,6 +163,9 @@ export class ResultsUI {
     this.root = new PIXI.Container();
     this.chars = [];
     this.t = 0;
+    // XP / league toasts wait until the podium and rewards are on screen
+    holdToasts(true, 15000);
+    this.holding = true;
     // pay out immediately so leaving early never loses the reward
     this.reward = recordBattle({ results, theme: this.room.theme, myVotes: this.room.myVotes, meId: this.room.meId, players: this.room.players });
     if (this.reward.won) happytime();
@@ -188,10 +192,21 @@ export class ResultsUI {
       const pw = Math.min(W * 0.5, 560);
       this.pod = { cx: Math.max(pw / 2 + 4, W * 0.27), ground: H - (short ? 50 : 66), w: pw, charH: Math.min(H * (short ? 0.36 : 0.44), 300) };
       this.bannerY = short ? 82 : 92;
+      // the winner's crown must clear the "★ N stars from 7 judges" line above her
+      const crownHalf = Math.min(54, pw / 3 * 0.45) / 2;
+      const fitH = (this.pod.ground - (this.bannerY + 50) - crownHalf - 8) / 1.34;
+      this.pod.charH = Math.max(80, Math.min(this.pod.charH, fitH));
       const top = short ? 66 : 76;
       const w = Math.min(W * 0.44, 440);
       this.panel = { x: W - w / 2 - 12, y: (top + H - 8) / 2, w, h: H - 8 - top };
     }
+
+    // podium + banner live in one layer, so short portrait phones can shrink it
+    // upward to give the rewards panel a readable size (see rewards())
+    this.stage = new PIXI.Container();
+    this.stage.pivot.set(W / 2, 62);
+    this.stage.position.set(W / 2, 62);
+    this.root.addChild(this.stage);
 
     const intro = new PIXI.Text('And the winner is…', textStyle(Math.min(34, W * 0.075), 0xffffff, PALETTE.pinkDark, 6));
     intro.anchor.set(0.5);
@@ -219,7 +234,7 @@ export class ResultsUI {
     const heights = [charH * 0.36, charH * 0.24, charH * 0.16];
     const colors = [0xffd35c, 0xd8dbe8, 0xe0a070];
     const base = new PIXI.Container();
-    this.root.addChild(base);
+    this.stage.addChild(base);
     const reveal = [2, 1, 0];
     for (const place of reveal) {
       if (!this.alive) return;
@@ -304,7 +319,7 @@ export class ResultsUI {
     t.anchor.set(0.5);
     t.position.set(x, y);
     t.scale.set(0);
-    this.root.addChild(t);
+    this.stage.addChild(t);
     tween(t.scale, { x: 1, y: 1 }, 600, { ease: Ease.elasticOut });
     if (R.won) { Sfx.perfect(); sparkleBurst(x, y, { n: 26, power: 1.4 }); }
     else Sfx.good();
@@ -314,7 +329,7 @@ export class ResultsUI {
     const s = new PIXI.Text('', textStyle(18, 0xffffff, 0x3a1030, 4));
     s.anchor.set(0.5);
     s.position.set(x, y + 38);
-    this.root.addChild(s);
+    this.stage.addChild(s);
     const o = { v: 0 };
     let lastV = -1;
     await new Promise((res) => tween(o, { v: R.total }, 900, {
@@ -350,7 +365,21 @@ export class ResultsUI {
     if (share && share.celebrate) share.celebrate();
     const shareH = share && share.buttons.length ? 60 : 0;
     const need = 56 + R.lines.length * lineH + 44 + extras.length * 22 + 86 + shareH;
-    const k = Math.min(1, P.h / need);
+    let k = Math.min(1, P.h / need);
+    if (this.scene.portrait && k < 0.86) {
+      // short phone: slide the podium up and shrink it so the panel stays readable
+      const oldTop = P.y - P.h / 2;
+      const newH = Math.min(need * 0.86, H - 6 - 62 - 170);
+      if (newH > P.h) {
+        const newTop = H - 6 - newH;
+        const sc = Math.max(0.42, (newTop - 62) / (oldTop - 62));
+        tween(this.stage.scale, { x: sc, y: sc }, 420, { ease: Ease.quadOut });
+        P.h = newH;
+        P.y = newTop + newH / 2;
+        c.position.set(P.x, P.y);
+        k = Math.min(1, P.h / need);
+      }
+    }
     c.scale.set(k);
     c.addChild(makePanel(pw, need, { border: PALETTE.gold }));
     let y = -need / 2 + 26;
@@ -441,6 +470,13 @@ export class ResultsUI {
     c.alpha = 0;
     tween(c, { alpha: 1 }, 250);
     this.panelC = c;
+    delay(900, () => this.releaseToasts());
+  }
+
+  releaseToasts() {
+    if (!this.holding) return;
+    this.holding = false;
+    holdToasts(false);
   }
 
   standings() {
@@ -522,6 +558,6 @@ export class ResultsUI {
     for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate(ms);
   }
 
-  dispose() { this.alive = false; }
+  dispose() { this.alive = false; this.releaseToasts(); }
 }
 

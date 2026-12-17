@@ -40,10 +40,24 @@ registerFeatureInit(() => {
     // a narrow tile (portrait home screen) gets the short label, centred on its top edge
     const narrow = b.width < 200;
     const rb = due ? ribbon(narrow ? '★ REWARD!' : '★ STAR REWARD!', 0xff3d8a) : ribbon(narrow ? '×2 TODAY' : `×2 TODAY: ${gameName(featuredGame())}`, 0xf5a91a);
+    let holder = rb;
     if (narrow) rb.position.set(b.x + b.width / 2, b.y + 1);
-    else rb.position.set(b.x + b.width - rb.ribbonW / 2 - 14, b.y + 3);
-    rb.rotation = narrow ? -0.04 : 0.06;
-    card.addChild(rb);
+    else {
+      // a wide card (landscape / desktop stack): on the title line, between the title
+      // and the chevron (shrunk to fit on short screens), so it never pokes up over the
+      // Style Battle card stacked just above or covers the card's own title
+      const name = card.children.find((o) => o instanceof PIXI.Text && o.text === 'Minigames');
+      const right = b.x + b.width - Math.max(34, b.height * 0.62);
+      const left = name ? name.x + name.width + 10 : b.x + b.width * 0.45;
+      const k = Math.min(1, Math.max(0.55, (right - left) / rb.ribbonW));
+      holder = new PIXI.Container();
+      holder.eventMode = 'none';
+      holder.addChild(rb);
+      holder.scale.set(k);
+      holder.position.set(right - (rb.ribbonW * k) / 2, name ? name.y : b.y + 15);
+    }
+    rb.rotation = narrow ? -0.04 : 0.03;
+    card.addChild(holder);
     tween(rb.scale, { x: 1.08, y: 1.08 }, 600, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
   });
 });

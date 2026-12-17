@@ -795,7 +795,7 @@ export class BoutiqueScene {
     if (!d || d.destroyed) return;
     killTweensOf(d.scale);
     d.scale.x = 1;
-    tween(d.scale, { x: 0.25 }, 160, { ease: Ease.quadOut, onDone: () => tween(d.scale, { x: 1 }, 320, { delay: 350, ease: Ease.backOut }) });
+    tween(d.scale, { x: 0.25 }, 160, { ease: Ease.quadOut, onDone: () => { if (!d.destroyed) tween(d.scale, { x: 1 }, 320, { delay: 350, ease: Ease.backOut }); } });
   }
 
   update(ms) {
@@ -929,7 +929,7 @@ export function openCollectPopup(scene, { intro = false } = {}, cb) {
 
   const btnY = top + ph - 82;
   const adBtn = intro ? null : rewardedButton({
-    label: '×2', w: 116, h: 52, fontSize: 24,
+    label: '×2', w: 116, h: 52, fontSize: 24, evenIfGone: true,
     onReward: () => { grab(2, adBtn); finish(false); },
   });
   const cw = adBtn ? pw - 60 - 116 - 12 : Math.min(260, pw - 60);

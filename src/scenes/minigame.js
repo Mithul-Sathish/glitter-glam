@@ -10,7 +10,7 @@ import { save, earnCoins, recordScore, level, useBoost } from '../save.js';
 import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { sparkleBurst, coinFly, confetti, floatText } from '../effects.js';
-import { isWarmup, isFeatured, recordRound, claimStarRewards } from '../mastery.js';
+import { isWarmup, isFeatured, recordRound, claimStarRewards, STAR_SCORES } from '../mastery.js';
 import { showResults } from '../results.js';
 import { streakHit } from '../juice.js';
 import { tween, Ease, delay } from '../tween.js';
@@ -232,6 +232,13 @@ export class MinigameScene {
     const coinsBefore = save.coins;
     const prevBest = save.best[this.id] || 0;
     let coins = Math.max(5, Math.round(this.score * (this.coinRate || 0.5)));
+    // soft cap: past a great round (1.4x the 3-star score) extra points pay a quarter,
+    // so an auto-clicker can't flood the economy (a real 3-star round is never touched)
+    const top = (STAR_SCORES[this.id] || [])[2];
+    if (top) {
+      const cap = Math.round(top * 1.4 * (this.coinRate || 0.5));
+      if (coins > cap) coins = cap + Math.round((coins - cap) * 0.25);
+    }
     const featured = isFeatured(this.id);
     if (featured) coins *= 2;
     const boosted = useBoost();

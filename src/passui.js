@@ -244,7 +244,7 @@ export function openItemPreview(scene, it, opts = {}) {
   const nm = txt(it.name, 18, PALETTE.text, { maxW: pw - 40 });
   nm.position.set(0, top + 74 + stH + 40);
   box.addChild(nm);
-  const tick = () => { if (!ch.destroyed) ch.charUpdate(G.app.ticker.deltaMS); };
+  const tick = () => { if (ch.destroyed) { G.app.ticker.remove(tick); return; } ch.charUpdate(G.app.ticker.deltaMS); };
   G.app.ticker.add(tick);
 
   const close = () => {
@@ -317,7 +317,13 @@ export function openPassPanel(scene, opts = {}) {
   let busy = false;
 
   const clearTickers = () => { for (const fn of tickers) G.app.ticker.remove(fn); tickers = []; };
-  const addTicker = (fn) => { tickers.push(fn); G.app.ticker.add(fn); };
+  // (a panel destroyed with its scene, e.g. the home screen rebuilt on resize,
+  // drops its tickers and wheel listener on the next frame)
+  const addTicker = (fn) => {
+    const w = () => { if (ov.destroyed) { clearTickers(); setWheel(null); return; } fn(); };
+    tickers.push(w);
+    G.app.ticker.add(w);
+  };
   const setWheel = (fn) => {
     if (wheelFn) G.app.view.removeEventListener('wheel', wheelFn);
     wheelFn = fn;
@@ -345,8 +351,11 @@ export function openPassPanel(scene, opts = {}) {
   };
 
   // live countdown in the header
+  let shownSeason = P.seasonInfo().num;
   const timer = setInterval(() => {
     if (ov.destroyed) { clearInterval(timer); return; }
+    // the season ended while the panel was open: show the new one
+    if (P.seasonInfo().num !== shownSeason && !busy) { shownSeason = P.seasonInfo().num; render(); return; }
     if (timerText && !timerText.destroyed) timerText.text = `Ends in ${P.timeLeftStr(P.seasonInfo().left)}`;
   }, 30000);
 
@@ -788,14 +797,18 @@ export function openPassPanel(scene, opts = {}) {
     const cap = twoLines(rewardCaption(r), big ? 14 : 11, r.kind === 'coins' ? 0xc78a00 : PALETTE.text, w - 10);
     const footH = state === 'locked' ? 6 : 30;
     const capBottom = h / 2 - footH;
-    cap.position.set(0, capBottom - cap.height / 2);
     const top = -h / 2 + 20;
-    const room = capBottom - cap.height - 2 - top - (isItem ? 11 : 0);
-    const isz = Math.max(24, Math.min(w * 0.56, room));
+    let room = capBottom - cap.height - 2 - top - (isItem ? 11 : 0);
+    // short cards (sideways phones) with a CLAIM pill: no rarity stars and a
+    // smaller icon, so it doesn't land on the label and the name
+    const squeezed = room < 26 && !big;
+    if (squeezed) room = capBottom - cap.height - 2 - top;
+    cap.position.set(0, capBottom - cap.height / 2);
+    const isz = Math.max(squeezed ? 18 : 24, Math.min(w * 0.56, room));
     const ic = rewardIcon(r, isz);
-    ic.position.set(0, top + room / 2 + (isItem ? 0 : 2));
+    ic.position.set(0, top + room / 2 + (isItem && !squeezed ? 0 : 2));
     inner.addChild(ic);
-    if (isItem) {
+    if (isItem && !squeezed) {
       const stars = rarityStars(byId[r.id].rar, 8);
       stars.position.set(0, ic.y + isz * 0.5 + 6);
       inner.addChild(stars);
@@ -1130,7 +1143,9 @@ export function openPassPanel(scene, opts = {}) {
     const headH = short ? 22 : 28;
     const nRows = side ? 5 : 8;
     const rowsRoom = side ? h - headH : h - headH * 2 - 6;
-    const rowH = clamp(Math.floor(rowsRoom / nRows) - 6, 40, 66);
+    // short phones: tighter gaps and slimmer rows so all 8 quests stay inside the panel
+    const gap = Math.floor(rowsRoom / nRows) < 48 ? 4 : 6;
+    const rowH = clamp(Math.floor(rowsRoom / nRows) - gap, side ? 26 : 34, 66);
     const sec = (label, sub, list, sx, sy) => {
       const lt = txt(label, short ? 13 : 15, darken(th.color, 0.15), { ax: 0, style: { letterSpacing: 1.5 } });
       lt.position.set(sx + 4, sy + headH / 2);
@@ -1139,7 +1154,7 @@ export function openPassPanel(scene, opts = {}) {
       stt.position.set(sx + colW - 4, sy + headH / 2);
       box.addChild(stt);
       let yy = sy + headH;
-      for (const q of list) { box.addChild(questRow(q, sx, yy, colW, rowH, th)); yy += rowH + 6; }
+      for (const q of list) { box.addChild(questRow(q, sx, yy, colW, rowH, th)); yy += rowH + gap; }
       return yy;
     };
     const wl = `ends in ${P.timeLeftStr(P.weekLeft())}`;
@@ -1154,7 +1169,7 @@ export function openPassPanel(scene, opts = {}) {
       }
     } else {
       const yy = sec('THIS WEEK', wl, week, x, y);
-      sec('TODAY', dl, day, x, yy + 6);
+      sec('TODAY', dl, day, x, yy + gap);
     }
   };
 
@@ -1171,12 +1186,12 @@ export function openPassPanel(scene, opts = {}) {
     c.addChild(g);
     const btnW = short ? 84 : 96;
     const room = w - btnW - 30;
-    const small = h < 50;
-    const name = txt(q.text, small ? 13 : 15, PALETTE.text, { ax: 0, weight: '800', maxW: room });
-    name.position.set(x + 12, y + h * (small ? 0.3 : 0.32));
+    const small = h < 50, tiny = h < 32;
+    const name = txt(q.text, tiny ? 12 : small ? 13 : 15, PALETTE.text, { ax: 0, weight: '800', maxW: room });
+    name.position.set(x + 12, y + h * (tiny ? 0.29 : small ? 0.3 : 0.32));
     c.addChild(name);
     const bw = room;
-    const by = y + h * (small ? 0.66 : 0.66);
+    const by = y + h * (tiny ? 0.7 : 0.66);
     const bg = new PIXI.Graphics();
     bg.beginFill(0xe8d3e2);
     bg.drawRoundedRect(x + 12, by - 4, bw * 0.62, 8, 4);
@@ -1195,8 +1210,9 @@ export function openPassPanel(scene, opts = {}) {
       ok.position.set(bx, cy);
       c.addChild(ok);
     } else if (q.done) {
+      const bh = Math.max(22, Math.min(40, h - 10));
       const b = makeButton(`+${q.xp}`, {
-        w: btnW, h: Math.min(40, h - 10), color: PALETTE.mint, fontSize: 16, icon: 'star',
+        w: btnW, h: bh, color: PALETTE.mint, fontSize: bh < 30 ? 14 : 16, icon: 'star',
         onTap: () => {
           if (busy) return;
           const gp = G.pt(b.getGlobalPosition());
@@ -1214,6 +1230,8 @@ export function openPassPanel(scene, opts = {}) {
         },
       });
       b.position.set(bx, cy);
+      // slim rows (sideways phones): the whole row height still counts as the button
+      b.hitArea = new PIXI.Rectangle(-btnW / 2 - 4, -Math.max(h, 40) / 2, btnW + 8, Math.max(h, 40));
       c.addChild(b);
       tween(b.scale, { x: 1.06, y: 1.06 }, 520, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
     } else {
@@ -1440,7 +1458,7 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
   const tag = txt(`The full ${th.name} look`, 12, 0xffffff, { stroke: th.deep, thick: 3, maxW: charW - 50 });
   tag.position.set(L + charW / 2, bodyTop + charH - 14);
   box.addChild(tag);
-  const tick = () => { if (!ch.destroyed) ch.charUpdate(G.app.ticker.deltaMS); };
+  const tick = () => { if (ch.destroyed) { G.app.ticker.remove(tick); return; } ch.charUpdate(G.app.ticker.deltaMS); };
   G.app.ticker.add(tick);
   // facts + item strip
   const fx = portrait ? 0 : L + charW + (pw - charW) / 2 - 8;

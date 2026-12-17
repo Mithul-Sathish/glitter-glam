@@ -336,6 +336,7 @@ export function iconButton(kind, size = 56, color = PALETTE.pink, onTap = null) 
     tween(c.scale, { x: 1, y: 1 }, 380, { ease: Ease.elasticOut });
     if (onTap) onTap();
   });
+  c.iconKind = kind; // (lets tests and guides find e.g. the close button)
   c.on('pointerupoutside', () => { killTweensOf(c.scale); tween(c.scale, { x: 1, y: 1 }, 220, { ease: Ease.backOut }); });
   return c;
 }

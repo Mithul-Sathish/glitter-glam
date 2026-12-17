@@ -169,7 +169,7 @@ export class StyleBattleScene {
     dim.endFill();
     dim.eventMode = 'static';
     ov.addChild(dim);
-    const pw = Math.min(420, W - 24), ph = 380;
+    const pw = Math.min(420, W - 24), ph = 410; // (tall enough that the note clears the last step)
     const box = new PIXI.Container();
     box.position.set(W / 2, H / 2);
     box.scale.set(Math.min(1, (H - 20) / ph));
@@ -201,7 +201,7 @@ export class StyleBattleScene {
       const t = new PIXI.Text(txt, { ...textStyle(17, PALETTE.text, 0xffffff, 0), fontWeight: '800', align: 'left' });
       t.anchor.set(0, 0.5);
       t.position.set(-pw / 2 + 74, y);
-      if (t.width > pw - 92) t.scale.set((pw - 92) / t.width);
+      if (t.width > pw - 104) t.scale.set((pw - 104) / t.width);
       box.addChild(t);
     });
     const note = new PIXI.Text('Your rivals are the Glam Squad — in-game stylists.', { ...textStyle(12, 0xa87aa0, 0xffffff, 0), fontWeight: '700' });
@@ -289,9 +289,10 @@ export class StyleBattleScene {
 
     const pw = Math.min(380, W - 24);
     const ph = 250;
-    const fit = Math.min(1, (H - 20) / (ph + 140));
+    // room for the 3-2-1 under the marquee too (sideways phones: centre box + countdown)
+    const fit = Math.min(1, (H - 20) / (ph + 180));
     const box = new PIXI.Container();
-    box.position.set(W / 2, H * (this.portrait ? 0.45 : 0.5));
+    box.position.set(W / 2, this.portrait ? H * 0.45 : H / 2 - 44 * fit);
     box.scale.set(fit * 0.6);
     ov.addChild(box);
     tween(box.scale, { x: fit, y: fit }, 400, { ease: Ease.backOut });
@@ -413,6 +414,7 @@ export class StyleBattleScene {
         box.scale.set(fit * 1.12);
         tween(box.scale, { x: fit, y: fit }, 500, { ease: Ease.elasticOut });
         head.text = 'TODAY\'S THEME';
+        if (this.lobby) this.lobby.setStatus('Get ready to dress up!');
         hint.text = 'Think: ' + theme.hint;
         if (hint.width > pw - 30) hint.scale.set((pw - 30) / hint.width);
         hint.alpha = 0;
