@@ -97,10 +97,9 @@ export class VoteUI {
     g.lineStyle({ width: 3, color: rated ? 0xffffff : PALETTE.pink, alpha: rated ? 0.4 : 1 });
     g.drawRoundedRect(-w / 2, -h / 2, w, h, 18);
     c.addChild(g);
-    const chH = h * 0.6;
-    const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, chH, { look: p.avatar.look });
-    ch.position.set(0, -h / 2 + chH + 6);
-    c.addChild(ch);
+    // the girl fills the card down to just above her name (feet at 0.86 of her height)
+    const chH = Math.min(h * 0.8, (h * 0.78 - 18) / 0.86);
+    const feetY = -h / 2 + 6 + chH * 0.86;
     const nm = new PIXI.Text(p.name, textStyle(Math.min(16, w * 0.13), 0xffffff, darken(p.color, 0.4), 3));
     nm.anchor.set(0.5);
     nm.y = h / 2 - h * 0.22;
@@ -120,9 +119,23 @@ export class VoteUI {
     if (rated) rating.set(this.room.myVotes[p.id]);
     c.addChild(rating);
     if (!rated) tween(c.scale, { x: 1.03, y: 1.03 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
+    // the girls are built one per frame in update() (7 at once is a hitch on phones)
+    (this.pending || (this.pending = [])).push({ c, p, chH, feetY });
+    return c;
+  }
+
+  buildNextChar() {
+    const job = this.pending && this.pending.shift();
+    if (!job || job.c.destroyed) return;
+    const { c, p, chH, feetY } = job;
+    const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, chH, { look: p.avatar.look });
+    ch.position.set(0, feetY);
+    c.addChildAt(ch, 1); // over the card, under the name + stars
+    const s = ch.scale.x;
+    ch.scale.set(s * 0.6);
+    tween(ch.scale, { x: s, y: s }, 260, { ease: Ease.backOut });
     c.ch = ch;
     (this.chars || (this.chars = [])).push(ch);
-    return c;
   }
 
   update(ms) {
@@ -132,6 +145,7 @@ export class VoteUI {
       this.ring.children.forEach((s, i) => { s.rotation = -this.ring.rotation; s.scale.set(0.8 + 0.3 * Math.sin(this.t / 150 + i)); });
     }
     if (this.timer) this.timer.set(this.room.phase === 'vote' ? this.room.timeLeft() : 0, this.total);
+    if (this.pending && this.pending.length && this.alive) this.buildNextChar();
     if (this.chars) for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate(ms);
   }
 

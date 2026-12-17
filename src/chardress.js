@@ -947,14 +947,17 @@ export function drawShoes(p, toeCaps = false) {
       // ankle strap first (behind the pump's top edge)
       const ax = ankleStrap(-27, c, glass ? { shade: false, alpha: 0.7, ol: outlineOf(darken(c, 0.05)) } : {});
       if (!glass) { g.beginFill(GOLD, 1); g.drawCircle(ax + s * 8, -24.5, 2); g.endFill(); }
-      const pump = rotPts(M(cx - 15, -lift).L(cx + 15, -lift).Q(cx + 20, -lift - 1, cx + 18, -lift - 9)
-        .C(cx + 17, -lift - 19, cx + 11, -lift - 22, cx + 6, -lift - 17).Q(cx, -lift - 13, cx - 6, -lift - 17)
-        .C(cx - 11, -lift - 22, cx - 17, -lift - 19, cx - 18, -lift - 9).Q(cx - 20, -lift - 1, cx - 15, -lift).pts, cx, -8, tilt);
+      // a low-cut pump with a sweetheart top line: the bare foot (drawn by
+      // character.js under it) shows between the vamp and the ankle strap,
+      // so it reads as a dainty heel rather than a chunky bootie
+      const pump = rotPts(M(cx - 15, -lift).L(cx + 15, -lift).Q(cx + 20, -lift - 1, cx + 18, -lift - 6)
+        .C(cx + 17, -lift - 11, cx + 12, -lift - 12.5, cx + 6, -lift - 9).Q(cx, -lift - 5, cx - 6, -lift - 9)
+        .C(cx - 12, -lift - 12.5, cx - 17, -lift - 11, cx - 18, -lift - 6).Q(cx - 20, -lift - 1, cx - 15, -lift).pts, cx, -8, tilt);
       const inner = (h2) => {
-        if (glass) { stroke(h2, 1.8, WHITE, 0.9); h2.moveTo(cx - 12, -lift - 13); h2.quadraticCurveTo(cx - 8, -lift - 17, cx - 4, -lift - 14.5); h2.lineStyle(0); }
-        h2.beginFill(WHITE, 0.85); h2.drawEllipse(cx - 6, -lift - 8, 4.6, 2.6); h2.endFill();
-        h2.beginFill(WHITE, 0.8); h2.drawCircle(cx + 9, -lift - 4, 1.4); h2.endFill();
-        sparkle(h2, cx + 5, -lift - 9, glass ? 5 : 4);
+        if (glass) { stroke(h2, 1.8, WHITE, 0.9); h2.moveTo(cx - 13, -lift - 7.5); h2.quadraticCurveTo(cx - 10, -lift - 10, cx - 6, -lift - 8.5); h2.lineStyle(0); }
+        h2.beginFill(WHITE, 0.85); h2.drawEllipse(cx - 7, -lift - 4.5, 4, 2); h2.endFill();
+        h2.beginFill(WHITE, 0.8); h2.drawCircle(cx + 10, -lift - 3.5, 1.3); h2.endFill();
+        sparkle(h2, cx + 5, -lift - 5, glass ? 4.4 : 3.6);
       };
       if (glass) glassFill(pump, { inner }); else shape(g, pump, c, { band: 3, inner });
       if (style === 'crystal') {

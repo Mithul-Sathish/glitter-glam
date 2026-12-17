@@ -503,7 +503,7 @@ export function drawBag(p) {
       break;
     }
     case 'clutch': {
-      const x = 64, y = -140;
+      const x = 62, y = -146; // tucked up so the mitten (redrawn on top) grips its top edge
       const body = M(x - 24, y - 10).L(x + 24, y - 10).Q(x + 28, y - 10, x + 28, y - 5).L(x + 28, y + 11).Q(x + 28, y + 16, x + 23, y + 16)
         .L(x - 23, y + 16).Q(x - 28, y + 16, x - 28, y + 11).L(x - 28, y - 5).Q(x - 28, y - 10, x - 24, y - 10).pts;
       shape(g, body, c1, { band: 4, ol });

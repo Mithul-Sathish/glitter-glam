@@ -38,7 +38,7 @@ export class WardrobeScene {
     const charAreaW = portrait ? W : W * 0.42;
     const charAreaH = portrait ? H * 0.40 : H;
     const area = portrait
-      ? { x: 10, y: 66, w: W - 20, h: charAreaH - 76 }
+      ? { x: 10, y: 66, w: W - 20, h: charAreaH - 4 }
       : { x: 10, y: 70, w: charAreaW - 20, h: H - 84 };
     this.area = area;
     const vg = new PIXI.Graphics();
@@ -47,7 +47,7 @@ export class WardrobeScene {
     vg.endFill();
     r.addChild(vg);
 
-    const ch = portrait ? area.h * 0.88 : Math.min(H * 0.6, 460);
+    const ch = portrait ? area.h * 0.96 : Math.min(H * 0.6, 460);
     this.charSpot = {
       x: area.x + area.w / 2,
       feetY: portrait ? area.y + area.h * 0.95 : Math.min(area.y + area.h - 96, H * 0.5 + ch / 2),

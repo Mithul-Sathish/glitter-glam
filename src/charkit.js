@@ -43,7 +43,7 @@ export const GEO = {
   waistBand: { y: WAIST, halfW: 31 }, // c2 waist band, 62 wide x 10
   skirtTop: WAIST + 2,             // -182; skirt waist half-width 26
   handDown: [52, -156],            // relaxed hand (mirror x). Bag strap top = right handDown
-  handHip: [38, -176],             // hand-on-hip (mirror x)
+  handHip: [37, -171],             // hand-on-hip (mirror x)
   knees: -80,                      // knee line
   feet: [[-21, 0], [28, 0]],       // shoe centres [left, right] (weight on the right leg)
   legs: {                          // leg tubes [x, y, r]: hip -> knee -> ankle
@@ -74,7 +74,7 @@ export const SKIRT_FRAME_NEW = {
  */
 export const ARM_POSES = {
   down: { e: [44, -200], h: [52, -156] },
-  hips: { e: [62, -206], h: [38, -176] },
+  hips: { e: [58, -198], h: [37, -171] },  // elbow out and down, mitten on the hip
   wave: { e: [80, -250], h: [112, -310], open: true },
   yay: { e: [76, -258], h: [108, -320], open: true },
   peace: { e: [62, -212], h: [64, -262], v: true },

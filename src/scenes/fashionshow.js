@@ -90,7 +90,10 @@ export class FashionShowScene {
     tween(banner.scale, { x: banner.scale.x * 1.03, y: banner.scale.y * 1.03 }, 900, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
 
     // ---------- red carpet ----------
-    this.carpetY = H * 0.66;
+    // tall phones: the stage sits a little lower so the model can be bigger
+    // (the name tag below keeps its old spot under the banner)
+    this.tall = H > W * 1.5;
+    this.carpetY = H * (this.tall ? 0.7 : 0.66);
     const carpet = new PIXI.Graphics();
     carpet.beginFill(0xb01e3e);
     carpet.drawPolygon([0, this.carpetY - 40, W, this.carpetY - 40, W, this.carpetY + 90, 0, this.carpetY + 90]);
@@ -224,7 +227,7 @@ export class FashionShowScene {
     // name tag for whoever is on the carpet
     this.nameTag = new PIXI.Text('', textStyle(24, 0xffffff, 0x8a1a5e, 5));
     this.nameTag.anchor.set(0.5);
-    this.nameTag.position.set(W / 2, short ? 68 : this.carpetY - 130 - H * 0.30);
+    this.nameTag.position.set(W / 2, short ? 68 : H * 0.66 - 130 - H * 0.30);
     if (short) this.nameTag.scale.set(0.8);
     this.nameTag.alpha = 0;
     r.addChild(this.nameTag);
@@ -329,7 +332,7 @@ export class FashionShowScene {
   async walkOne(c) {
     const { W, H } = this;
     // the model is the star: bigger on roomy screens (sideways phones keep 0.34 under the banner + rating bar)
-    const charH = Math.min(H * (H < 520 ? 0.34 : 0.42), 300);
+    const charH = Math.min(H * (H < 520 ? 0.34 : 0.42), this.tall ? 340 : 300);
     const ch = characterAtHeight(c.eq, c.skin, charH, { look: c.look }); // outline weight suits the size
     if (c.isPlayer) petForCharacter(ch); // the companion pet struts along
     const s = charH / 560;

@@ -23,7 +23,7 @@
 //   GEO.neck (0, -244), GEO.collar (±18, -244), GEO.pendant (0, -226),
 //   GEO.shoulder (±35, -222), torso half-width 36 @-222 / 27 @waist / 30 @hip,
 //   GEO.waistBand {y -184, halfW 31}, GEO.skirtTop -182,
-//   GEO.handDown (±52, -156), GEO.handHip (±38, -176),
+//   GEO.handDown (±52, -156), GEO.handHip (±37, -171),
 //   GEO.legs (tubes), GEO.knees -80, GEO.feet (-21,0) & (28,0) (right = weight leg),
 //   GEO.wingsAt (0, -215), GEO.specialsAt (0, -230),
 //   GEO.bodyPivot (0, HIP) upper body, GEO.headPivot (0, -240) head + back hair.
@@ -189,7 +189,9 @@ function buildCharacter(eq, skinIdx, opts) {
 
   // ---------- legs + feet ----------
   const longHem = !!(dressArt && dressArt.long);
-  root.addChild(drawLegs(skin, !shoes && !longHem));
+  // open pumps (heels / crystal) show the top of the bare foot above the vamp
+  const openShoe = !!(shoes && /^(heel|crystal)$/.test(shoes.p.style));
+  root.addChild(drawLegs(skin, (!shoes || openShoe) && !longHem));
   if (shoes && !longHem) root.addChild(drawShoes(shoes.p));
 
   // ---------- upper body ----------
@@ -483,7 +485,13 @@ function drawLegs(skin, bareFeet) {
     for (const [fx, s] of [[GEO.feet[0][0], -1], [GEO.feet[1][0], 1]]) {
       const p = rotPts(M(fx - 15, -1).L(fx + 15, -1).Q(fx + 19, -2, fx + 17, -9)
         .C(fx + 14, -19, fx - 14, -19, fx - 17, -9).Q(fx - 19, -2, fx - 15, -1).pts, fx, -8, s * 0.06);
-      skinShape(g, p, skin, { band: 3, inner: (h) => { h.beginFill(skinHi(skin), 0.8); h.drawEllipse(fx - 6, -12, 4.5, 2.4); h.endFill(); } });
+      skinShape(g, p, skin, { band: 3, inner: (h) => {
+        h.beginFill(skinHi(skin), 0.8); h.drawEllipse(fx - 6, -12, 4.5, 2.4); h.endFill();
+        // four little toe creases along the front edge, so a bare foot never reads as a shoe
+        stroke(h, 1.8, skinShade(skinShade(skin)), 0.75);
+        for (let k = 0; k < 3; k++) { const tx = fx - 7.5 + k * 5.5 + s * 1.5; h.moveTo(tx, -1.5); h.lineTo(tx + 0.4, -5.5); }
+        h.lineStyle(0);
+      } });
     }
   }
   return g;
@@ -500,14 +508,39 @@ function drawArm(g, s, P, skin, part = 'all') {
   const wx = hx - dx * 9, wy = hy - dy * 9;
   const sh = { band: 4, fx: s < 0 ? 0.75 : 0.15, fy: 0.1 };
   if (part === 'all' && P === ARM_POSES.down) skinShape(g, tube([[s * sx, sy, 10], [ex, ey, 9.5], [wx, wy, 8.5]], 8), skin, sh);
-  else if (part === 'all') { // bent arm: upper arm, then the forearm over it (clean elbow, no folded tube)
-    skinShape(g, tube([[s * sx, sy, 10], [ex, ey, 9.5]], 8), skin, sh);
-    skinShape(g, tube([[ex, ey, 9.5], [wx, wy, 8.5]], 8), skin, sh);
-  }
+  else if (part === 'all') skinShape(g, bentArm(s * sx, sy, ex, ey, wx, wy), skin, sh); // one soft limb, no joint seam
   else if (part === 'upper') skinShape(g, tube([[s * sx, sy, 10], [ex, ey, 9.5]], 8), skin, sh);
   else if (part === 'fore') skinShape(g, tube([[ex, ey, 9.5], [wx, wy, 8.5]], 8), skin, sh);
-  if (P === ARM_POSES.hips) { skinShape(g, ell(hx, hy, 12, 9.5, s * 0.3), skin, { band: 3 }); return; }
+  if (P === ARM_POSES.hips) { // mitten pressed flat on the hip, fingers toward the tummy, thumb tucked behind
+    const rot = Math.atan2(dy, dx) - Math.PI / 2;
+    const mit = rotPts(M(-9.5, -7).C(-12.5, 3, -8, 12, 0, 12.5).C(8, 12, 12.5, 3, 9.5, -7).Q(0, -12, -9.5, -7).pts.map((v, i) => v + (i % 2 ? hy : hx)), hx, hy, rot);
+    skinShape(g, mit, skin, { band: 3, inner: (h) => {
+      stroke(h, 1.6, skinShade(skinShade(skin)), 0.6);
+      const a = rotPts([hx - 2.5, hy + 11, hx - 2, hy + 6.5, hx + 2.5, hy + 11, hx + 2.5, hy + 6.5], hx, hy, rot);
+      h.moveTo(a[0], a[1]); h.lineTo(a[2], a[3]); h.moveTo(a[4], a[5]); h.lineTo(a[6], a[7]);
+      h.lineStyle(0);
+    } });
+    return;
+  }
   drawHand(g, s, hx, hy, dx, dy, skin, P);
+}
+
+/**
+ * Bent arm as ONE tube: shoulder -> elbow -> wrist with the elbow rounded by a
+ * quadratic curve (legs long enough that the inner edge never folds), so a hand
+ * on the hip reads as a soft arm, not two jointed mannequin pieces.
+ */
+function bentArm(sx, sy, ex, ey, wx, wy) {
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ax = lerp(sx, ex, 0.45), ay = lerp(sy, ey, 0.45), bx = lerp(ex, wx, 0.4), by = lerp(ey, wy, 0.4);
+  const nodes = [[sx, sy, 10]];
+  for (let k = 1; k <= 3; k++) { const t = k / 3; nodes.push([lerp(sx, ax, t), lerp(sy, ay, t), 10 - 0.25 * t]); }
+  for (let k = 1; k <= 8; k++) {
+    const t = k / 8, u = 1 - t;
+    nodes.push([u * u * ax + 2 * u * t * ex + t * t * bx, u * u * ay + 2 * u * t * ey + t * t * by, 9.75 - 0.4 * t]);
+  }
+  for (let k = 1; k <= 4; k++) { const t = k / 4; nodes.push([lerp(bx, wx, t), lerp(by, wy, t), 9.35 - 0.85 * t]); }
+  return tube(nodes, 1);
 }
 
 /** Mitten hand at (hx,hy); (dx,dy) = unit direction of the forearm. */
@@ -527,12 +560,18 @@ function drawHand(g, s, hx, hy, dx, dy, skin, P) {
     return;
   }
   if (P.open) {
-    // open mitten, palm out: three soft finger bumps along the end
-    const open = local(M(-9, -5).C(-13, 2, -13, 8, -12, 12).Q(-12, 20, -6, 19).Q(-3, 24, 1.5, 20).Q(6, 24, 9, 18)
-      .Q(13, 13, 11, 4).C(10, -3, 4, -8, -2, -8).Q(-6, -8, -9, -5).pts);
-    skinShape(g, open, skin, { band: 3 });
-    const tx = hx + px * 11 - dx * 1, ty = hy + py * 11 - dy * 1;
-    skinShape(g, ell(tx, ty, 4.6, 7, Math.atan2(dy, dx) - Math.PI / 2 - s * 0.9), skin, { band: 2 });
+    // open mitten, palm out: a smooth rounded paddle with two tiny finger
+    // creases (finger bumps read as a lumpy paw at game size) + a thumb
+    const tx = hx + px * 10.5 - dx * 1, ty = hy + py * 10.5 - dy * 1;
+    skinShape(g, ell(tx, ty, 4.4, 7.2, Math.atan2(dy, dx) - Math.PI / 2 - s * 0.85), skin, { band: 2 });
+    const open = local(M(-10, -7).C(-13, 2, -12.5, 10, -10, 15).C(-7, 21, 7, 21, 10, 15)
+      .C(12.5, 10, 13, 2, 10, -7).Q(0, -12, -10, -7).pts);
+    skinShape(g, open, skin, { band: 3, inner: (h) => {
+      stroke(h, 1.7, skinShade(skinShade(skin)), 0.7);
+      for (const fx of [-3.5, 3.5]) { const a = local([fx, 19.2, fx * 0.9, 14.2]); h.moveTo(a[0], a[1]); h.lineTo(a[2], a[3]); }
+      h.lineStyle(0);
+      h.beginFill(skinHi(skin), 0.7); const c0 = local([-4, 4]); h.drawEllipse(c0[0], c0[1], 3.2, 2.2); h.endFill();
+    } });
     return;
   }
   const mit = local(M(-10, -8).C(-14, 6, -8, 14, 0, 14).C(9, 14, 13, 4, 10, -8).Q(0, -14, -10, -8).pts);
@@ -602,6 +641,8 @@ function drawFace(look, skin, browCol) {
   const L = lum(skin);
   const deep = L < 0.42, veryDeep = L < 0.3;
   const EX = 37;
+  // lash ink: plum on light skin, near-black plum on deep skin so lashes never vanish
+  const lashC = veryDeep ? 0x12070e : deep ? 0x22101a : LASH;
   const rw = EYE_RW[shapeI], rh = EYE_RH[shapeI];
 
   // ---- cheeks (under the eyes): round candy blush + /// hatch + glint
@@ -633,7 +674,7 @@ function drawFace(look, skin, browCol) {
   stroke(browsG, brows === 3 ? 6.5 : 5, browCol);
   for (const s of [-1, 1]) {
     const ex = s * EX;
-    const by = Math.max(EY - rh - 13, HY - 17) + (shapeI === 3 ? 3 : 0);
+    const by = Math.max(EY - rh - 13, HY - 17);
     if (brows === 1) { browsG.moveTo(ex - s * 9, by + 3); browsG.quadraticCurveTo(ex + s * 3, by - 8, ex + s * 11, by + 1); }
     else if (brows === 2) { browsG.moveTo(ex - 9, by); browsG.lineTo(ex + 9, by - s * 0.01); }
     else if (brows === 3) { browsG.moveTo(ex - 10, by + 2); browsG.quadraticCurveTo(ex + s * 1, by - 4, ex + 10, by + 1); }
@@ -670,21 +711,35 @@ function drawFace(look, skin, browCol) {
       // sleepy = dreamy heavy upper lid (soft and sweet, not a squint): the lid
       // covers the top of the eye, the lash line follows it, a fresh glint sits
       // just under it. Drawn top-down so the blush below is never touched.
-      const lx0 = ex - rw - 3.5, lx1 = ex + rw + 3.5, ly = ey + rh * 0.02, lc = ey - rh * 0.8;
+      // The lid is ARCHED (apex ~half-way down the eye), never a flat line:
+      // a flat lid reads bored / unimpressed; an arched one reads dreamy.
+      const lx0 = ex - rw - 3.5, lx1 = ex + rw + 3.5, ly = ey - rh * 0.1, lc = ey - rh * 1.08;
+      // smiling lower lid: the cheek pushes up in a soft arc, so the eye reads
+      // content and dreamy (half-lidded with a round bottom reads bored)
+      E.beginFill(skin);
+      E.drawPolygon(M(lx0, ey + rh * 0.78).Q(ex, ey + rh * 0.42, lx1, ey + rh * 0.78).L(lx1, ey + rh + 4).L(lx0, ey + rh + 4).pts);
+      E.endFill();
+      stroke(E, 2.4, lashC, 0.5);
+      E.moveTo(ex - rw * 0.5, ey + rh * 0.63); E.quadraticCurveTo(ex, ey + rh * 0.52, ex + rw * 0.5, ey + rh * 0.63);
+      E.lineStyle(0);
       E.beginFill(skin);
       E.drawPolygon(M(lx0, ly).Q(ex, lc, lx1, ly).L(lx1, ey - rh - 4).L(lx0, ey - rh - 4).pts);
       E.endFill();
-      E.beginFill(0xffffff);
-      E.drawEllipse(ex - rw * 0.3, ey - rh * 0.06, rw * 0.3, rh * 0.22);
-      E.drawCircle(ex + rw * 0.36, ey + rh * 0.36, rw * 0.13);
+      // a whisper of rosy shadow on the lid (glam, and it keeps the lid readable on every tone)
+      E.beginFill(mix(skin, lip, deep ? 0.28 : 0.22), 0.85);
+      E.drawPolygon(M(lx0 + 2, ly - 1).Q(ex, lc - 2, lx1 - 2, ly - 1).Q(ex, ey - rh * 1.25, lx0 + 2, ly - 1).pts);
       E.endFill();
-      sparkle(E, ex + rw * 0.18, ey - rh * 0.02, 3.4);
-      stroke(E, lashes === 2 ? 3.6 : 5.4, LASH);
+      E.beginFill(0xffffff);
+      E.drawEllipse(ex - rw * 0.3, ey - rh * 0.18, rw * 0.3, rh * 0.2);
+      E.drawCircle(ex + rw * 0.38, ey + rh * 0.24, rw * 0.14);
+      E.endFill();
+      sparkle(E, ex + rw * 0.2, ey - rh * 0.14, 3.8);
+      stroke(E, lashes === 2 ? 3.6 : 5.4, lashC);
       E.moveTo(lx0 + 1.5, ly); E.quadraticCurveTo(ex, lc, lx1 - 1.5, ly);
       if (lashes !== 2) {
         // outer flick + soft lashes off the lowered lid
         const ox = s < 0 ? lx0 + 1.5 : lx1 - 1.5;
-        stroke(E, 4, LASH);
+        stroke(E, 4, lashC);
         E.moveTo(ox, ly); E.quadraticCurveTo(ox + s * 5, ly - 1, ox + s * 9, ly - 7);
         for (let k = 0; k < (lashes === 1 ? 3 : 2); k++) {
           const tt = 0.45 + k * 0.2, px = ex + s * rw * tt;
@@ -697,7 +752,7 @@ function drawFace(look, skin, browCol) {
       continue;
     }
     // upper lash line over the top of the eye, trimmed at the inner end
-    stroke(E, lashes === 2 ? 3.4 : 5.2, LASH);
+    stroke(E, lashes === 2 ? 3.4 : 5.2, lashC);
     const lp = [];
     for (let i = 0; i <= 16; i++) {
       const a = Math.PI + (i / 16) * Math.PI;
@@ -709,7 +764,7 @@ function drawFace(look, skin, browCol) {
     // outer flick + lash spikes
     const ox = ex + s * (rw + 1.5), oy = ey - rh * 0.2 + (shapeI === 2 ? -3 : 0);
     if (lashes !== 2) {
-      stroke(E, 4, LASH);
+      stroke(E, 4, lashC);
       E.moveTo(ox - s * 1, oy - 2); E.quadraticCurveTo(ox + s * 5, oy - 4, ox + s * 9, oy - 10);
       for (let k = 0; k < (lashes === 1 ? 3 : 2); k++) {
         const a = -Math.PI / 2 + s * (0.55 + k * 0.3);
@@ -718,7 +773,7 @@ function drawFace(look, skin, browCol) {
       }
       if (lashes === 1 || shapeI === 2) { E.moveTo(ox - s * 5, oy - 9); E.quadraticCurveTo(ox, oy - 13, ox + s * 3, oy - 19); }
       if (lashes === 1) { // a couple of tiny lower lashes
-        stroke(E, 2.2, LASH, 0.7);
+        stroke(E, 2.2, lashC, 0.7);
         const lx = ex + s * (rw * 0.86 + 1.5), lyy = ey + rh * 0.56;
         E.moveTo(lx, lyy); E.lineTo(lx + s * 4.2, lyy + 2.2);
       }
@@ -728,7 +783,7 @@ function drawFace(look, skin, browCol) {
 
   // ---- closed eyes (blink): soft lash curves with an outer tick
   const eyesClosed = new PIXI.Graphics();
-  stroke(eyesClosed, 5, LASH);
+  stroke(eyesClosed, 5, lashC);
   for (const s of [-1, 1]) {
     const ex = s * EX, ey = EY + 4;
     eyesClosed.moveTo(ex - 14, ey - 2); eyesClosed.quadraticCurveTo(ex, ey + 9, ex + 14, ey - 2);
@@ -759,10 +814,13 @@ function drawFace(look, skin, browCol) {
     stroke(m, 3.8, mouthCol);
     m.moveTo(-9, my + 1); m.quadraticCurveTo(1, my + 7, 10, my - 3);
     m.lineStyle(0);
-  } else if (mouth === 3) { // pout
-    m.beginFill(lip); m.drawEllipse(0, my + 2, 6, 4.5); m.endFill();
-    stroke(m, 1.6, mouthCol, 0.8); m.moveTo(-4, my + 2); m.lineTo(4, my + 2); m.lineStyle(0);
-    m.beginFill(0xffffff, 0.6); m.drawEllipse(-2, my + 0.3, 2, 1.2); m.endFill();
+  } else if (mouth === 3) { // pout: little puckered heart lips (a kiss, not a bead)
+    const lc = deep ? mix(lip, 0xffc4d6, 0.25) : lip;
+    stroke(m, 2.2, deep ? mix(lip, 0xffd0dc, 0.45) : darken(lip, 0.3));
+    heart(m, 0, my + 2.5, 7.2, lc);
+    m.lineStyle(0);
+    stroke(m, 1.6, darken(lc, 0.3), 0.8); m.moveTo(-4.2, my + 2.6); m.quadraticCurveTo(0, my + 4, 4.2, my + 2.6); m.lineStyle(0);
+    m.beginFill(0xffffff, 0.7); m.drawEllipse(-3, my - 0.2, 1.8, 1.1); m.endFill();
   } else if (mouth === 4) { // cat
     stroke(m, 3.6, mouthCol);
     m.moveTo(-11, my - 1); m.quadraticCurveTo(-5.5, my + 7, 0, my); m.quadraticCurveTo(5.5, my + 7, 11, my - 1);
@@ -858,15 +916,52 @@ function capDetails(g, F, c, ringCol) {
   sparkle(g, -40, HY - 82, 5.5, 0xffffff, 0.95);
 }
 
-/** Recolour the bottom of a hair shape in soft wavy steps toward `tips` (dip-dye). */
-function tipBands(g, pts, c, tips, k, frac = 0.32) {
+/** RGB <-> HSL helpers for the dip-dye blend (0..1 components). */
+function toHsl(c) {
+  const r = ((c >> 16) & 255) / 255, g = ((c >> 8) & 255) / 255, b = (c & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (d < 1e-6) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h /= 6; if (h < 0) h += 1;
+  return [h, s, l];
+}
+function fromHsl(h, s, l) {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return (f(0) << 16) | (f(8) << 8) | f(4);
+}
+/**
+ * Dip-dye blend: walks the hue wheel the short way (navy -> violet -> pink ->
+ * gold reads as a dusty sunset) instead of a straight RGB mix, which turns
+ * blue + gold into a muddy olive. Greys borrow the other colour's hue.
+ */
+function dyeMix(a, b, t) {
+  const A = toHsl(a), B = toHsl(b);
+  if (A[1] < 0.08) A[0] = B[0];
+  if (B[1] < 0.08) B[0] = A[0];
+  let dh = B[0] - A[0];
+  if (dh > 0.5) dh -= 1; else if (dh < -0.5) dh += 1;
+  const h = (A[0] + dh * t + 1) % 1;
+  // a far hue walk dips in saturation mid-way (dusty rose, not neon magenta)
+  const dip = 1 - Math.min(0.45, Math.abs(dh) * 1.1) * Math.sin(Math.PI * t);
+  return fromHsl(h, (A[1] + (B[1] - A[1]) * t) * dip, A[2] + (B[2] - A[2]) * t);
+}
+
+/**
+ * Recolour the bottom of a hair shape in soft wavy steps toward `tips` (dip-dye).
+ * range = { y0, y1 } pins the dye band to absolute heights (so the dark underside
+ * behind the shoulders can share the steps of the outer mass).
+ */
+function tipBands(g, pts, c, tips, k, frac = 0.32, range = null) {
   const bb = bbox(pts);
   const inner = k ? scaleAbout(pts, k.ax, k.ay, k.kx, k.ky) : pts;
-  const y0 = bb.y1 - bb.h * frac;
-  const N = 4;
+  const yEnd = range ? range.y1 : bb.y1;
+  const y0 = range ? range.y0 : bb.y1 - bb.h * frac;
+  const N = 5;
   for (let i = 0; i < N; i++) {
-    const yy = y0 + ((bb.y1 - y0) * i) / N;
-    const col = mix(c, tips, Math.pow((i + 1) / N, 0.8) * 0.95);
+    const yy = y0 + ((yEnd - y0) * i) / N;
+    const col = dyeMix(c, tips, Math.pow((i + 1) / N, 0.85) * 0.96);
     const f = (x) => yy + Math.sin(x * 0.085 + i * 1.7) * 6;
     const a = clipBelowFn(pts, f);
     if (a.length >= 6) { g.beginFill(shadeOf(col)); g.drawPolygon(a); g.endFill(); }
@@ -925,11 +1020,17 @@ function buildHair(p, o = {}) {
     const pts = sym(right);
     const mass = new PIXI.Graphics();
     shape(mass, pts, c, { band: 9, fy: 0.05, inner: (h, k) => {
-      h.beginFill(inside);
-      h.drawPolygon(M(-70, sf ? -110 : -150).C(-80, -210, -60, HY + 60, 0, HY + 50).C(60, HY + 60, 80, -210, 70, sf ? -110 : -150).Q(0, sf ? -120 : -160, -70, sf ? -110 : -150).pts);
-      h.endFill();
       const t2 = tips != null ? tips : sf ? lighten(c, 0.55) : null;
-      if (t2 != null) tipBands(h, pts, c, t2, k, sf ? 0.42 : 0.3);
+      const frac = sf ? 0.42 : 0.3;
+      if (t2 != null) tipBands(h, pts, c, t2, k, frac);
+      // the dark underside seen between the arms and the locks, drawn over the
+      // dye so it keeps its depth (dyed in darker steps at the same heights)
+      const insidePts = M(-70, sf ? -110 : -150).C(-80, -210, -60, HY + 60, 0, HY + 50).C(60, HY + 60, 80, -210, 70, sf ? -110 : -150).Q(0, sf ? -120 : -160, -70, sf ? -110 : -150).pts;
+      h.beginFill(inside); h.drawPolygon(insidePts); h.endFill();
+      if (t2 != null) {
+        const bb = bbox(pts);
+        tipBands(h, insidePts, inside, darken(shadeOf(t2), 0.12), null, 0, { y0: bb.y1 - bb.h * frac, y1: bb.y1 });
+      }
       stroke(h, 2.6, detailOf(t2 != null ? mix(c, t2, 0.3) : c), 0.8);
       const by = sf ? -90 : -160;
       for (const s of [-1, 1]) {
