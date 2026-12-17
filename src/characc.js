@@ -169,7 +169,7 @@ export function drawHat(p, hairStyle = '') {
   const bunDy = hairStyle === 'bun' ? 10 : 0;
   switch (p.style) {
     case 'bow': {
-      bowShape(g, 46, -436, c1, 1.12, 0.32);
+      bowShape(g, 48, -436, c1, 1.3, 0.32);
       break;
     }
     case 'flower': {
@@ -179,12 +179,12 @@ export function drawHat(p, hairStyle = '') {
       const pc = c2 != null ? c2 : 0xffd35c;
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 - 0.3;
-        const px = fx + Math.cos(a) * 12.5, py = fy + Math.sin(a) * 12.5;
-        shape(g, ell(px, py, 10, 7.4, a, 26), c1, { band: 2.2, ol: outlineOf(c1), inner: (h) => {
-          stroke(h, 1.6, shadeOf(c1), 0.9); polyline(h, [fx + Math.cos(a) * 7, fy + Math.sin(a) * 7, fx + Math.cos(a) * 15, fy + Math.sin(a) * 15]); h.lineStyle(0);
+        const px = fx + Math.cos(a) * 14.5, py = fy + Math.sin(a) * 14.5;
+        shape(g, ell(px, py, 11.8, 8.6, a, 26), c1, { band: 2.2, ol: outlineOf(c1), inner: (h) => {
+          stroke(h, 1.6, shadeOf(c1), 0.9); polyline(h, [fx + Math.cos(a) * 8, fy + Math.sin(a) * 8, fx + Math.cos(a) * 18, fy + Math.sin(a) * 18]); h.lineStyle(0);
         } });
       }
-      shape(g, ell(fx, fy, 8.5, 8.5, 0, 28), pc, { band: 2.5, inner: (h) => {
+      shape(g, ell(fx, fy, 9.8, 9.8, 0, 28), pc, { band: 2.5, inner: (h) => {
         h.beginFill(darken(pc, 0.18), 0.8);
         for (const [dx, dy] of [[3, 2], [-1, 4], [4, -2], [0, 0.5]]) h.drawCircle(fx + dx, fy + dy, 1.1);
         h.endFill();
@@ -214,11 +214,14 @@ export function drawHat(p, hairStyle = '') {
       const ic = c2 != null ? c2 : 0xffb3d3;
       const ol = outlineOf(c1);
       // left ear flops over, right ear stands up
+      // the pony's swept-back cap sits a little lower than the other styles
+      const pd = hairStyle === 'pony' ? 15 : 0;
       const earL = [[-34, -428, 12], [-42, -458, 14], [-56, -478, 12.5], [-76, -474, 9]];
       const inL = [[-36, -440, 5], [-43, -460, 7], [-56, -474, 6], [-70, -471, 3.5]];
       const earR = [[32, -428, 12], [38, -456, 14.5], [44, -478, 11]];
       const inR = [[34, -440, 5], [39, -458, 7.5], [43, -474, 5]];
-      for (const [E, I] of [[earL, inL], [earR, inR]]) {
+      for (const [E0, I0] of [[earL, inL], [earR, inR]]) {
+        const E = E0.map(([x, y, r]) => [x, y + pd, r]), I = I0.map(([x, y, r]) => [x, y + pd, r]);
         shape(g, tube(E, 8), c1, { band: 5, fx: 0.3, ol, inner: (h) => {
           h.beginFill(ic, 0.95); h.drawPolygon(tube(I, 8)); h.endFill();
           h.beginFill(lighten(ic, 0.35), 0.7); h.drawPolygon(tube(I.map(([x, y, r]) => [x - 1.5, y - 1, r * 0.45]), 8)); h.endFill();
@@ -226,10 +229,10 @@ export function drawHat(p, hairStyle = '') {
       }
       // headband following the hair
       const nodes = [];
-      for (let i = 0; i <= 12; i++) { const x = -78 + (156 * i) / 12; nodes.push([x, hairTop(x, 2), 5.2]); }
+      for (let i = 0; i <= 12; i++) { const x = -78 + (156 * i) / 12; nodes.push([x, hairTop(x, 2) + pd, 5.2]); }
       shape(g, tube(nodes, 4), c1, { band: 2.5, ol, inner: (h) => { stroke(h, 2.6, 0xffffff, 0.55); polyline(h, nodes.slice(2, 6).flatMap(([x, y]) => [x, y - 1.6])); h.lineStyle(0); } });
       // a tiny bow where the floppy ear meets the band
-      bowShape(g, -30, hairTop(-30, 2) + 1, ic, 0.38, -0.2, false);
+      bowShape(g, -30, hairTop(-30, 2) + 1 + pd, ic, 0.38, -0.2, false);
       break;
     }
     case 'tiara': {
@@ -249,7 +252,7 @@ export function drawHat(p, hairStyle = '') {
     }
     case 'crown': {
       const gc = c2 != null ? c2 : 0xd1274b;
-      const base = (x) => -428 + bunDy + Math.pow(x / 44, 2) * 6;
+      const base = (x) => -428 + bunDy + (hairStyle === 'pony' ? 9 : 0) + Math.pow(x / 44, 2) * 6;
       const pts = crestPts(-42, 42, base, [[-38, 30, 5.5], [-19, 21, 5.5], [0, 38, 6.5], [19, 21, 5.5], [38, 30, 5.5]], 12);
       shape(g, pts, c1, { band: 4, fy: 0.25, inner: (h) => {
         // jewelled band across the bottom
@@ -292,7 +295,7 @@ export function drawHat(p, hairStyle = '') {
     }
     case 'bfly': {
       const bx = 54, by = -426, rot = 0.38;
-      const T = (pts) => rotPts(translate(pts, bx, by), bx, by, rot);
+      const T = (pts) => rotPts(translate(pts.map((v) => v * 1.25), bx, by), bx, by, rot);
       const ol = outlineOf(c1);
       const up = M(1, -1).C(4, -22, 27, -28, 26, -10).C(25, 2, 12, 6, 1, 3).pts;
       const lo = M(1, 3).C(15, 4, 22, 18, 12, 22).C(5, 23, 1, 14, 1, 3).pts;
@@ -342,78 +345,88 @@ export function drawHat(p, hairStyle = '') {
       bowShape(g, 46, -436, c1 != null ? c1 : 0xff5f9e, 1, 0.3);
     }
   }
+  // the pony's tie + scrunchie sits on the right of the crown: move side clips to the left
+  if (hairStyle === 'pony' && ['bow', 'flower', 'bfly'].includes(p.style)) g.scale.x = -1;
   return c;
 }
 
 // ------------------------------------------------------------------ NECKLACES
 
-/** Chain dips from the collar (±hw, -245) to y = -245 + dip. */
-function chainPts(hw = 20, dip = 12, y0 = -246) { return qPts(-hw, y0, 0, y0 + dip * 2, hw, y0, 16); }
+/** Chain from the collar (±hw, y0) dipping to y0 + dip; sits on the bodice just under the chin. */
+function chainPts(hw = 25, dip = 14, y0 = -245) { return qPts(-hw, y0, 0, y0 + dip * 2, hw, y0, 16); }
 function metalOf(c) { const r = (c >> 16) & 255, b = c & 255, gg = (c >> 8) & 255; return r > b + 40 && gg > 120 ? GOLD : SILVER; }
 
-/** Necklaces, drawn on the bodice (inside the upper-body container). */
+/**
+ * Necklaces, drawn on the bodice (inside the upper-body container). The neck
+ * is almost hidden by the chin in this style, so chains hang from the collar
+ * (±25, -245) and dip onto the chest; pendants sit around -216.
+ */
 export function drawNecklace(p) {
   const g = new PIXI.Graphics();
   const c1 = p.c1;
   const LW = getLW();
   switch (p.style) {
     case 'ribbon': {
-      // velvet choker at the base of the neck with a bow and a dangling heart
+      // silk ribbon collar: a velvet band peeking under the chin, a big bow and a dangling heart
       const ol = outlineOf(c1);
-      shape(g, tube([[-16, -249, 3.6], [0, -243, 3.8], [16, -249, 3.6]], 6), c1, { band: 1.5, ol, lw: LW * 0.8 });
-      shape(g, tube([[0, -240, 1.4], [0, -230, 1.4]], 3), lighten(c1, 0.2), { band: 0.5, ol, lw: LW * 0.55 });
-      shape(g, heartPts(0, -226, 6), lighten(c1, 0.15), { band: 1.6, ol, lw: LW * 0.7, inner: (h) => glint(h, -2.2, -228, 1.5, 1.2, 0.9) });
-      bowShape(g, 0, -243, c1, 0.34, 0, false);
+      // (the neck patch of the head container covers y > ~-236, so the knot sits just below it)
+      shape(g, tube([[-27, -248, 3.8], [-14, -238, 4], [0, -233, 4], [14, -238, 4], [27, -248, 3.8]], 6), c1, { band: 1.5, ol, lw: LW * 0.8,
+        inner: (h) => { stroke(h, 1.6, 0xffffff, 0.55); polyline(h, [-22, -244.5, -11, -237]); h.lineStyle(0); } });
+      shape(g, tube([[0, -226, 1.5], [0, -214, 1.5]], 3), lighten(c1, 0.25), { band: 0.5, ol, lw: LW * 0.55 });
+      shape(g, heartPts(0, -207, 8), lighten(c1, 0.2), { band: 2, ol, lw: LW * 0.75, inner: (h) => glint(h, -3, -210, 2, 1.5, 0.9) });
+      bowShape(g, 0, -230, c1, 0.5, 0, true);
       break;
     }
     case 'heart': {
       const ch = c1 != null ? c1 : GOLD;
       const hc = p.c2 != null ? p.c2 : 0xf76d8e;
-      rope(g, chainPts(19, 11), 2.4, ch);
-      ball(g, 0, -233, 2.8, ch, { lw: LW * 0.55 });
-      shape(g, heartPts(0, -223, 10.5), hc, { band: 2.6, lw: LW * 0.8, inner: (h) => {
-        h.beginFill(lighten(hc, 0.4), 0.8); h.drawPolygon(ell(-4, -227, 3, 4, 0.6, 14)); h.endFill();
-        glint(h, -4.5, -228, 2, 1.6, 1);
+      rope(g, chainPts(25, 13), 2.6, ch);
+      ball(g, 0, -229, 3, ch, { lw: LW * 0.55 });
+      shape(g, heartPts(0, -216, 13), hc, { band: 3, lw: LW * 0.85, inner: (h) => {
+        h.beginFill(lighten(hc, 0.4), 0.8); h.drawPolygon(ell(-5, -221, 3.6, 5, 0.6, 14)); h.endFill();
+        glint(h, -5.5, -222, 2.4, 1.9, 1);
+        h.beginFill(0xffffff, 0.8); h.drawCircle(5, -210, 1.3); h.endFill();
       } });
+      sparkle(g, 15, -226, 4.2);
       break;
     }
     case 'pearls': {
       const ol = mix(outlineOf(c1), 0x9a6fb8, 0.2);
-      rope(g, chainPts(24, 9, -247), 1.2, outlineOf(c1));
-      for (let i = -4; i <= 4; i++) {
-        const t = i / 4;
-        ball(g, t * 23, -247 + (1 - t * t) * 15, 4.6 - Math.abs(t) * 0.6, c1, { ol, lw: LW * 0.55 });
+      rope(g, chainPts(27, 11, -246), 1.2, outlineOf(c1));
+      for (let i = -5; i <= 5; i++) {
+        const t = i / 5;
+        ball(g, t * 27, -246 + (1 - t * t) * 19, 5 - Math.abs(t) * 0.8, c1, { ol, lw: LW * 0.55 });
       }
       break;
     }
     case 'gem': {
       const metal = metalOf(c1) === GOLD && lum(c1) > 0.6 ? GOLD : SILVER;
-      rope(g, chainPts(19, 10), 2.2, metal);
-      if (p.sparkle) for (const s of [-1, 1]) gem(g, s * 11, -240, 3, c1, 'round', LW * 0.55);
-      ball(g, 0, -234, 2.6, metal, { lw: LW * 0.55 });
-      gem(g, 0, -220, 10, c1, p.sparkle ? 'diamond' : 'drop');
-      if (p.sparkle) { sparkle(g, 12, -230, 5); sparkle(g, -12, -214, 4); }
-      else sparkle(g, 10, -228, 3.4, 0xffffff, 0.9);
+      rope(g, chainPts(25, 12), 2.4, metal);
+      if (p.sparkle) for (const s of [-1, 1]) gem(g, s * 14, -236, 3.4, c1, 'round', LW * 0.55);
+      ball(g, 0, -230, 2.8, metal, { lw: LW * 0.55 });
+      gem(g, 0, -214, 12.5, c1, p.sparkle ? 'diamond' : 'drop');
+      if (p.sparkle) { sparkle(g, 15, -226, 5.5); sparkle(g, -15, -206, 4.4); }
+      else sparkle(g, 13, -224, 4, 0xffffff, 0.95);
       break;
     }
     case 'royalgem': {
       const gold = p.c2 != null ? p.c2 : 0xffd35c;
-      rope(g, chainPts(26, 10, -248), 3.2, gold);
+      rope(g, chainPts(27, 11, -247), 3.2, gold);
       for (let i = -3; i <= 3; i++) {
-        const t = i / 3, x = t * 24, y = -248 + (1 - t * t) * 18;
-        ball(g, x, y, 4.4, gold, { lw: LW * 0.6 });
-        g.beginFill(c1, 0.95); g.drawCircle(x, y + 0.5, 1.9); g.endFill();
+        const t = i / 3, x = t * 25, y = -247 + (1 - t * t) * 20;
+        ball(g, x, y, 4.6, gold, { lw: LW * 0.6 });
+        g.beginFill(c1, 0.95); g.drawCircle(x, y + 0.5, 2); g.endFill();
       }
-      shape(g, [-8, -229, 8, -229, 11, -221, -11, -221], gold, { band: 1.5, lw: LW * 0.7 });
-      g.beginFill(c1, 0.25); g.drawPolygon(ell(0, -205, 22, 22, 0, 36)); g.endFill();
-      gem(g, 0, -206, 14, c1, 'drop', LW * 0.85);
-      sparkle(g, 14, -220, 5.5);
-      sparkle(g, -14, -198, 4.2);
+      shape(g, [-8, -226, 8, -226, 11, -218, -11, -218], gold, { band: 1.5, lw: LW * 0.7 });
+      g.beginFill(c1, 0.25); g.drawPolygon(ell(0, -203, 22, 22, 0, 36)); g.endFill();
+      gem(g, 0, -204, 14, c1, 'drop', LW * 0.85);
+      sparkle(g, 15, -218, 5.5);
+      sparkle(g, -15, -196, 4.2);
       break;
     }
     default:
-      rope(g, chainPts(19, 10), 2.2, GOLD);
-      ball(g, 0, -224, 5, c1 != null ? c1 : 0xff8fc7);
+      rope(g, chainPts(25, 12), 2.4, GOLD);
+      ball(g, 0, -218, 6, c1 != null ? c1 : 0xff8fc7);
   }
   return g;
 }
@@ -535,7 +548,7 @@ export function drawWand(p) {
   const c = new PIXI.Container();
   const g = new PIXI.Graphics();
   const [gx0, gy0] = GEO.handDown; const gx = -gx0, gy = gy0;
-  const a = -Math.PI / 2 - 0.32;  // up and outward (left)
+  const a = -Math.PI / 2 - 0.4;   // up and outward (left), star clear of the face
   const along = (d) => [gx + Math.cos(a) * d, gy + Math.sin(a) * d];
   const c1 = p.c1;
   const stick = 0xfff3fa;
@@ -548,20 +561,21 @@ export function drawWand(p) {
   } });
   const [bx, by] = along(76);
   bowShape(g, bx, by, 0xff8fc7, 0.42, a + Math.PI / 2, true);
-  const [cx, cy] = along(100);
-  g.beginFill(lighten(c1, 0.5), 0.3); g.drawPolygon(ell(cx, cy, 30, 30, 0, 36)); g.endFill();
-  shape(g, puffyStar(cx, cy, 22, 11.5, -0.2), c1, { band: 4.5, inner: (h) => {
+  const [cx, cy] = along(106);
+  const k = 1.2; // star scale
+  g.beginFill(lighten(c1, 0.5), 0.3); g.drawPolygon(ell(cx, cy, 34, 34, 0, 36)); g.endFill();
+  shape(g, puffyStar(cx, cy, 22 * k, 11.5 * k, -0.2), c1, { band: 5, inner: (h) => {
     // a tiny happy face on the star
-    stroke(h, 2, PLUM);
-    for (const s of [-1, 1]) polyline(h, qPts(cx + s * 5 - 2.4, cy + 1, cx + s * 5, cy - 2, cx + s * 5 + 2.4, cy + 1, 5));
-    polyline(h, qPts(cx - 2.5, cy + 4.5, cx, cy + 7, cx + 2.5, cy + 4.5, 5));
+    stroke(h, 2.2, PLUM);
+    for (const s of [-1, 1]) polyline(h, qPts(cx + s * 6 - 2.8, cy + 1, cx + s * 6, cy - 2.4, cx + s * 6 + 2.8, cy + 1, 5));
+    polyline(h, qPts(cx - 3, cy + 5.4, cx, cy + 8.4, cx + 3, cy + 5.4, 5));
     h.lineStyle(0);
-    h.beginFill(0xff8fae, 0.55); for (const s of [-1, 1]) h.drawPolygon(ell(cx + s * 9, cy + 4.5, 2.8, 1.8, 0, 12)); h.endFill();
-    glint(h, cx - 7, cy - 9, 3, 2, 0.95, -0.6);
+    h.beginFill(0xff8fae, 0.6); for (const s of [-1, 1]) h.drawPolygon(ell(cx + s * 10.5, cy + 5.4, 3.2, 2.1, 0, 12)); h.endFill();
+    glint(h, cx - 8.5, cy - 11, 3.6, 2.4, 0.95, -0.6);
   } });
-  sparkle(g, cx + 26, cy - 14, 6);
-  sparkle(g, cx - 24, cy - 22, 4);
-  sparkle(g, cx + 6, cy + 30, 3.4, 0xffffff, 0.9);
+  sparkle(g, cx + 30, cy - 16, 6.5);
+  sparkle(g, cx - 28, cy - 24, 4.5);
+  sparkle(g, cx + 8, cy + 34, 3.6, 0xffffff, 0.9);
   c.addChild(g);
   c.pivot.set(gx, gy);
   c.position.set(gx, gy);
@@ -648,55 +662,81 @@ export function drawWings(p) {
 
 // ------------------------------------------------------------------ COSMIC ORBIT (planet)
 
-/** Cosmic Orbit: a ringed planet by her shoulder with three star moons. */
+/**
+ * Cosmic Orbit: a chubby ringed planet floating beside her head with three star
+ * moons on small tilted orbits. Returns { c, moons }; character.js positions c
+ * and updateOrbit() moves the moons.
+ */
 export function drawOrbit(p) {
   const c = new PIXI.Container();
   const back = new PIXI.Graphics();
+  const behind = new PIXI.Container();
   const front = new PIXI.Container();
   const LW = getLW();
   const ca = p.c1 != null ? p.c1 : 0x9bd7f5, cb = p.c2 != null ? p.c2 : 0xff8fc7;
   const paths = [
-    { rx: 84, ry: 28, rot: -0.25 },
-    { rx: 66, ry: 40, rot: 0.55 },
-    { rx: 96, ry: 19, rot: 0.15 },
+    { rx: 56, ry: 17, rot: -0.3 },
+    { rx: 44, ry: 26, rot: 0.6 },
+    { rx: 64, ry: 13, rot: 0.12 },
   ];
   paths.forEach((o, i) => {
     const pts = rotPts(ell(0, 0, o.rx, o.ry, 0, 64), 0, 0, o.rot);
     pts.push(pts[0], pts[1]);
-    stroke(back, 2.2, i % 2 ? cb : ca, 0.5);
+    stroke(back, 2.2, i % 2 ? cb : ca, 0.55);
     for (let k = 0; k < pts.length - 2; k += 4) { back.moveTo(pts[k], pts[k + 1]); back.lineTo(pts[k + 2], pts[k + 3]); }
     back.lineStyle(0);
   });
   const planet = new PIXI.Graphics();
   const pc = 0x9a6fe0, ring = 0xffd35c;
-  const ringPts = (r0) => ell(0, 2, 30 * r0, 9 * r0, -0.18, 48);
-  // back half of the ring
-  const rb = ringPts(1).slice(48, 96); // upper half (angles pi..2pi)
-  stroke(planet, 5 + LW * 1.4, outlineOf(ring)); polyline(planet, rb);
-  stroke(planet, 5, ring); polyline(planet, rb); planet.lineStyle(0);
-  planet.beginFill(lighten(pc, 0.4), 0.28); planet.drawPolygon(ell(0, 0, 26, 26, 0, 36)); planet.endFill();
-  shape(planet, ell(0, 0, 17, 17, 0, 36), pc, { band: 5, lw: LW * 0.8, inner: (h) => {
-    h.beginFill(lighten(pc, 0.25), 0.9); h.drawPolygon(ell(-1, -6, 14, 3.4, -0.18, 20)); h.endFill();
-    h.beginFill(cb, 0.55); h.drawPolygon(ell(2, 6, 12, 2.6, -0.18, 20)); h.endFill();
-    glint(h, -7, -8, 3.4, 2.4, 0.9, -0.6);
+  const R = 21;
+  const ringPts = () => ell(0, 2, R * 1.75, R * 0.52, -0.2, 64);
+  const rp = ringPts();
+  const rb = rp.slice(64, 128); // far half (upper)
+  stroke(planet, 6 + LW * 1.4, outlineOf(ring)); polyline(planet, rb);
+  stroke(planet, 6, ring); polyline(planet, rb); planet.lineStyle(0);
+  planet.beginFill(lighten(pc, 0.45), 0.3); planet.drawPolygon(ell(0, 0, R + 10, R + 10, 0, 40)); planet.endFill();
+  shape(planet, ell(0, 0, R, R, 0, 44), pc, { band: 6, lw: LW * 0.85, inner: (h) => {
+    h.beginFill(lighten(pc, 0.28), 0.9); h.drawPolygon(ell(-2, -8, R * 0.8, 3.8, -0.2, 22)); h.endFill();
+    h.beginFill(cb, 0.6); h.drawPolygon(ell(3, 8, R * 0.72, 3, -0.2, 22)); h.endFill();
+    h.beginFill(darken(pc, 0.12), 0.5); h.drawPolygon(ell(8, -1, 3.2, 2.4, 0, 14)); h.endFill();
+    glint(h, -9, -10, 4, 2.6, 0.95, -0.6);
+    h.beginFill(0xffffff, 0.9); h.drawCircle(-13, -3, 1.4); h.endFill();
   } });
-  // front half of the ring
-  const rf = ringPts(1).slice(0, 50);
-  stroke(planet, 5 + LW * 1.4, outlineOf(ring)); polyline(planet, rf);
-  stroke(planet, 5, ring); polyline(planet, rf);
-  stroke(planet, 1.6, 0xffffff, 0.8); polyline(planet, ringPts(1).slice(6, 30).map((v, i) => (i % 2 ? v - 1 : v)));
+  const rf = rp.slice(0, 66); // near half (lower)
+  stroke(planet, 6 + LW * 1.4, outlineOf(ring)); polyline(planet, rf);
+  stroke(planet, 6, ring); polyline(planet, rf);
+  stroke(planet, 1.8, 0xffffff, 0.85); polyline(planet, ringPts().slice(8, 36).map((v, i) => (i % 2 ? v + 1 : v)));
   planet.lineStyle(0);
+  sparkle(planet, R + 12, -R - 6, 5.5);
+  sparkle(planet, -R - 10, R + 2, 3.6, 0xffffff, 0.9);
   const moons = paths.map((o, i) => {
     const m = new PIXI.Graphics();
     const col = [ca, cb, 0xfff3b0][i % 3];
-    m.beginFill(col, 0.3); m.drawCircle(0, 0, 13); m.endFill();
-    shape(m, puffyStar(0, 0, 10, 5.2), col, { band: 2, lw: LW * 0.6, inner: (h) => glint(h, -2.4, -2.6, 2, 1.5, 0.95) });
+    m.beginFill(col, 0.3); m.drawCircle(0, 0, 12); m.endFill();
+    shape(m, puffyStar(0, 0, 9.5, 5, 0), col, { band: 2, lw: LW * 0.6, inner: (h) => glint(h, -2.4, -2.6, 2, 1.5, 0.95) });
     m.meta = o;
     front.addChild(m);
     return m;
   });
-  c.addChild(back, planet, front);
+  c.addChild(back, behind, planet, front);
+  c.moonLayers = { behind, front };
   return { c, moons };
+}
+
+/** Moves the Cosmic Orbit moons (behind the planet on the far half of each orbit). */
+export function updateOrbit(moons, t) {
+  moons.forEach((m, i) => {
+    const o = m.meta;
+    const a = (t / 1000) * (0.9 + i * 0.25) + i * 2.1;
+    const lx = Math.cos(a) * o.rx, ly = Math.sin(a) * o.ry;
+    m.x = lx * Math.cos(o.rot) - ly * Math.sin(o.rot);
+    m.y = lx * Math.sin(o.rot) + ly * Math.cos(o.rot);
+    m.rotation = a * 0.5;
+    const k = (Math.sin(a) + 1) / 2;
+    m.scale.set(0.8 + k * 0.3);
+    const L = m.parent && m.parent.parent && m.parent.parent.moonLayers;
+    if (L) { const want = Math.sin(a) < 0 ? L.behind : L.front; if (m.parent !== want) want.addChild(m); }
+  });
 }
 
 // ------------------------------------------------------------------ BUTTERFLIES / ORBIT STARS
@@ -719,10 +759,76 @@ export function drawButterfly(color) {
 /** One star of the Ring of Stars special. */
 export function drawOrbitStar(col) {
   const g = new PIXI.Graphics();
-  const R = rand(9, 13);
+  const R = rand(11, 15);
   g.beginFill(lighten(col, 0.5), 0.25); g.drawCircle(0, 0, R * 1.35); g.endFill();
   shape(g, puffyStar(0, 0, R, R * 0.52, rand(-0.3, 0.3)), col, { band: 2.2, lw: getLW() * 0.6, inner: (h) => glint(h, -R * 0.25, -R * 0.3, R * 0.22, R * 0.16, 0.95, -0.5) });
   return g;
+}
+
+/**
+ * Butterfly Swarm / Ring of Stars. Butterflies flutter in figure-8 loops at
+ * her sides (never across the face); the ring of stars circles her at chest
+ * height, passing BEHIND her on the far half (back layer) and in front on the
+ * near half. Returns a state object for updateFlyers().
+ */
+export function buildFlyers(front, back, p, kind) {
+  const list = [];
+  if (kind === 'orbit') {
+    // faint dashed track: far half in the back layer, near half in front
+    const [cx, cy] = GEO.specialsAt;
+    for (const [lay, a0] of [[back, Math.PI], [front, 0]]) {
+      if (!lay) continue;
+      const tr = new PIXI.Graphics();
+      stroke(tr, 2.4, lighten(p.c1, 0.35), a0 ? 0.45 : 0.6);
+      for (let k = 0; k < 18; k++) {
+        const u0 = a0 + (k / 18) * Math.PI, u1 = u0 + (0.55 / 18) * Math.PI;
+        const P = (u) => [cx + Math.cos(u) * 122, cy + Math.sin(u) * 24 - Math.cos(u) * 14];
+        polyline(tr, [...P(u0), ...P((u0 + u1) / 2), ...P(u1)]);
+      }
+      tr.lineStyle(0);
+      lay.addChild(tr);
+    }
+    for (let i = 0; i < 7; i++) {
+      const g = drawOrbitStar(p.c1);
+      g.meta = { ph: (i / 7) * Math.PI * 2, spin: rand(0.6, 1.2) * (i % 2 ? 1 : -1) };
+      front.addChild(g); list.push(g);
+    }
+  } else {
+    const H = [-392, -300, -214, -150, -345];
+    for (let i = 0; i < 5; i++) {
+      const g = drawButterfly(i === 4 ? lighten(p.c1, 0.35) : p.c1);
+      const h = H[i];
+      g.meta = { side: i % 2 ? 1 : -1, ph: rand(0, Math.PI * 2), speed: rand(0.55, 0.8), h,
+        base: h < -280 ? 124 : 96, rx: rand(18, 26), ry: rand(14, 22), k: rand(1.25, 1.55) };
+      front.addChild(g); list.push(g);
+    }
+  }
+  return { list, front, back, kind };
+}
+
+export function updateFlyers(st, t) {
+  for (const g of st.list) {
+    const m = g.meta;
+    if (st.kind === 'orbit') {
+      const a = (t / 1000) * 0.6 + m.ph;
+      const [cx, cy] = GEO.specialsAt;
+      g.x = cx + Math.cos(a) * 122;
+      g.y = cy + Math.sin(a) * 24 - Math.cos(a) * 14;
+      const k = (Math.sin(a) + 1) / 2;
+      g.scale.set(0.72 + 0.4 * k);
+      g.alpha = 0.75 + 0.25 * k;
+      g.rotation = (t / 1400) * m.spin;
+      const want = Math.sin(a) > 0 || !st.back ? st.front : st.back;
+      if (g.parent !== want) want.addChild(g);
+    } else {
+      const a = (t / 1000) * m.speed * 1.6 + m.ph;
+      g.x = m.side * (m.base + Math.cos(a) * m.rx);
+      g.y = m.h + Math.sin(2 * a) * m.ry;
+      const flap = 0.35 + 0.65 * Math.abs(Math.sin(t / 95 + m.ph));
+      g.scale.set(flap * m.k, m.k);
+      g.rotation = Math.cos(2 * a) * 0.22 * m.side;
+    }
+  }
 }
 
 // ------------------------------------------------------------------ AURAS
@@ -765,7 +871,7 @@ export function buildAura(root, p) {
       const r = rand(7, 12), col = i % 2 ? lighten(p.c1, 0.35) : p.c1;
       shape(g, heartPts(0, 0, r + 2.4), 0xffffff, { shade: false, ol, lw, alpha: 0.95 });
       shape(g, heartPts(0, 0.3, r), col, { band: 1.6, lw: 0 });
-      add(g, { kind: 'rise', x: (i % 2 ? 1 : -1) * rand(84, 140), ph: i / 8, speed: rand(0.8, 1.2), sway: rand(0, 6) });
+      add(g, { kind: 'rise', x: (i % 2 ? 1 : -1) * rand(104, 142), ph: i / 8, speed: rand(0.8, 1.2), sway: rand(0, 6) });
     }
   } else if (kind === 'flake') {
     for (let i = 0; i < 18; i++) {
@@ -774,7 +880,7 @@ export function buildAura(root, p) {
       flakeG(g, r + 1, 0x6fb4e6, Math.max(3, r * 0.32) + 2);
       flakeG(g, r, 0xffffff, Math.max(2, r * 0.26));
       g.beginFill(p.c1); g.drawCircle(0, 0, r * 0.3); g.endFill();
-      add(g, { kind: 'fall', x: rand(-150, 150), ph: i / 18 + rand(0, 0.04), speed: rand(0.8, 1.25), sway: rand(0, 6), spin: rand(-1, 1) });
+      add(g, { kind: 'fall', x: (i % 2 ? 1 : -1) * rand(i % 3 ? 100 : 90, 152), ph: i / 18 + rand(0, 0.04), speed: rand(0.8, 1.25), sway: rand(0, 6), spin: rand(-1, 1) });
     }
   } else {
     const ol = outlineOf(p.c1);
@@ -784,7 +890,8 @@ export function buildAura(root, p) {
       shape(g, sparkPts(0, 0, r), p.c1, { band: 1.5, ol, lw });
       g.beginFill(0xffffff, 0.95); g.drawPolygon(sparkPts(0, 0, r * 0.48)); g.endFill();
       const side = i % 2 ? 1 : -1;
-      add(g, { kind: 'twinkle', x: side * rand(70, 145), y: rand(-490, -30), ph: rand(0, Math.PI * 2), speed: rand(0.7, 1.4) });
+      const ty = rand(-490, -30);
+      add(g, { kind: 'twinkle', x: side * rand(ty < -240 ? 104 : 70, 148), y: ty, ph: rand(0, Math.PI * 2), speed: rand(0.7, 1.4) });
     }
   }
   return parts;

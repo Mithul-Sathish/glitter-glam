@@ -7,7 +7,7 @@ import { G } from '../game.js';
 import { save, earnCoins, persist, level, todayStats } from '../save.js';
 import { styleScore, randomOutfit, randomLook, SKINS } from '../items.js';
 import { makeButton, makeHUD, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
-import { createCharacter } from '../character.js';
+import { characterAtHeight } from '../character.js';
 import { petForCharacter } from '../pets.js';
 import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
@@ -328,8 +328,9 @@ export class FashionShowScene {
 
   async walkOne(c) {
     const { W, H } = this;
-    const charH = Math.min(H * 0.34, 300);
-    const ch = createCharacter(c.eq, c.skin, { look: c.look });
+    // the model is the star: bigger on roomy screens (sideways phones keep 0.34 under the banner + rating bar)
+    const charH = Math.min(H * (H < 520 ? 0.34 : 0.42), 300);
+    const ch = characterAtHeight(c.eq, c.skin, charH, { look: c.look }); // outline weight suits the size
     if (c.isPlayer) petForCharacter(ch); // the companion pet struts along
     const s = charH / 560;
     ch.scale.set(s);
