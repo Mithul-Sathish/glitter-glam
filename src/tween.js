@@ -53,15 +53,30 @@ export function delay(ms, fn) {
   return tween({}, {}, ms, { onDone: fn });
 }
 
+// A looping tween (repeat: -1) on a destroyed object's scale / position / pivot
+// would run forever: those ObservablePoints keep working after their owner is
+// gone (e.g. every pulsing button of a menu rebuilt on resize). Mark the
+// transform of each destroyed display object so such loops can be dropped.
+try {
+  const DO = PIXI.DisplayObject.prototype;
+  const orig = DO.destroy;
+  if (orig && !orig.ggMarks) {
+    DO.destroy = function (o) { const tr = this.transform; orig.call(this, o); if (tr) tr.ggDead = true; };
+    DO.destroy.ggMarks = true;
+  }
+} catch (e) { /* no PIXI (tests) */ }
+const orphan = (o) => !!o && (o.destroyed === true || (!!o.scope && (o.scope.ggDead === true || o.scope.destroyed === true)));
+
 export function updateTweens(ms) {
   for (let i = active.length - 1; i >= 0; i--) {
     const t = active[i];
-    if (t.dead) { active.splice(i, 1); continue; }
+    if (t.dead || (t.repeat < 0 && orphan(t.obj))) { active.splice(i, 1); continue; }
     t.t += ms;
     if (t.t < 0) continue;
     if (!t.started) {
       t.started = true;
-      for (const k in t.to) t.from[k] = t.obj[k];
+      try { for (const k in t.to) t.from[k] = t.obj[k]; } // (object destroyed during its delay)
+      catch (err) { t.dead = true; active.splice(i, 1); continue; }
     }
     let p = Math.min(1, t.t / t.dur);
     let e = t.ease(p);
@@ -79,7 +94,11 @@ export function updateTweens(ms) {
         if (t.repeat > 0) t.repeat--;
       } else {
         active.splice(i, 1);
-        if (t.onDone) t.onDone();
+        // (a follow-up tween on an object destroyed meanwhile, e.g. the scene
+        // changed, must not throw out of the ticker and skip every other tween)
+        if (t.onDone) {
+          try { t.onDone(); } catch (err) { if (!/of null/.test(String(err && err.message))) console.error(err); }
+        }
       }
     }
   }

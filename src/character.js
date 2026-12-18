@@ -1,22 +1,169 @@
-// Procedurally drawn chibi character with layered, customizable outfit pieces.
-// Coordinate space: feet at (0,0), roughly 300 wide and 500 tall (negative y up).
-// createCharacter() returns a Container with an .update(ms) idle animator.
+// Procedurally drawn girl in the WEBTOON style (soft-anime eyes from the gacha
+// prototype), with layered, customizable outfit pieces. Owner-approved
+// reference: scratchpad like/webtoon (proto.js, lineup.png, STYLE.md).
+//
+// =============================================================================
+// PUBLIC API (unchanged, used all over the game)
+//   createCharacter(eq, skinIdx, opts) -> PIXI.Container; root.charUpdate(ms)
+//       animates it (ms = DELTA time). eq = { hair, dress, shoes, hat, neck,
+//       bag, special } item ids. opts = { look, pose } where look = save.look
+//       face features (items.js FEATURES / EYE_COLORS / LIP_COLORS / DYES) and
+//       pose = 'wave'|'hips'|'yay'|'peace' (anything else = idle).
+//       Optional extras: opts.expr ('smile'|'open'|'laugh'|'happy'|'wink'|
+//       'surprise'), opts.tie (scrunchie colour).
+//   characterAtHeight(eq, skin, heightPx, opts) -> same, scaled by heightPx/560
+//       (also picks a heavier line for small figures; opts is not mutated).
+//   playerOpts() -> { look: save.look }
+//   Everything from ./charkit.js is re-exported (GEO, ARM_POSES, NECK_Y, ...).
+//
+// STYLE (never drift back to the rejected sticker art): thin warm ink (a
+// darker tone of each part's own colour, never black; thin toward the light,
+// heavier under/right), flat colour + ONE cel-shade tone, big soft-anime eyes
+// (iris clipped by the lid, one big oval highlight + one dot, tapered lash
+// line), shaped hair clumps with a designed fringe and 1-3 comma shines,
+// matte fabric (no white gloss on cloth or shoes), real hands with thumbs.
+// NEVER: white rings round irises, star sparkles on every eye, helmet hair,
+// stamped shine bands, ball-joint elbows or mitten hands, glossy streaks on
+// clothes, identical faces, visible circle construction, PIXI masks.
+//
+// FRAME (root units = this container's units): origin (0,0) = ground between
+// the feet, y negative is up; the whole figure incl. hair fits x -110..110,
+// y -470..0 (measured: x -91..93, y -471..0 at bun top). Body centre line x 0.
+// ~4.5 heads: face 105 tall, legs 44 % of the height.
+//   world (body modules) -> root:  (0.93 x, -4.6 + 0.93 y)
+//   head-local (face centre 0,0)  -> root: (0.995 hx, -383.85 + 0.995 hy)
+//
+// ANCHORS (root units; charkit.js GEO has them all, viewer-right side unless
+// both are given; mirror x for the left):
+//   hair dome top (0,-450) (bun top -467)   hat line y -424 (GEO.hatY)
+//   hat side clips (±46,-418) GEO.hatSide   halo (0,-463), ring ry <= 6
+//   hairline -415   brows (±19.4,-396)       eyes (±19.4,-377)  GEO.EY
+//   face centre (0,-384) GEO.HY              ears (±44,-379) (pony/bun/twin)
+//   cheeks/blush (±24,-360)   nose (1.5,-357)   mouth (0.5,-347)
+//   chin (0,-331) = head pivot GEO.headPivot (0,-330)
+//   neck top -341 / base -319 GEO.NECK_Y (half-width 7); choker y -322 ±9
+//   collar (±11,-309) GEO.collar; pendant (0,-300) GEO.pendant
+//   shoulders (-31.6,-307) / (31.6,-303) GEO.shoulder; necklines y -291..-294
+//   waist seam y -252 GEO.WAIST (= skirt top, half-width 21.4; belt -257..-248)
+//   hips y -221 GEO.HIP (±34) = breathing pivot GEO.bodyPivot (0,-221)
+//   crotch (2,-190)   knees y -114   ankles free (-23,-29) / weight (6.5,-22)
+//   feet: free foot (-26,-4) turned out, heel lifted; weight foot (6.5,-4)
+//   hands: relaxed grip L (-41,-198) (wand) / R (45,-196) (bag) GEO.handDown
+//          on hip L (-34,-242) / R (37,-239) GEO.handHip
+//   wings (0,-290) GEO.wingsAt; aura / orbit / butterflies (0,-236)
+//   ARM_POSES[name].L/.R = { sh, el, wr, hand, up } for relax grip hip wave
+//   peace yay (root units).
+//
+// MODULES
+//   charink.js   math, colour palettes, ink/fill/clip/stroke primitives, motifs
+//   charbody.js  legs + torso + bare feet, arms + hands, head, face system
+//   charhair.js  the 7 hair styles (back + front parts, ties, dip-dye tips)
+//   chardress.js the 7 dresses + decos, sleeves, default camisole
+//   characc.js   shoes, hats / hair decos (fitted to each hair style's dome),
+//                necklaces, bags (in the right grip fist), wand (left grip
+//                fist), wings, orbit, flyers and auras - drawn at the anchors
+//                below in the same ink / cel style
+//   charkit.js   GEO / ARM_POSES anchors + the old sticker kit (re-exported)
+//
+// CONTAINER TREE (back to front)
+//   wings (characc.js) -> fxBack -> lux shimmer -> fig (world units):
+//     backHair (head transform; .mass sways, twin/pony tails sway) ->
+//     lower (skirtBack, legs + bare feet, skirt shadow on the legs, shoes) ->
+//     upper (pivot = hips: torso skin, neck shadow, collarbones, dress, bag,
+//            arms + sleeves, necklace) ->
+//     head (face, eyes open/closed, nose, mouth, brows, front hair, ties,
+//           brows through the fringe, hats) ->
+//     raised (copies upper's transform: raised arms in front of the hair, wand)
+//   -> butterflies / orbit / planet / aura.
+//
+// IDLE ANIMATION (charUpdate): breathing 2.6 s (upper.scale.y ±1.2 %, head
+// lifts 2.2 with a 120 ms lag), head tilt ±0.045 + slow sway about the chin
+// (back hair shares it), hair sway 2.1 s (tails ±0.06, long/curly back mass
+// skew), blink 120 ms every 1.8-5 s (1 in 4 double; the closed-eye frame is
+// pre-built and toggled), wave arm sway, starfall stars twinkle.
+//
+// VARIETY: the face turn (±0.12), jaw (0.96-1.04), head tilt direction and the
+// idle pose (both arms down / one hand on a hip) are seeded from the LOOK +
+// skin, so the player's own girl looks and stands the same every time while
+// rivals with other looks differ.
+// =============================================================================
 
 import { byId, SKINS, DYES, EYE_COLORS, LIP_COLORS } from './items.js';
 import { save } from './save.js';
-import { rand, starPoints, drawHeart, drawSparkle, darken, lighten, drawDiamond, mixColor } from './util.js';
+import { rand, drawSparkle, lighten } from './util.js';
+import {
+  GEO, LEGACY, FIG_SCALE, FIG_Y, HEAD_PIVOT_W, HEAD_SCALE, HEAD_INNER_Y,
+  setLW, getLW, lwForHeight, hashStr,
+} from './charkit.js';
+import {
+  clamp, mix, skinPal, hairPal, closed, xf, move, fillP, group, clip, stroke, ellipsePts,
+  setInkLW, getInkLW, beginClips, finalizeClips,
+} from './charink.js';
+import {
+  TORSO, legData, legShape, ARMS, armData, armShape, handShapes, drawHead, drawBrow,
+} from './charbody.js';
+import { hairStyle, hairKey, EARS_SHOWN, buildBackHair, buildFrontHair, frontStrands } from './charhair.js';
+import { drawOutfit, drawSleeve, footSkins } from './chardress.js';
+import {
+  drawShoes, drawHat, drawNecklace, drawBag, drawWand, drawWings, drawOrbit, updateOrbit,
+  buildFlyers, updateFlyers, buildAura, updateAura,
+} from './characc.js';
+
+export * from './charkit.js';
 
 /** Options that draw the player's own face, hair dye and eye colour. */
 export function playerOpts() { return { look: save.look }; }
 
-const HEAD_Y = -352;
-const HEAD_R = 86;
-const SHOULDER_Y = -292;
-const HIP_Y = -158;
+const DEFAULT_HAIR = { style: 'bun', c1: 0x5b3a29, c2: 0x7a513a };
+const HIP_W = (GEO.HIP - FIG_Y) / FIG_SCALE; // breathing pivot in world units
+const rootToWorld = (x, y) => [x / FIG_SCALE, (y - FIG_Y) / FIG_SCALE];
+
+/** Line weight for a figure shown heightPx tall (thin ink at full size, heavier when tiny). */
+export function inkForHeight(heightPx) { return clamp(Math.pow((1.19 * 560) / Math.max(40, heightPx), 0.43), 0.9, 2.4); }
 
 export function createCharacter(eq, skinIdx = 0, opts = {}) {
+  const prevLW = getLW(), prevInk = getInkLW();
+  const o = opts || {};
+  setInkLW(o._ink || 1.3);
+  setLW(o._lw || 2.4);
+  try {
+    return buildCharacter(eq || {}, skinIdx || 0, o);
+  } finally {
+    setLW(prevLW); setInkLW(prevInk);
+  }
+}
+
+/** Convenience: character scaled to a given pixel height (heavier lines when small). */
+export function characterAtHeight(eq, skin, heightPx, opts) {
+  const ch = createCharacter(eq, skin, { ...(opts || {}), _ink: inkForHeight(heightPx), _lw: lwForHeight(heightPx) * 0.55 });
+  ch.scale.set(heightPx / 560);
+  return ch;
+}
+
+
+/** Per-arm pose (ARMS keys) for the game pose; an arm that holds something uses 'grip'. */
+function armPoses(pose, holdsL, holdsR, seed) {
+  const out = { L: 'relax', R: 'relax' };
+  // the star wand goes UP (fist beside her head) when she cheers or waves with it, or when the bag hand
+  // is busy too - otherwise a wand + bag girl would stand with both arms hanging in every pose
+  const wandUp = holdsL && (pose === 'wave' || pose === 'yay' || (holdsR && (pose === 'peace' || pose === 'hips')));
+  if (pose === 'hips') { out.L = 'hip'; out.R = 'hip'; } else if (pose === 'hip') { out.R = 'hip'; } else if (pose === 'yay') { out.L = 'yay'; out.R = 'yay'; } else if (pose === 'wave') {
+    if (!holdsL) out.L = 'wave'; // with the wand, waving the wand IS the wave
+  } else if (pose === 'peace') {
+    if (!holdsL) { out.L = 'peace'; out.R = 'hip'; } else if (!holdsR) { out.R = 'peace'; out.L = 'hip'; }
+  } else {
+    const v = seed % 3; // idle variety: both down, right hand on hip, left hand on hip
+    if (v === 1) out.R = 'hip'; else if (v === 2) out.L = 'hip';
+  }
+  if (holdsL) out.L = wandUp ? 'gripUp' : 'grip';
+  if (holdsR) out.R = 'grip';
+  return out;
+}
+
+function buildCharacter(eq, skinIdx, opts) {
+  beginClips();
   const root = new PIXI.Container();
-  const skin = SKINS[skinIdx % SKINS.length];
+  const skin = SKINS[((skinIdx % SKINS.length) + SKINS.length) % SKINS.length];
   const look = opts.look || {};
   let hair = eq.hair ? byId[eq.hair] : null;
   // hair dye recolours any hairstyle (Mythic hair keeps its own night-sky palette)
@@ -30,185 +177,209 @@ export function createCharacter(eq, skinIdx = 0, opts = {}) {
   const neck = eq.neck ? byId[eq.neck] : null;
   const bag = eq.bag ? byId[eq.bag] : null;
   const special = eq.special ? byId[eq.special] : null;
+  const hairP = hair ? { ...hair.p, style: hairKey(hair.p.style), c2: hair.p.c2 != null ? hair.p.c2 : lighten(hair.p.c1, 0.3) } : DEFAULT_HAIR;
 
-  const anim = { t: rand(0, 1000), blinkAt: rand(1500, 4000), blinking: 0, wingT: 0, butterflies: [] };
+  const anim = { t: rand(0, 1000), blinkAt: rand(1500, 4000), blinking: 0, dbl: false };
+
+  // ---------- per-girl variety, seeded from the face + skin (never from the outfit) ----------
+  const seed = hashStr(`${skinIdx}|${look.eyeShape | 0}|${look.lashes | 0}|${look.brows | 0}|${look.mouth | 0}|${look.lips | 0}|${look.blush | 0}|${look.marks | 0}|${look.eyeColor | 0}`);
+  const turn = (((seed >> 3) % 7) - 3) * 0.04;
+  const jaw = 0.96 + ((seed >> 7) % 5) * 0.02;
+  anim.tilt = ((seed >> 11) & 1 ? 1 : -1) * (0.03 + ((seed >> 12) % 3) * 0.008);
+  const holdsL = !!(special && special.p.style === 'wand');
+  const holdsR = !!bag;
+  const arms = armPoses(opts.pose, holdsL, holdsR, seed >> 15);
+  const expr = opts.expr || (opts.pose === 'yay' || opts.pose === 'wave' ? 'open' : 'smile');
+
+  const sp = skinPal(skin);
+  const hp = hairPal(hairP.c1, hairP.c2);
+  const eyeHex = EYE_COLORS[((look.eyeColor || 0) % EYE_COLORS.length + EYE_COLORS.length) % EYE_COLORS.length].hex;
+  const lipHex = LIP_COLORS[((look.lips || 0) % LIP_COLORS.length + LIP_COLORS.length) % LIP_COLORS.length];
+  const face = {
+    expr, turn, jaw, eye: eyeHex, lip: lipHex, tie: opts.tie,
+    eyeShape: (look.eyeShape || 0) % 5, lashes: (look.lashes || 0) % 3, brows: (look.brows || 0) % 4,
+    mouth: (look.mouth || 0) % 5, blush: (look.blush || 0) % 4, marks: (look.marks || 0) % 6,
+  };
 
   // ---------- special: behind layers ----------
   let wings = null;
   if (special && special.p.style === 'wings') {
-    wings = drawWings(special.p);
+    wings = drawWings(special.p, special.id); wings.position.set(GEO.wingsAt[0], GEO.wingsAt[1]);
     root.addChild(wings);
   }
-
-  // Wearing any 5★ piece makes the whole look shimmer subtly.
+  const fxBack = new PIXI.Container(); // far half of the Ring of Stars passes behind her
+  root.addChild(fxBack);
   const maxRar = Math.max(0, ...Object.values(eq).filter(Boolean).map((id) => (byId[id] ? byId[id].rar : 0)));
-  anim.maxRar = maxRar;
-  if (maxRar >= 5) {
-    const lux = new PIXI.Container();
-    root.addChild(lux);
-    anim.lux = lux;
+  if (maxRar >= 5) { anim.lux = new PIXI.Container(); root.addChild(anim.lux); }
+
+  // ---------- the figure (world units) ----------
+  const fig = new PIXI.Container(); fig.position.set(0, FIG_Y); fig.scale.set(FIG_SCALE); root.addChild(fig);
+  const mkHead = () => {
+    const c = new PIXI.Container(); c.position.set(HEAD_PIVOT_W[0], HEAD_PIVOT_W[1]); c.scale.set(HEAD_SCALE);
+    const inner = new PIXI.Container(); inner.y = HEAD_INNER_Y; c.addChild(inner);
+    return [c, inner];
+  };
+  const [backHairC, hbi] = mkHead();
+  const lower = new PIXI.Container();
+  const L = {};
+  for (const k of ['skirtBack', 'legs', 'legShade', 'shoes']) { L[k] = new PIXI.Container(); lower.addChild(L[k]); }
+  const upper = new PIXI.Container(); upper.pivot.set(0, HIP_W); upper.position.set(0, HIP_W);
+  for (const k of ['torso', 'dress', 'bag', 'arms', 'neck']) { L[k] = new PIXI.Container(); upper.addChild(L[k]); }
+  const [headC, hfi] = mkHead();
+  const raised = new PIXI.Container(); raised.pivot.set(0, HIP_W); raised.position.set(0, HIP_W);
+  fig.addChild(backHairC, lower, upper, headC, raised);
+  if (wings && !/^(twin|pony)$/.test(hairP.style)) {
+    // a curtain of long / bob / curly hair hid all but the wing tips: wings layer over the back hair, still behind the body
+    const wc = new PIXI.Container(); wc.addChild(wings.children[0]);
+    const ww = rootToWorld(GEO.wingsAt[0], GEO.wingsAt[1]); wc.position.set(ww[0], ww[1]); wc.scale.set(1 / FIG_SCALE);
+    fig.addChildAt(wc, 1);
+    root.removeChild(wings); wings.destroy(); wings = fig.getChildAt(1);
   }
 
-  // ---------- back hair ----------
-  if (hair) root.addChild(drawBackHair(hair.p));
+  // ---------- hair (back) ----------
+  const H = hairStyle(hairP.style);
+  const backArt = buildBackHair(hbi, H, hairP, hp);
 
-  // ---------- body ----------
-  const body = new PIXI.Graphics();
-  // legs
-  body.beginFill(skin);
-  body.drawRoundedRect(-31, -165, 24, 160, 11);
-  body.drawRoundedRect(7, -165, 24, 160, 11);
-  body.endFill();
-  root.addChild(body);
-
-  // ---------- shoes ----------
-  if (shoes) root.addChild(drawShoes(shoes.p));
-
-  // ---------- torso + dress ----------
-  const torso = new PIXI.Graphics();
-  torso.beginFill(skin);
-  torso.moveTo(-40, SHOULDER_Y);
-  torso.bezierCurveTo(-34, -230, -30, -210, -34, HIP_Y);
-  torso.lineTo(34, HIP_Y);
-  torso.bezierCurveTo(30, -210, 34, -230, 40, SHOULDER_Y);
-  torso.closePath();
-  torso.endFill();
-  // neck
-  torso.beginFill(skin);
-  torso.drawRect(-10, -302, 20, 20);
-  torso.endFill();
-  root.addChild(torso);
-
-  if (dress) root.addChild(drawDress(dress.p));
-
-  // ---------- arms ----------
-  const arms = new PIXI.Graphics();
-  for (const s of [-1, 1]) {
-    arms.lineStyle({ width: 17, color: skin, cap: PIXI.LINE_CAP.ROUND });
-    arms.moveTo(s * 36, -282);
-    arms.quadraticCurveTo(s * 58, -240, s * 52, -178);
-    arms.lineStyle(0);
-    arms.beginFill(skin);
-    arms.drawCircle(s * 52, -174, 11);
-    arms.endFill();
+  // ---------- legs + bare feet (lower), torso (upper): one skin look, two ink passes ----------
+  const legs = [legData(1), legData(-1)];
+  const legShapes = legs.map((l) => legShape(l));
+  const bareFeet = !shoes || shoes.p.style !== 'boot';
+  group(L.legs, legShapes.concat(bareFeet ? footSkins(legs) : []), sp.base, sp.line, 1.45, 1.1);
+  const lg = new PIXI.Graphics(); L.legs.addChild(lg);
+  for (const l of legs) { const k = l.knee; stroke(lg, [[k[0] - 3, k[1] + 2], [k[0] + 1, k[1] + 4.5], [k[0] + 4, k[1] + 2.5]], sp.soft, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.6); }
+  const torso = closed(TORSO, 5);
+  group(L.torso, [torso], sp.base, sp.line, 1.45, 1.1);
+  // chin cast shadow on the neck
+  const nc = clip(L.torso, [torso]);
+  fillP(nc, move(closed([[-40, -380], [-30, -362], [-8, -350], [0, -348], [8, -350], [30, -362], [40, -380]], 5), 0, 6), sp.shade);
+  const dp = dress ? dress.p : null;
+  if (dp && (dp.style === 'highlow' || dp.style === 'gown' || dp.style === 'ball' || (dp.style === 'aline' && dp.deco !== 'lace'))) {
+    const cg = new PIXI.Graphics(); L.torso.addChild(cg); // collarbones on open necklines
+    stroke(cg, [[-20, -326], [-12, -328], [-5, -326]], sp.soft, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.55);
+    stroke(cg, [[20, -323], [12, -326], [5, -325]], sp.soft, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.55);
   }
-  root.addChild(arms);
 
-  // ---------- bag (hangs from right hand) ----------
-  if (bag) root.addChild(drawBag(bag.p));
+  // ---------- outfit ----------
+  const outfit = drawOutfit(L, { dress: dp }, sp, legs);
+  if (shoes) drawShoes(L.shoes, shoes.p, legs, sp, shoes.id); // characc.js
+  if (outfit.sleeves && outfit.sleeves.type === 'strap') {
+    const g = new PIXI.Graphics(); L.dress.addChild(g);
+    for (const s of [-1, 1]) stroke(g, [[s * 19, -309], [s * 22, -320], [s * 24, -330 + (s > 0 ? 3 : 0)]], outfit.sleeves.pal.base, [[0, 2.4], [1, 2.0]]);
+  }
 
-  // ---------- wand (left hand) ----------
-  if (special && special.p.style === 'wand') {
-    const w = drawWand(special.p);
-    root.addChild(w);
+  // ---------- bag (behind the holding hand, so the fist closes over the strap) ----------
+  if (bag) L.bag.addChild(drawBag(bag.p, bag.id));
+  // ---------- wand (raised layer: in front of the hair; the left arm is redrawn over its stick) ----------
+  let wandHost = raised;
+  if (holdsL) {
+    if (arms.L === 'gripUp' && opts.pose === 'wave') {
+      // waving the wand: arm + wand sway together about the shoulder
+      const a = ARMS.gripUp.L, wc = new PIXI.Container(); wc.pivot.set(a.sh[0], a.sh[1]); wc.position.set(a.sh[0], a.sh[1]);
+      raised.addChild(wc); wandHost = wc; anim.waveArm = wc; anim.waveSide = -1;
+    }
+    const w = drawWand(special.p, arms.L); // pivots at the grip
+    wandHost.addChild(w);
     anim.wand = w;
   }
 
-  // ---------- necklace ----------
-  if (neck) root.addChild(drawNecklace(neck.p));
+  // ---------- arms ----------
+  for (const side of ['L', 'R']) {
+    const a = ARMS[arms[side]][side], s = side === 'L' ? -1 : 1;
+    let layer = side === 'L' && holdsL ? wandHost : a.up ? raised : L.arms;
+    if (arms[side] === 'wave') {
+      const wc = new PIXI.Container(); wc.pivot.set(a.sh[0], a.sh[1]); wc.position.set(a.sh[0], a.sh[1]);
+      layer.addChild(wc); layer = wc;
+      anim.waveArm = wc; anim.waveSide = s;
+    }
+    drawArm(layer, a, s, sp, outfit.sleeves);
+  }
+
+  // ---------- necklace (on the neck / neckline, after the arms) ----------
+  if (neck) L.neck.addChild(drawNecklace(neck.p, neck.id));
 
   // ---------- head ----------
-  const head = new PIXI.Graphics();
-  head.beginFill(skin);
-  head.drawEllipse(0, HEAD_Y, HEAD_R * 0.94, HEAD_R * 0.88);
-  head.endFill();
-  // ears
-  head.beginFill(skin);
-  head.drawCircle(-HEAD_R * 0.92, HEAD_Y + 8, 12);
-  head.drawCircle(HEAD_R * 0.92, HEAD_Y + 8, 12);
-  head.endFill();
-  root.addChild(head);
-
-  // ---------- face ----------
-  const face = drawFace(look, skin, hair ? darken(hair.p.c1, 0.3) : 0x5b3a29);
-  root.addChild(face);
-  anim.eyesOpen = face.eyesOpen;
-  anim.eyesClosed = face.eyesClosed;
-
-  // ---------- front hair ----------
-  if (hair) root.addChild(drawFrontHair(hair.p));
-
-  // ---------- hat / hair deco ----------
-  if (hat) root.addChild(drawHat(hat.p));
-
-  // ---------- butterflies / orbiting stars special ----------
-  if (special && special.p.style === 'butterflies') {
-    const bl = new PIXI.Container();
-    for (let i = 0; i < 5; i++) {
-      const b = drawButterfly(special.p.c1);
-      b.meta = { phase: rand(0, Math.PI * 2), rad: rand(90, 150), speed: rand(0.4, 0.8), h: rand(-380, -120) };
-      bl.addChild(b);
-      anim.butterflies.push(b);
-    }
-    root.addChild(bl);
-  }
-  if (special && special.p.style === 'orbit') {
-    const bl = new PIXI.Container();
-    for (let i = 0; i < 6; i++) {
-      const b = new PIXI.Graphics();
-      b.beginFill(special.p.c1);
-      b.drawPolygon(starPoints(0, 0, 5, rand(8, 13), rand(4, 6)));
-      b.endFill();
-      b.beginFill(0xffffff, 0.7);
-      b.drawCircle(-2, -3, 2.5);
-      b.endFill();
-      b.meta = { phase: (i / 6) * Math.PI * 2, rad: rand(100, 135), speed: rand(0.5, 0.7), h: rand(-330, -180) };
-      bl.addChild(b);
-      anim.butterflies.push(b); // same orbital animator
-    }
-    root.addChild(bl);
+  const lash = mix(hp.line, 0x26121a, 0.55);
+  const hinfo = drawHead(hfi, sp, { ...face, lash, ears: !!EARS_SHOWN[hairP.style] }, H.castLocks.concat([H.front[0]]), H.back);
+  anim.eyesOpen = hinfo.eyesOpen; anim.eyesClosed = hinfo.eyesClosed;
+  const [lift, tiltB] = hinfo.ex.brow;
+  const browC = mix(mix(hp.line, lash, 0.3), sp.line, 0.25);
+  const brows = (g, a) => {
+    drawBrow(g, -hinfo.exs + hinfo.fx - 1, hinfo.ey - 19, -1, lift, tiltB, browC, face.brows, a);
+    drawBrow(g, hinfo.exs + hinfo.fx - 1.5, hinfo.ey - 19, 1, lift + (expr === 'wink' ? -1 : 0), tiltB + (expr === 'wink' ? 1.2 : 0), browC, face.brows, a);
+  };
+  const bg = new PIXI.Graphics(); hfi.addChild(bg); brows(bg, 0.9);
+  const frontArt = buildFrontHair(hfi, H, hairP, hp, opts.tie != null ? opts.tie : tieColour(hairP.c1));
+  const bo = new PIXI.Graphics(); hfi.addChild(bo); brows(bo, 0.32); // brows read faintly through the fringe
+  frontStrands(hfi, H, hp);
+  if (hat) {
+    // head-local art sized to each hair style's dome (characc.js); far parts go behind the back hair
+    drawHat(hfi, hbi, hat.p, hairP.style, hat.id);
   }
 
+  // ---------- specials in front ----------
+  if (special && (special.p.style === 'butterflies' || special.p.style === 'orbit')) {
+    const bl = new PIXI.Container(); root.addChild(bl);
+    anim.flyers = buildFlyers(bl, fxBack, special.p, special.p.style, special.id);
+  }
   if (special && special.p.style === 'planet') {
     const o = drawOrbit(special.p);
-    o.c.position.set(92, -318);
     root.addChild(o.c);
     anim.moons = o.moons;
   }
-
-  // ---------- auras (Glitter Aura, Heart Halo, Snow Shimmer): drawn IN FRONT so they are easy to see ----------
-  if (special && special.p.style === 'aura') {
-    anim.auraParts = buildAura(root, special.p);
-  }
-
+  if (special && special.p.style === 'aura') anim.auraParts = buildAura(root, special.p, special.id);
   anim.wings = wings;
 
+  finalizeClips();
+
+  const stars = [].concat(backArt.stars || [], frontArt.stars || []);
+  const TAU = Math.PI * 2;
+  const headY = HEAD_PIVOT_W[1];
   root.charUpdate = (ms) => {
     anim.t += ms;
-    // blink
-    anim.blinkAt -= ms;
-    if (anim.blinkAt <= 0 && anim.blinking <= 0) anim.blinking = 140;
-    if (anim.blinking > 0) {
-      anim.blinking -= ms;
-      const closed = anim.blinking > 0;
-      anim.eyesOpen.visible = !closed;
-      anim.eyesClosed.visible = closed;
-      if (!closed) anim.blinkAt = rand(1800, 5000);
+    const t = anim.t;
+    // breathing (2.6 s): chest rises, head follows a beat later
+    const br = Math.sin((t / 2600) * TAU), brLag = Math.sin(((t - 120) / 2600) * TAU);
+    upper.scale.y = 1 + br * 0.012;
+    raised.scale.y = upper.scale.y;
+    const hy = headY - (brLag * 2.2) / FIG_SCALE;
+    const tilt = anim.tilt + Math.sin((t / 3200) * TAU) * 0.018;
+    headC.y = hy; headC.rotation = tilt;
+    backHairC.y = hy; backHairC.rotation = tilt;
+    // hair sway (2.1 s)
+    const sw = Math.sin((t / 2100) * TAU), sw2 = Math.sin(((t + 380) / 2100) * TAU);
+    backArt.tails.forEach((tl, i) => { tl.c.rotation = (backArt.tails.length > 1 ? (i ? sw2 : -sw) : sw) * 0.06; });
+    if (outfit.update) outfit.update(t); // skirt swish (chardress.js)
+    if (backArt.mass && !backArt.tails.length) backArt.mass.skew.x = sw * 0.012;
+    for (let i = 0; i < stars.length; i++) stars[i].alpha = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t / 420 + i * Math.PI));
+    if (anim.waveArm) anim.waveArm.rotation = anim.waveSide * Math.sin((t / 620) * TAU) * 0.07;
+    // blink: 120 ms, every 1.8-5 s, one in four is a double blink
+    if (anim.eyesClosed) {
+      anim.blinkAt -= ms;
+      if (anim.blinking > 0) {
+        anim.blinking -= ms;
+        if (anim.blinking <= 0) {
+          if (anim.dbl) { anim.dbl = false; anim.second = true; anim.blinkAt = 110; } else anim.blinkAt = rand(1800, 5000);
+        }
+      } else if (anim.blinkAt <= 0) {
+        anim.dbl = !anim.second && Math.random() < 0.25;
+        anim.second = false;
+        anim.blinking = 120;
+      }
+      const shut = anim.blinking > 0;
+      anim.eyesOpen.visible = !shut;
+      anim.eyesClosed.visible = shut;
     }
-    // wings flutter
-    if (anim.wings) anim.wings.scale.x = 1 + Math.sin(anim.t / 260) * 0.06;
-    // wand twinkle
-    if (anim.wand) anim.wand.rotation = Math.sin(anim.t / 700) * 0.06;
-    // auras
-    if (anim.auraParts) updateAura(anim.auraParts, anim.t);
-    // Cosmic Orbit moons
-    if (anim.moons) {
-      anim.moons.forEach((m, i) => {
-        const o = m.meta;
-        const a2 = anim.t / 1000 * (0.9 + i * 0.25) + i * 2.1;
-        const lx = Math.cos(a2) * o.rx, ly = Math.sin(a2) * o.ry;
-        m.x = lx * Math.cos(o.rot) - ly * Math.sin(o.rot);
-        m.y = lx * Math.sin(o.rot) + ly * Math.cos(o.rot);
-        m.rotation = a2;
-      });
-    }
-    // luxury shimmer for 5★ looks
+    if (anim.wings) anim.wings.scale.x = Math.abs(anim.wings.scale.y) * (1 + Math.sin(t / 260) * 0.06);
+    if (anim.wand) anim.wand.rotation = Math.sin(t / 700) * 0.06;
+    if (anim.auraParts) updateAura(anim.auraParts, t);
+    if (anim.moons) updateOrbit(anim.moons, t);
+    // luxury shimmer for 5-star looks
     if (anim.lux && Math.random() < 0.05) {
       const g = new PIXI.Graphics();
       g.beginFill(Math.random() < 0.5 ? 0xffffff : 0xffe08a, 0.95);
       drawSparkle(g, 0, 0, rand(3, 7));
       g.endFill();
-      g.x = rand(-95, 95); g.y = rand(-500, -10);
+      g.x = rand(-95, 95); g.y = rand(-470, -10);
       anim.lux.addChild(g);
       g.meta = { life: 700, t: 0 };
     }
@@ -220,1506 +391,105 @@ export function createCharacter(eq, skinIdx = 0, opts = {}) {
         if (g.meta.t >= g.meta.life) g.destroy();
       }
     }
-    // butterflies orbit
-    for (const b of anim.butterflies) {
-      const m = b.meta;
-      const a = anim.t / 1000 * m.speed + m.phase;
-      b.x = Math.cos(a) * m.rad;
-      b.y = m.h + Math.sin(a * 1.7) * 40;
-      b.scale.x = (Math.cos(a) > 0 ? 1 : -1) * (0.8 + Math.sin(anim.t / 90 + m.phase) * 0.2);
-    }
+    if (anim.flyers) updateFlyers(anim.flyers, t);
   };
 
   root.charUpdate(0); // place animated pieces so even a still photo shows them
+  shareGeometries(root);
   return root;
 }
 
-// ============================== face ==============================
-
-function drawFace(look, skin, browColor) {
-  const face = new PIXI.Container();
-  const iris = EYE_COLORS[(look.eyeColor || 0) % EYE_COLORS.length].hex;
-  const shape = look.eyeShape || 0;   // 0 round, 1 almond, 2 cat-eye, 3 sleepy, 4 sparkle
-  const lashes = look.lashes || 0;    // 0 classic, 1 long, 2 bare
-  const brows = look.brows || 0;      // 0 soft, 1 arched, 2 straight, 3 bold
-  const mouth = look.mouth || 0;      // 0 sweet, 1 grin, 2 smirk, 3 pout, 4 cat
-  const lip = LIP_COLORS[(look.lips || 0) % LIP_COLORS.length];
-  const blush = look.blush || 0;      // 0 pink, 1 peach, 2 rosy, 3 none
-  const marks = look.marks || 0;      // 0 none, 1 freckles, 2 beauty mark, 3 dimples, 4 heart, 5 star
-  const LASH = 0x3a2a22;
-
-  const eyesOpen = new PIXI.Graphics();
-  const rw = [15, 16.5, 16, 15, 16][shape], rh = [19, 14.5, 16, 15, 20.5][shape];
-  for (const s of [-1, 1]) {
-    const ex = s * 34, ey = HEAD_Y + 10;
-    eyesOpen.beginFill(0xffffff); eyesOpen.drawEllipse(ex, ey, rw, rh); eyesOpen.endFill();
-    const iy = ey + rh * 0.14;
-    eyesOpen.beginFill(iris); eyesOpen.drawEllipse(ex, iy, rw * 0.7, rh * 0.74); eyesOpen.endFill();
-    eyesOpen.beginFill(0x2a1a12); eyesOpen.drawEllipse(ex, iy + 1, rw * 0.4, rh * 0.46); eyesOpen.endFill();
-    eyesOpen.beginFill(0xffffff);
-    eyesOpen.drawCircle(ex - 4, ey - rh * 0.16, 4.2);
-    eyesOpen.drawCircle(ex + 5, ey + rh * 0.42, 2.2);
-    eyesOpen.endFill();
-    if (shape === 4) {
-      eyesOpen.beginFill(0xffffff, 0.95);
-      drawSparkle(eyesOpen, ex + 5, ey - rh * 0.3, 5);
-      eyesOpen.endFill();
-    }
-    let lidY = ey - rh * 0.68, peak = ey - rh * 1.16;
-    if (shape === 3) {
-      // sleepy: a soft lid lowered over the top of the eye
-      eyesOpen.beginFill(skin);
-      eyesOpen.drawRect(ex - rw - 2, ey - rh - 2, rw * 2 + 4, rh * 0.72);
-      eyesOpen.endFill();
-      lidY = ey - rh * 0.3; peak = ey - rh * 0.5;
-    }
-    eyesOpen.lineStyle({ width: lashes === 2 ? 2.6 : 4, color: LASH, cap: PIXI.LINE_CAP.ROUND });
-    eyesOpen.moveTo(ex - rw, lidY);
-    eyesOpen.quadraticCurveTo(ex, peak, ex + rw, lidY);
-    if (shape === 2) { // cat-eye flick
-      eyesOpen.moveTo(ex + s * rw, lidY);
-      eyesOpen.lineTo(ex + s * (rw + 9), lidY - 8);
-    }
-    if (lashes === 1) {
-      eyesOpen.lineStyle({ width: 2.6, color: LASH, cap: PIXI.LINE_CAP.ROUND });
-      for (const [dx, dy] of [[0.55, -0.18], [0.85, 0.0], [1.05, 0.22]]) {
-        const bx = ex + s * rw * dx, by = lidY - (1 - dx) * (lidY - peak) * 0.55;
-        eyesOpen.moveTo(bx, by);
-        eyesOpen.lineTo(bx + s * 7, by - 7 + dy * 10);
-      }
-    }
-    eyesOpen.lineStyle(0);
-    // brows
-    const by = ey - rh - 11;
-    eyesOpen.lineStyle({ width: brows === 3 ? 6 : 3.5, color: browColor, cap: PIXI.LINE_CAP.ROUND });
-    if (brows === 1) { // arched: lifts toward the outside
-      eyesOpen.moveTo(ex - s * 13, by + 3);
-      eyesOpen.quadraticCurveTo(ex + s * 4, by - 9, ex + s * 14, by - 1);
-    } else if (brows === 2) {
-      eyesOpen.moveTo(ex - 13, by - 2); eyesOpen.lineTo(ex + 13, by - 2);
-    } else {
-      eyesOpen.moveTo(ex - 13, by);
-      eyesOpen.quadraticCurveTo(ex, by - 6, ex + 13, by);
-    }
-    eyesOpen.lineStyle(0);
-  }
-  const eyesClosed = new PIXI.Graphics();
-  for (const s of [-1, 1]) {
-    const ex = s * 34, ey = HEAD_Y + 12;
-    eyesClosed.lineStyle({ width: 4.5, color: LASH, cap: PIXI.LINE_CAP.ROUND });
-    eyesClosed.moveTo(ex - 13, ey);
-    eyesClosed.quadraticCurveTo(ex, ey + 8, ex + 13, ey);
-  }
-  eyesClosed.visible = false;
-
-  const m = new PIXI.Graphics();
-  // blush
-  if (blush !== 3) {
-    const [bc, ba, bw, bh] = [[0xff8aa8, 0.4, 13, 8], [0xffa46a, 0.42, 13, 8], [0xff5f8f, 0.5, 16, 10]][blush] || [0xff8aa8, 0.4, 13, 8];
-    m.beginFill(bc, ba);
-    m.drawEllipse(-52, HEAD_Y + 34, bw, bh);
-    m.drawEllipse(52, HEAD_Y + 34, bw, bh);
-    m.endFill();
-  }
-  // details
-  const ink = darken(skin, 0.32);
-  if (marks === 1) {
-    m.beginFill(ink, 0.75);
-    for (const [fx, fy] of [[-58, 26], [-48, 30], [-40, 24], [-52, 20], [58, 26], [48, 30], [40, 24], [52, 20], [-6, 30], [6, 30], [0, 25]]) m.drawCircle(fx, HEAD_Y + fy, 2);
-    m.endFill();
-  } else if (marks === 2) {
-    m.beginFill(0x3a2a22); m.drawCircle(-50, HEAD_Y + 44, 2.8); m.endFill();
-  } else if (marks === 3) {
-    m.lineStyle({ width: 2.5, color: ink, alpha: 0.8, cap: PIXI.LINE_CAP.ROUND });
-    m.moveTo(-26, HEAD_Y + 42); m.quadraticCurveTo(-30, HEAD_Y + 48, -26, HEAD_Y + 54);
-    m.moveTo(26, HEAD_Y + 42); m.quadraticCurveTo(30, HEAD_Y + 48, 26, HEAD_Y + 54);
-    m.lineStyle(0);
-  } else if (marks === 4) {
-    m.beginFill(0xff5f9e); drawHeart(m, 54, HEAD_Y + 20, 6); m.endFill();
-  } else if (marks === 5) {
-    m.beginFill(0xffd35c); m.drawPolygon(starPoints(-54, HEAD_Y + 20, 5, 7, 3.2)); m.endFill();
-  }
-  // mouth
-  const my = HEAD_Y + 46;
-  if (mouth === 1) { // big grin
-    m.beginFill(darken(lip, 0.35));
-    m.moveTo(-13, my - 2);
-    m.quadraticCurveTo(0, my + 2, 13, my - 2);
-    m.quadraticCurveTo(10, my + 14, 0, my + 14);
-    m.quadraticCurveTo(-10, my + 14, -13, my - 2);
-    m.closePath();
-    m.endFill();
-    m.beginFill(0xffffff); m.drawRoundedRect(-8, my, 16, 4.5, 2); m.endFill();
-    m.lineStyle({ width: 3, color: lip, cap: PIXI.LINE_CAP.ROUND });
-    m.moveTo(-13, my - 2); m.quadraticCurveTo(0, my + 2, 13, my - 2);
-    m.lineStyle(0);
-  } else if (mouth === 2) { // smirk
-    m.lineStyle({ width: 4, color: lip, cap: PIXI.LINE_CAP.ROUND });
-    m.moveTo(-9, my + 3); m.quadraticCurveTo(2, my + 8, 12, my - 2);
-    m.lineStyle(0);
-  } else if (mouth === 3) { // pout
-    m.beginFill(lip);
-    m.drawEllipse(-4, my + 2, 5.5, 4);
-    m.drawEllipse(4, my + 2, 5.5, 4);
-    m.drawEllipse(0, my + 6, 7, 4.5);
-    m.endFill();
-    m.beginFill(0xffffff, 0.5); m.drawEllipse(-2, my + 6, 2.5, 1.4); m.endFill();
-  } else if (mouth === 4) { // cat smile
-    m.lineStyle({ width: 3.5, color: lip, cap: PIXI.LINE_CAP.ROUND });
-    m.moveTo(-12, my); m.quadraticCurveTo(-6, my + 8, 0, my + 1);
-    m.quadraticCurveTo(6, my + 8, 12, my);
-    m.lineStyle(0);
-  } else {
-    m.lineStyle({ width: 4, color: lip, cap: PIXI.LINE_CAP.ROUND });
-    m.moveTo(-10, my); m.quadraticCurveTo(0, my + 8, 10, my);
-    m.lineStyle(0);
-  }
-  face.addChild(eyesOpen, eyesClosed, m);
-  face.eyesOpen = eyesOpen;
-  face.eyesClosed = eyesClosed;
-  return face;
+/** Scrunchie colour that pops against the hair: warm gold on pink / red hair, candy pink on the rest. */
+function tieColour(c) {
+  const r = ((c >> 16) & 255) / 255, g = ((c >> 8) & 255) / 255, b = (c & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx - mn < 0.12) return 0xff7aa8; // greys / white / near-black
+  let h = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? ((b - r) / (mx - mn) + 2) * 60 : ((r - g) / (mx - mn) + 4) * 60;
+  if (h < 0) h += 360;
+  return h >= 300 || h < 15 ? 0xffd166 : 0xff7aa8;
 }
 
-// ============================== auras ==============================
-
-function flake(g, r, col) {
-  g.lineStyle({ width: Math.max(2, r * 0.26), color: col, cap: PIXI.LINE_CAP.ROUND });
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI;
-    g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(-Math.cos(a) * r, -Math.sin(a) * r);
+/** One arm (+ hand, shoulder cap, sleeve) into `layer`; a = ARMS def (world units), s = -1 left / +1 right. */
+function drawArm(layer, a, s, sp, sleeves) {
+  const A = armData(a);
+  const shapes = [armShape(A)];
+  let hand = null;
+  const w = A.sp[A.sp.length - 1], w0 = A.sp[A.sp.length - 3];
+  let ang = Math.atan2(w[1] - w0[1], w[0] - w0[0]) - Math.PI / 2;
+  if (a.hand === 'hip') ang = s * 0.55; // fingers point down + in, wrist bent back
+  if (a.hand === 'relax' || a.hand === 'grip') ang += s * -0.1;
+  hand = handShapes(a.hand, w[0], w[1], ang, s > 0 ? a.hand !== 'hip' : a.hand === 'hip');
+  shapes.push(...hand.shapes);
+  shapes.push(ellipsePts(a.sh[0], a.sh[1] + 1, 8.6, 8.8, 20));
+  group(layer, shapes, sp.base, sp.line, 1.4, 1.0);
+  const ag = new PIXI.Graphics(); layer.addChild(ag);
+  for (const ln of hand.lines) stroke(ag, ln, sp.soft, [[0, 0.2], [0.5, 1.0], [1, 0.2]], 0.7);
+  if (sleeves && (sleeves.type === 'strap' || sleeves.bare)) {
+    // bare shoulder: hide the inner arc of the deltoid so arm and torso read as one body
+    ag.beginFill(sp.base); ag.drawEllipse(a.sh[0] - s * 5.5, a.sh[1] + 1.5, 6.2, 8.2); ag.endFill();
+    stroke(ag, [[a.sh[0] - s * 6, a.sh[1] + 8], [a.sh[0] - s * 3, a.sh[1] + 12]], sp.soft, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.5);
   }
-  g.lineStyle(0);
+  const sg = new PIXI.Graphics(); layer.addChild(sg);
+  drawSleeve(sg, A, sleeves, s);
 }
 
-function buildAura(root, p) {
-  const layer = new PIXI.Container();
-  root.addChild(layer);
-  const parts = [];
-  const shape = p.shape || 'sparkle';
-  const add = (g, meta) => { g.meta = meta; layer.addChild(g); parts.push(g); };
-  if (shape === 'heart') {
-    // a real halo: hearts circling above her head…
-    for (let i = 0; i < 9; i++) {
-      const g = new PIXI.Graphics();
-      g.beginFill(0xffffff); drawHeart(g, 0, 0, 12); g.endFill();
-      g.beginFill(p.c1); drawHeart(g, 0, 0, 9.5); g.endFill();
-      g.beginFill(0xffffff, 0.7); g.drawCircle(-3, -3, 2.2); g.endFill();
-      add(g, { kind: 'ring', ph: (i / 9) * Math.PI * 2 });
-    }
-    // …and more drifting up beside her
-    for (let i = 0; i < 8; i++) {
-      const g = new PIXI.Graphics();
-      const r = rand(7, 12);
-      g.beginFill(0xffffff, 0.9); drawHeart(g, 0, 0, r + 2); g.endFill();
-      g.beginFill(i % 2 ? lighten(p.c1, 0.35) : p.c1); drawHeart(g, 0, 0, r); g.endFill();
-      add(g, { kind: 'rise', x: (i % 2 ? 1 : -1) * rand(84, 140), ph: i / 8, speed: rand(0.8, 1.2), sway: rand(0, 6) });
-    }
-  } else if (shape === 'flake') {
-    for (let i = 0; i < 18; i++) {
-      const g = new PIXI.Graphics();
-      const r = rand(7, 13);
-      flake(g, r + 1.5, 0x6fb4e6);
-      flake(g, r, 0xffffff);
-      g.beginFill(p.c1); g.drawCircle(0, 0, r * 0.28); g.endFill();
-      add(g, { kind: 'fall', x: rand(-150, 150), ph: i / 18 + rand(0, 0.04), speed: rand(0.8, 1.25), sway: rand(0, 6), spin: rand(-1, 1) });
-    }
-  } else {
-    for (let i = 0; i < 16; i++) {
-      const g = new PIXI.Graphics();
-      const r = rand(8, 15);
-      g.beginFill(p.c1); drawSparkle(g, 0, 0, r); g.endFill();
-      g.beginFill(0xffffff, 0.95); drawSparkle(g, 0, 0, r * 0.5); g.endFill();
-      const side = i % 2 ? 1 : -1;
-      add(g, { kind: 'twinkle', x: side * rand(70, 145), y: rand(-490, -30), ph: rand(0, Math.PI * 2), speed: rand(0.7, 1.4) });
-    }
-  }
-  return parts;
+// ============================== geometry cache ==============================
+//
+// Every Graphics whose drawing commands match one already seen (same shapes,
+// colours, line widths) is switched onto the cached, already tessellated
+// GraphicsGeometry, so rebuilding a look (wardrobe taps, runway -> vote ->
+// podium, the same skin/face/hair on several girls) costs almost nothing.
+// Characters never redraw their Graphics after the build, so sharing is safe;
+// the cache holds one extra reference per entry and evicts the oldest.
+
+const GEO_CACHE = new Map();
+const GEO_CACHE_MAX = 900;
+
+// one pass, two independent hashes (FNV-1a style + djb2 style) over the quantised points
+let HA = 0, HB = 0;
+function hashNums(arr) {
+  let a = HA, b = HB;
+  for (let i = 0; i < arr.length; i++) { const v = (arr[i] * 64) | 0; a = Math.imul(a ^ v, 16777619); b = (Math.imul(b, 33) + v) | 0; }
+  HA = a; HB = b;
 }
-
-function updateAura(parts, t) {
-  for (const g of parts) {
-    const m = g.meta;
-    if (m.kind === 'ring') {
-      const a = t / 1300 + m.ph;
-      g.x = Math.cos(a) * 78;
-      g.y = HEAD_Y - HEAD_R - 26 + Math.sin(a) * 17;
-      const front = (Math.sin(a) + 1) / 2;
-      g.scale.set(0.72 + front * 0.4);
-      g.alpha = 0.6 + front * 0.4;
-    } else if (m.kind === 'rise') {
-      const u = (t / 3600 * m.speed + m.ph) % 1;
-      g.x = m.x + Math.sin(u * 7 + m.sway) * 12;
-      g.y = -40 - u * 400;
-      g.alpha = Math.sin(u * Math.PI);
-      g.scale.set(0.7 + u * 0.5);
-    } else if (m.kind === 'fall') {
-      const u = (t / 4200 * m.speed + m.ph) % 1;
-      g.x = m.x + Math.sin(u * 8 + m.sway) * 16;
-      g.y = -530 + u * 540;
-      g.alpha = Math.min(1, Math.sin(u * Math.PI) * 1.6);
-      g.rotation = t / 900 * m.spin;
-    } else {
-      const k = Math.abs(Math.sin(t / 520 * m.speed + m.ph));
-      g.x = m.x; g.y = m.y;
-      g.scale.set(0.25 + k * 0.95);
-      g.alpha = 0.35 + k * 0.65;
-      g.rotation = t / 1500;
-    }
-  }
-}
-
-// ============================== outfit pieces ==============================
-
-function drawBackHair(p) {
-  const g = new PIXI.Graphics();
-  const c = p.c1;
-  switch (p.style) {
-    case 'long': {
-      g.beginFill(c);
-      g.moveTo(-88, HEAD_Y - 10);
-      g.bezierCurveTo(-108, -240, -96, -170, -104, -95);
-      g.quadraticCurveTo(-70, -118, -60, -90);
-      g.quadraticCurveTo(-30, -120, 0, -95);
-      g.quadraticCurveTo(30, -120, 60, -90);
-      g.quadraticCurveTo(70, -118, 104, -95);
-      g.bezierCurveTo(96, -170, 108, -240, 88, HEAD_Y - 10);
-      g.arc(0, HEAD_Y - 6, 89, 0, Math.PI, true);
-      g.closePath();
-      g.endFill();
-      if (p.tips) {
-        g.beginFill(p.tips, 0.85);
-        for (const x of [-85, -45, 0, 45, 85]) g.drawEllipse(x, -108, 18, 26);
-        g.endFill();
-      }
-      break;
-    }
-    case 'twin': {
-      g.beginFill(c);
-      for (const s of [-1, 1]) {
-        g.drawEllipse(s * 108, HEAD_Y + 40, 26, 78);
-      }
-      g.endFill();
-      g.beginFill(lighten(c, 0.25));
-      for (const s of [-1, 1]) g.drawEllipse(s * 104, HEAD_Y + 14, 10, 26);
-      g.endFill();
-      // bobbles
-      g.beginFill(0xff5f9e);
-      g.drawCircle(-96, HEAD_Y - 28, 10);
-      g.drawCircle(96, HEAD_Y - 28, 10);
-      g.endFill();
-      break;
-    }
-    case 'pony': {
-      g.beginFill(c);
-      g.moveTo(60, HEAD_Y - 62);
-      g.bezierCurveTo(140, HEAD_Y - 40, 128, -180, 96, -120);
-      g.bezierCurveTo(112, -180, 84, -230, 62, HEAD_Y + 10);
-      g.closePath();
-      g.endFill();
-      g.beginFill(0xffd35c);
-      g.drawCircle(74, HEAD_Y - 48, 9);
-      g.endFill();
-      break;
-    }
-    case 'bob': {
-      g.beginFill(c);
-      g.moveTo(-92, HEAD_Y - 20);
-      g.bezierCurveTo(-100, HEAD_Y + 60, -80, HEAD_Y + 86, -58, HEAD_Y + 88);
-      g.lineTo(58, HEAD_Y + 88);
-      g.bezierCurveTo(80, HEAD_Y + 86, 100, HEAD_Y + 60, 92, HEAD_Y - 20);
-      g.arc(0, HEAD_Y - 8, 92, 0, Math.PI, true);
-      g.closePath();
-      g.endFill();
-      break;
-    }
-    case 'bun': {
-      g.beginFill(c);
-      g.drawCircle(0, HEAD_Y - HEAD_R - 8, 34);
-      g.endFill();
-      g.beginFill(lighten(c, 0.2));
-      g.drawCircle(-8, HEAD_Y - HEAD_R - 16, 10);
-      g.endFill();
-      g.beginFill(c);
-      g.drawEllipse(-88, HEAD_Y + 30, 14, 30);
-      g.drawEllipse(88, HEAD_Y + 30, 14, 30);
-      g.endFill();
-      break;
-    }
-    case 'curls': {
-      g.beginFill(c);
-      for (const [x, y, r] of [[-92, HEAD_Y + 10, 26], [-96, HEAD_Y + 55, 22], [-80, HEAD_Y + 95, 20], [92, HEAD_Y + 10, 26], [96, HEAD_Y + 55, 22], [80, HEAD_Y + 95, 20], [-60, HEAD_Y + 120, 17], [60, HEAD_Y + 120, 17]]) {
-        g.drawCircle(x, y, r);
-      }
-      g.endFill();
-      g.beginFill(lighten(c, 0.25));
-      g.drawCircle(-88, HEAD_Y + 2, 9);
-      g.drawCircle(96, HEAD_Y + 48, 8);
-      g.endFill();
-      break;
-    }
-    case 'starfall': {
-      // night-sky hair: a long fall that fades to pale tips, with stars caught
-      // in it and a couple drifting free
-      g.beginFill(c);
-      g.moveTo(-92, HEAD_Y - 10);
-      g.bezierCurveTo(-124, -250, -110, -150, -118, -60);
-      g.quadraticCurveTo(-76, -92, -58, -56);
-      g.quadraticCurveTo(-28, -96, 0, -60);
-      g.quadraticCurveTo(28, -96, 58, -56);
-      g.quadraticCurveTo(76, -92, 118, -60);
-      g.bezierCurveTo(110, -150, 124, -250, 92, HEAD_Y - 10);
-      g.closePath();
-      g.endFill();
-      // Pale tips as STRANDS, not a wash: a soft band across the bottom spilled
-      // out past the scalloped hem and read as a stray blue arc under the
-      // skirt. Vertical streaks stay inside the silhouette at any scale.
-      const tip = p.tips || lighten(c, 0.5);
-      for (const [tx, ty, tw, th] of [[-96, -108, 10, 34], [-62, -92, 9, 28], [-24, -108, 8, 26], [26, -100, 9, 30], [64, -88, 8, 24], [98, -112, 10, 32]]) {
-        g.beginFill(tip, 0.5);
-        g.drawEllipse(tx, ty, tw, th);
-        g.endFill();
-        g.beginFill(tip, 0.28);
-        g.drawEllipse(tx, ty - th * 0.9, tw * 0.8, th * 0.7);
-        g.endFill();
-      }
-      // shine sweep
-      g.beginFill(p.c2 || lighten(c, 0.32), 0.5);
-      g.drawEllipse(-70, -210, 15, 62);
-      g.drawEllipse(72, -196, 12, 50);
-      g.endFill();
-      // stars caught in the fall
-      g.beginFill(0xfff3b0, 0.95);
-      for (const [x, y, sz] of [[-88, -232, 9], [82, -252, 7], [-64, -132, 6], [96, -150, 8], [-100, -84, 5], [58, -80, 6]]) {
-        g.drawPolygon(starPoints(x, y, 5, sz, sz * 0.44));
-      }
-      g.endFill();
-      g.beginFill(0xffffff, 0.9);
-      for (const [x, y, sz] of [[-108, -300, 6], [104, -290, 5], [-40, -300, 4]]) drawSparkle(g, x, y, sz);
-      g.endFill();
-      break;
-    }
-  }
-  return g;
-}
-
-function drawFrontHair(p) {
-  const g = new PIXI.Graphics();
-  const c = p.c1;
-  // Shared cute bangs: scalloped fringe over the forehead.
-  g.beginFill(c);
-  g.moveTo(-90, HEAD_Y - 10);
-  g.bezierCurveTo(-92, HEAD_Y - 80, -50, HEAD_Y - 96, 0, HEAD_Y - 94);
-  g.bezierCurveTo(50, HEAD_Y - 96, 92, HEAD_Y - 80, 90, HEAD_Y - 10);
-  g.quadraticCurveTo(74, HEAD_Y - 44, 58, HEAD_Y - 16);
-  g.quadraticCurveTo(46, HEAD_Y - 52, 20, HEAD_Y - 34);
-  g.quadraticCurveTo(0, HEAD_Y - 56, -20, HEAD_Y - 34);
-  g.quadraticCurveTo(-46, HEAD_Y - 52, -58, HEAD_Y - 16);
-  g.quadraticCurveTo(-74, HEAD_Y - 44, -90, HEAD_Y - 10);
-  g.closePath();
-  g.endFill();
-  // shine
-  g.beginFill(p.c2 || lighten(c, 0.3), 0.8);
-  g.drawEllipse(-34, HEAD_Y - 62, 20, 8);
-  g.endFill();
-  return g;
-}
-
-// Where a skirt's pattern may go: the pattern is authored for a frame of
-// y -140..-10, x ±85 and stretched to each silhouette, then CLIPPED to the
-// dress outline so nothing can float over the legs or spill past the hem.
-const SKIRT_FRAME = {
-  mini: { top: -160, bot: -84, hw: 58 },
-  aline: { top: -160, bot: -36, hw: 82 },
-  tutu: { top: -166, bot: -100, hw: 90 },
-  ball: { top: -160, bot: 6, hw: 112 },
-  gown: { top: -160, bot: 4, hw: 82 },
-  mermaid: { top: -160, bot: 8, hw: 78 },
-  highlow: { top: -160, bot: 4, hw: 108 },
-};
-const ABSOLUTE_DECOS = ['zodiac', 'dragonscale', 'sakura', 'prism', 'bowline', 'none'];
-
-function bodicePath(g, top) {
-  g.moveTo(-42, top);
-  g.bezierCurveTo(-34, -230, -32, -215, -36, HIP_Y - 4);
-  g.lineTo(36, HIP_Y - 4);
-  g.bezierCurveTo(32, -215, 34, -230, 42, top);
-  g.quadraticCurveTo(0, top - 14, -42, top);
-  g.closePath();
-}
-
-function skirtPath(g, top, hemY, hemW, flare) {
-  g.moveTo(-36, top);
-  g.bezierCurveTo(-36 - hemW * flare, (top + hemY) / 2, -hemW, hemY + 14, -hemW, hemY);
-  g.quadraticCurveTo(0, hemY + 16, hemW, hemY);
-  g.bezierCurveTo(hemW, hemY + 14, 36 + hemW * flare, (top + hemY) / 2, 36, top);
-  g.closePath();
-}
-
-/** Trace the outer silhouette of a skirt (caller wraps in beginFill/endFill). */
-function skirtSilhouette(g, style) {
-  const skirtTop = HIP_Y - 8;
-  switch (style) {
-    case 'mini': skirtPath(g, skirtTop, -95, 62, 0.4); break;
-    case 'aline': skirtPath(g, skirtTop, -46, 84, 0.5); break;
-    case 'tutu': g.drawEllipse(0, -134, 92, 34); break;
-    case 'ball':
-      g.moveTo(-36, skirtTop);
-      g.bezierCurveTo(-130, -80, -125, -30, -110, -6);
-      g.quadraticCurveTo(0, 18, 110, -6);
-      g.bezierCurveTo(125, -30, 130, -80, 36, skirtTop);
-      g.closePath();
-      break;
-    case 'gown':
-      g.moveTo(-36, skirtTop);
-      g.bezierCurveTo(-70, -100, -88, -40, -80, -2);
-      g.quadraticCurveTo(0, 12, 80, -2);
-      g.bezierCurveTo(88, -40, 70, -100, 36, skirtTop);
-      g.closePath();
-      break;
-    case 'mermaid':
-      g.moveTo(-34, skirtTop);
-      g.bezierCurveTo(-42, -110, -35, -80, -35, -40);
-      g.bezierCurveTo(-70, -26, -78, -6, -84, 4);
-      g.quadraticCurveTo(0, 22, 84, 4);
-      g.bezierCurveTo(78, -6, 70, -26, 35, -40);
-      g.bezierCurveTo(35, -80, 42, -110, 34, skirtTop);
-      g.closePath();
-      break;
-    case 'highlow':
-      g.moveTo(-36, skirtTop);
-      g.bezierCurveTo(-110, -90, -118, -30, -108, -6);
-      g.quadraticCurveTo(0, 14, 108, -6);
-      g.bezierCurveTo(118, -30, 110, -90, 36, skirtTop);
-      g.closePath();
-      break;
-  }
-}
-
-function drawDress(p) {
-  const root = new PIXI.Container();
-  const g = new PIXI.Graphics();
-  root.addChild(g);
-  const c = p.c1, trim = p.c2 || lighten(p.c1, 0.4);
-  const top = SHOULDER_Y + 6;
-  const skirtTop = HIP_Y - 8;
-
-  // ---- skirt (drawn first so the bodice sits on top of the waist seam) ----
-  switch (p.style) {
-    case 'mini':
-    case 'aline': {
-      g.beginFill(c);
-      skirtSilhouette(g, p.style);
-      g.endFill();
-      break;
-    }
-    case 'tutu': {
-      // A tutu sits AT the waist: an opaque underskirt so legs never show
-      // through, then three layers of tulle, each a little shorter.
-      g.beginFill(darken(c, 0.14));
-      g.drawEllipse(0, -134, 92, 34);
-      g.endFill();
-      g.beginFill(c);
-      g.drawEllipse(0, -139, 84, 30);
-      g.endFill();
-      g.beginFill(lighten(c, 0.22));
-      g.drawEllipse(0, -145, 70, 25);
-      g.endFill();
-      g.beginFill(lighten(c, 0.4));
-      g.drawEllipse(0, -151, 54, 19);
-      g.endFill();
-      // scalloped tulle edge
-      g.beginFill(lighten(c, 0.5), 0.9);
-      for (let i = 0; i <= 10; i++) {
-        const a = Math.PI * (i / 10);
-        g.drawCircle(Math.cos(a) * 88, -134 + Math.sin(a) * 31, 5);
-      }
-      g.endFill();
-      break;
-    }
-    case 'ball': {
-      g.beginFill(c);
-      skirtSilhouette(g, 'ball');
-      g.endFill();
-      // panniers shading
-      g.beginFill(trim, 0.5);
-      g.moveTo(0, skirtTop);
-      g.bezierCurveTo(-40, -90, -34, -40, -20, -8);
-      g.quadraticCurveTo(0, -2, 20, -8);
-      g.bezierCurveTo(34, -40, 40, -90, 0, skirtTop);
-      g.endFill();
-      break;
-    }
-    case 'gown': {
-      g.beginFill(c);
-      skirtSilhouette(g, 'gown');
-      g.endFill();
-      // side slit shine
-      g.beginFill(trim, 0.6);
-      g.moveTo(10, skirtTop);
-      g.bezierCurveTo(30, -100, 48, -40, 44, -4);
-      g.quadraticCurveTo(28, 0, 18, -2);
-      g.closePath();
-      g.endFill();
-      break;
-    }
-    case 'mermaid': {
-      g.beginFill(c);
-      skirtSilhouette(g, 'mermaid');
-      g.endFill();
-      if (p.deco !== 'dragonscale') {
-        g.beginFill(trim, 0.55);
-        for (let row = 0; row < 3; row++) {
-          for (let i = -1; i <= 1; i++) g.drawCircle(i * 16 + (row % 2) * 8 - 4, -128 + row * 16, 7);
-        }
-        g.endFill();
-      }
-      break;
-    }
-    case 'highlow': {
-      // party dress: long floaty back, short twirly front
-      g.beginFill(darken(c, 0.12));
-      skirtSilhouette(g, 'highlow');
-      g.endFill();
-      g.beginFill(c);
-      g.moveTo(-36, skirtTop);
-      g.bezierCurveTo(-70, -125, -66, -95, -62, -78);
-      g.quadraticCurveTo(0, -58, 62, -78);
-      g.bezierCurveTo(66, -95, 70, -125, 36, skirtTop);
-      g.closePath();
-      g.endFill();
-      break;
-    }
-  }
-
-  // ---- bodice + straps ----
-  g.beginFill(c);
-  bodicePath(g, top);
-  g.endFill();
-  g.lineStyle({ width: 7, color: c, cap: PIXI.LINE_CAP.ROUND });
-  g.moveTo(-26, top - 6); g.lineTo(-12, top - 22);
-  g.moveTo(26, top - 6); g.lineTo(12, top - 22);
-  g.lineStyle(0);
-
-  // ---- pattern, clipped to the dress outline ----
-  const deco = new PIXI.Graphics();
-  drawDeco(deco, p);
-  const f = SKIRT_FRAME[p.style];
-  if (f && !ABSOLUTE_DECOS.includes(p.deco)) {
-    const sy = (f.bot - f.top) / 130;
-    deco.scale.set(f.hw / 85, sy);
-    deco.y = f.top + 140 * sy;
-  }
-  const mask = new PIXI.Graphics();
-  mask.beginFill(0xffffff);
-  bodicePath(mask, top);
-  mask.endFill();
-  mask.beginFill(0xffffff);
-  skirtSilhouette(mask, p.style);
-  mask.endFill();
-  root.addChild(mask);
-  deco.mask = mask;
-  root.addChild(deco);
-
-  // ---- hems, belt and accents on top (never clipped) ----
-  const t = new PIXI.Graphics();
-  const hem = (hemW, hemY, w = 6) => {
-    t.lineStyle({ width: w, color: trim, cap: PIXI.LINE_CAP.ROUND });
-    t.moveTo(-hemW + 2, hemY + 1);
-    t.quadraticCurveTo(0, hemY + 17, hemW - 2, hemY + 1);
-    t.lineStyle(0);
+function geoSig(geo) {
+  let h1 = 2166136261, h2 = 5381, n = 0;
+  const add = (v) => { h1 = Math.imul(h1 ^ v, 16777619); h2 = (Math.imul(h2, 33) + v) | 0; n++; };
+  const data = (d) => {
+    const sh = d.shape;
+    add(sh.type | 0);
+    if (sh.points) { add(sh.points.length); HA = h1; HB = h2; hashNums(sh.points); h1 = HA; h2 = HB; add(sh.closeStroke ? 1 : 0); }
+    else { add((sh.x * 64) | 0); add((sh.y * 64) | 0); add(((sh.radius || 0) * 64) | 0); add(((sh.width || 0) * 64) | 0); add(((sh.height || 0) * 64) | 0); }
+    const f = d.fillStyle, l = d.lineStyle;
+    add(f.visible ? 1 : 0); if (f.visible) { add(f.color | 0); add((f.alpha * 255) | 0); add(f.texture && f.texture !== PIXI.Texture.WHITE ? 7 : 0); }
+    add(l.visible ? 1 : 0);
+    if (l.visible) { add(l.color | 0); add((l.alpha * 255) | 0); add((l.width * 64) | 0); add(((l.alignment || 0) * 64) | 0); add(l.native ? 1 : 0); add(l.cap === 'round' ? 1 : l.cap === 'square' ? 2 : 0); add(l.join === 'round' ? 1 : l.join === 'bevel' ? 2 : l.join === 'miter' ? 3 : 0); add(((l.miterLimit || 0) * 16) | 0); }
+    if (d.matrix) { const m = d.matrix; add((m.a * 1e4) | 0); add((m.b * 1e4) | 0); add((m.c * 1e4) | 0); add((m.d * 1e4) | 0); add((m.tx * 64) | 0); add((m.ty * 64) | 0); }
+    add(d.holes ? d.holes.length : 0);
+    if (d.holes) d.holes.forEach(data);
   };
-  if (p.style === 'mini') hem(62, -95);
-  else if (p.style === 'aline') hem(84, -46);
-  else if (p.style === 'ball') {
-    t.lineStyle({ width: 8, color: trim, cap: PIXI.LINE_CAP.ROUND });
-    t.moveTo(-108, -6);
-    t.quadraticCurveTo(0, 18, 108, -6);
-    t.lineStyle(0);
-  } else if (p.style === 'highlow') {
-    t.lineStyle({ width: 5, color: trim, cap: PIXI.LINE_CAP.ROUND });
-    t.moveTo(-62, -79);
-    t.quadraticCurveTo(0, -59, 62, -79);
-    t.lineStyle(0);
-  }
-  const belt = -166;
-  if (p.deco === 'bowline') {
-    t.beginFill(0xd1274b);
-    drawHeart(t, 0, belt - 90, 9);
-    t.endFill();
-    t.lineStyle({ width: 5, color: 0xffffff });
-    t.moveTo(-36, belt);
-    t.quadraticCurveTo(0, belt + 8, 36, belt);
-    t.lineStyle(0);
-  } else {
-    // waist ribbon: outlined so a white ribbon still shows on a white dress
-    t.beginFill(darken(trim, 0.22));
-    t.drawRoundedRect(-36, belt - 6, 72, 13, 6);
-    t.endFill();
-    t.beginFill(trim);
-    t.drawRoundedRect(-34, belt - 4, 68, 9, 4.5);
-    t.endFill();
-  }
-  root.addChild(t);
-  return root;
+  geo.graphicsData.forEach(data);
+  return `${geo.graphicsData.length}:${n}:${h1 >>> 0}:${h2 >>> 0}`;
 }
-
-function drawDeco(g, p) {
-  switch (p.deco) {
-    case 'dots':
-      g.beginFill(0xffffff, 0.85);
-      for (const [x, y] of [[-40, -70], [10, -55], [50, -75], [-15, -95], [30, -110], [-55, -105]]) g.drawCircle(x, y, 5);
-      g.endFill();
-      break;
-    case 'hearts':
-      g.beginFill(0xffffff, 0.9);
-      for (const [x, y, s] of [[-35, -80, 8], [25, -60, 9], [55, -100, 7], [-8, -112, 7], [-60, -55, 7]]) drawHeart(g, x, y, s);
-      g.endFill();
-      break;
-    case 'stars':
-      g.beginFill(0xffe08a);
-      for (const [x, y, s] of [[-40, -70, 9], [20, -50, 8], [52, -90, 8], [-10, -105, 7], [-62, -40, 7], [40, -25, 6]]) {
-        g.drawPolygon(starPoints(x, y, 5, s, s * 0.5));
-      }
-      g.endFill();
-      break;
-    case 'sparkle':
-      g.beginFill(0xffffff, 0.95);
-      for (const [x, y, s] of [[-45, -60, 7], [15, -45, 6], [55, -85, 7], [-12, -100, 6], [-70, -30, 6], [38, -120, 5], [70, -30, 6], [0, -20, 5]]) drawSparkle(g, x, y, s);
-      g.endFill();
-      break;
-    case 'galaxy':
-      g.beginFill(0xffffff, 0.9);
-      for (const [x, y, s] of [[-50, -60, 3], [20, -40, 2.5], [60, -80, 3], [-15, -95, 2.5], [-80, -25, 3], [45, -115, 2], [80, -35, 2.5], [5, -15, 2]]) g.drawCircle(x, y, s);
-      g.endFill();
-      g.beginFill(0xff8fc7, 0.8);
-      for (const [x, y, s] of [[-30, -110, 6], [65, -55, 6], [-65, -75, 5]]) drawSparkle(g, x, y, s);
-      g.endFill();
-      break;
-    case 'stripes':
-      g.beginFill(0xffffff, 0.75);
-      // drawn past every edge on purpose — the dress outline clips them
-      for (let i = -5; i <= 5; i++) {
-        g.drawPolygon([i * 24 - 5, -150, i * 24 + 5, -150, i * 30 + 8, 10, i * 30 - 8, 10]);
-      }
-      g.endFill();
-      break;
-    case 'rainbow': {
-      const bands = [0xff6f91, 0xffb45c, 0xffe066, 0x7ddba3, 0x7fb8f0, 0xb58fe8];
-      bands.forEach((col, i) => {
-        const rr = 42 + i * 10;
-        g.lineStyle({ width: 8, color: col, alpha: 0.9 });
-        g.moveTo(-rr, -58);
-        g.arc(0, -58, rr, Math.PI, Math.PI * 2);
-      });
-      g.lineStyle(0);
-      break;
-    }
-    case 'lace':
-      g.lineStyle({ width: 4, color: 0xffffff, alpha: 0.95 });
-      g.moveTo(-80, -46);
-      for (let i = 0; i < 8; i++) {
-        g.arc(-80 + 10 + i * 20, -46, 10, Math.PI, 0, true);
-      }
-      g.lineStyle(0);
-      g.beginFill(0xffffff, 0.85);
-      for (let i = 0; i < 8; i++) g.drawCircle(-70 + i * 20, -60, 2.5);
-      g.endFill();
-      break;
-    case 'petals':
-      g.beginFill(0xffffff, 0.9);
-      for (const [x, y, s] of [[-45, -70, 1], [20, -50, 0.8], [50, -95, 0.9], [-10, -105, 0.8], [-65, -40, 0.7], [35, -125, 0.7]]) {
-        for (let pt = 0; pt < 5; pt++) {
-          const a = (pt / 5) * Math.PI * 2 - Math.PI / 2;
-          g.drawEllipse(x + Math.cos(a) * 5 * s, y + Math.sin(a) * 5 * s, 4 * s, 4 * s);
+function shareGeometries(node) {
+  if (node instanceof PIXI.Graphics) {
+    const geo = node._geometry;
+    if (geo && geo.graphicsData && geo.graphicsData.length && !(node.batches && node.batches.length)) {
+      const key = geoSig(geo);
+      const hit = GEO_CACHE.get(key);
+      if (hit && hit !== geo) {
+        geo.refCount--; if (geo.refCount <= 0) geo.dispose();
+        node._geometry = hit; hit.refCount++;
+        GEO_CACHE.delete(key); GEO_CACHE.set(key, hit); // most recently used last
+      } else if (!hit) {
+        GEO_CACHE.set(key, geo); geo.refCount++;
+        if (GEO_CACHE.size > GEO_CACHE_MAX) {
+          const [k0, g0] = GEO_CACHE.entries().next().value;
+          GEO_CACHE.delete(k0);
+          g0.refCount--; if (g0.refCount <= 0) g0.dispose();
         }
       }
-      g.endFill();
-      g.beginFill(0xffd35c);
-      for (const [x, y] of [[-45, -70], [20, -50], [50, -95], [-10, -105], [-65, -40], [35, -125]]) g.drawCircle(x, y, 2.5);
-      g.endFill();
-      break;
-    case 'ice':
-      g.beginFill(0xffffff, 0.95);
-      for (const [x, y, s] of [[-45, -60, 8], [15, -45, 7], [55, -85, 8], [-12, -100, 7], [-70, -30, 6], [38, -120, 6], [65, -40, 6]]) {
-        g.drawPolygon(starPoints(x, y, 6, s, s * 0.22));
-      }
-      g.endFill();
-      break;
-    // ---- mythic decos (trial-locked endgame dresses) ----
-    case 'zodiac': {
-      // two turning orbit rings with a sun at the middle and glyph-stars pinned
-      // around the outer ring, like a star chart worn as a skirt
-      const cx = 0, cy = -76;
-      g.lineStyle({ width: 2.5, color: 0x9bd7f5, alpha: 0.55 });
-      g.drawEllipse(cx, cy, 78, 30);
-      g.drawEllipse(cx, cy, 54, 62);
-      g.lineStyle({ width: 2, color: 0xffe08a, alpha: 0.4 });
-      g.drawCircle(cx, cy, 40);
-      g.lineStyle(0);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        const rx = Math.cos(a) * 78, ry = Math.sin(a) * 30;
-        const s = i % 3 === 0 ? 6.5 : 4;
-        g.beginFill(i % 3 === 0 ? 0xffe08a : 0xffffff, 0.95);
-        g.drawPolygon(starPoints(cx + rx, cy + ry, i % 3 === 0 ? 5 : 4, s, s * 0.4));
-        g.endFill();
-      }
-      g.beginFill(0xffe08a, 0.22); g.drawCircle(cx, cy, 26); g.endFill();
-      g.beginFill(0xfff3b0, 0.95); g.drawCircle(cx, cy, 13); g.endFill();
-      g.beginFill(0xffffff, 0.9); g.drawCircle(cx - 4, cy - 4, 4); g.endFill();
-      // a moon riding the inner ring
-      g.beginFill(0xdff3fb, 0.95);
-      g.drawCircle(cx + 46, cy - 40, 9);
-      g.beginHole(); g.drawCircle(cx + 51, cy - 44, 6.5); g.endHole();
-      g.endFill();
-      break;
-    }
-    case 'dragonscale': {
-      // Scales laid out against the mermaid silhouette itself, so they never
-      // spill past the hem the way a fixed grid did. halfWidth(y) mirrors the
-      // 'mermaid' path in drawDress: narrow column down to y -40, then a flare.
-      const halfWidth = (y) => (y <= -40
-        ? 26 + ((-40 - y) / 126) * 8          // -166..-40 : 34 -> 26
-        : 26 + ((y + 40) / 44) * 58);         // -40..+4   : 26 -> 84
-      const scale = (x, y, r, t) => {
-        // teardrop plate: ember at the hem, deep crimson up the bodice, with a
-        // dark rim so overlapping plates read as armour instead of beads
-        g.lineStyle({ width: 1.4, color: 0x40060f, alpha: 0.55 });
-        g.beginFill(mixColor(0xff8c2a, 0x6a0f22, t), 0.98);
-        g.moveTo(x, y - r);
-        g.bezierCurveTo(x + r * 0.98, y - r * 0.45, x + r * 0.82, y + r * 0.8, x, y + r * 0.9);
-        g.bezierCurveTo(x - r * 0.82, y + r * 0.8, x - r * 0.98, y - r * 0.45, x, y - r);
-        g.closePath();
-        g.endFill();
-        g.lineStyle(0);
-        g.beginFill(mixColor(0xffd35c, 0xc42a1e, t), 0.85);
-        g.drawEllipse(x, y - r * 0.1, r * 0.5, r * 0.45);
-        g.endFill();
-        g.beginFill(0xfff3b0, 0.7 - t * 0.45);
-        g.drawEllipse(x - r * 0.16, y - r * 0.36, r * 0.24, r * 0.18);
-        g.endFill();
-      };
-      let row = 0;
-      for (let y = -150; y <= 2; y += 13, row++) {
-        const t = Math.max(0, 1 - (y + 150) / 140);     // 1 at the waist, 0 at the hem
-        const r = 7.5 + (1 - t) * 5.5;                  // plates grow toward the hem
-        const hw = halfWidth(y) - r * 1.1;              // keep the whole plate inside
-        if (hw <= r * 0.4) { scale(0, y, r, t); continue; }
-        const step = r * 1.7;                           // < 2r so plates overlap
-        const n = Math.max(1, Math.round((hw * 2) / step));
-        for (let i = 0; i <= n; i++) {
-          const x = -hw + (i * (hw * 2)) / n + (row % 2 ? step * 0.5 : 0);
-          if (Math.abs(x) > hw) continue;
-          scale(x, y, r, t);
-        }
-      }
-      // molten seam glowing between the scales
-      const seam = [[-6, -160], [5, -132], [-7, -104], [6, -74], [-8, -44], [4, -14]];
-      g.lineStyle({ width: 6, color: 0xff5a1a, alpha: 0.55, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
-      g.moveTo(seam[0][0], seam[0][1]);
-      for (const [sx, sy] of seam.slice(1)) g.lineTo(sx, sy);
-      g.lineStyle({ width: 2.4, color: 0xfff3b0, alpha: 0.95, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
-      g.moveTo(seam[0][0], seam[0][1]);
-      for (const [sx, sy] of seam.slice(1)) g.lineTo(sx, sy);
-      g.lineStyle(0);
-      // embers lifting off the tail
-      g.beginFill(0xffd35c, 0.95);
-      for (const [x, y, sz] of [[-40, -18, 5], [44, -24, 4.5], [-58, -2, 4], [56, -6, 3.5], [0, -172, 4]]) drawSparkle(g, x, y, sz);
-      g.endFill();
-      break;
-    }
-    case 'sakura': {
-      // blossom branch across the high hem with petals drifting off it
-      g.lineStyle({ width: 4, color: 0x6b4632, alpha: 0.85, cap: PIXI.LINE_CAP.ROUND });
-      g.moveTo(-92, -32);
-      g.bezierCurveTo(-50, -60, -6, -52, 34, -84);
-      g.moveTo(-28, -50); g.lineTo(-16, -74);
-      g.moveTo(12, -62); g.lineTo(26, -44);
-      g.lineStyle(0);
-      const blossom = (x, y, s, a = 1) => {
-        for (let k = 0; k < 5; k++) {
-          const b = (k / 5) * Math.PI * 2 - 0.4;
-          g.beginFill(k % 2 ? 0xffffff : 0xffc9e2, a);
-          g.drawEllipse(x + Math.cos(b) * s * 0.8, y + Math.sin(b) * s * 0.8, s * 0.62, s * 0.5);
-          g.endFill();
-        }
-        g.beginFill(0xff5f9e, a); g.drawCircle(x, y, s * 0.3); g.endFill();
-      };
-      for (const [x, y, s] of [[-84, -34, 9], [-46, -52, 11], [-14, -76, 9], [16, -58, 10], [36, -86, 12], [-66, -18, 8]]) blossom(x, y, s);
-      // loose petals falling toward the long back hem
-      g.beginFill(0xffd1dc, 0.9);
-      for (const [x, y, r] of [[-70, 4, 5], [-24, -10, 4.5], [22, -4, 5], [62, -26, 4.5], [88, -8, 5], [48, 6, 4]]) {
-        g.drawEllipse(x, y, r, r * 0.62);
-      }
-      g.endFill();
-      break;
-    }
-    case 'prism': {
-      // White light hitting a diamond at the waist and fanning out across the
-      // skirt as a rainbow. Each band's length is measured against the ball
-      // silhouette so the fan can never spill off the gown.
-      const cx = 0, cy = -140;
-      const halfW = (y) => (36 + ((y + 166) / 160) * 74) * 0.94;   // 'ball' skirt, inset
-      const inside = (x, y) => y <= 4 && Math.abs(x) <= halfW(y);
-      const reach = (a) => {
-        let r = 24;
-        while (r < 156 && inside(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5))) r += 5;
-        return r;
-      };
-      const bands = [0xff5f9e, 0xf5a91a, 0xffd35c, 0x46c791, 0x5ba8ec, 0x8a5fc0];
-      const a0 = 0.42, span = (Math.PI - a0 * 2) / bands.length;
-      bands.forEach((col, i) => {
-        const s0 = a0 + i * span, s1 = s0 + span;
-        const r0 = reach(s0), r1 = reach(s1), rm = reach((s0 + s1) / 2);
-        g.beginFill(col, 0.6);
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(s0) * r0, cy + Math.sin(s0) * r0);
-        g.quadraticCurveTo(cx + Math.cos((s0 + s1) / 2) * rm, cy + Math.sin((s0 + s1) / 2) * rm,
-          cx + Math.cos(s1) * r1, cy + Math.sin(s1) * r1);
-        g.closePath();
-        g.endFill();
-      });
-      // starburst of incoming light above the stone
-      g.beginFill(0xffffff, 0.85);
-      for (let i = 0; i < 8; i++) {
-        const a = -Math.PI / 2 + (i - 3.5) * 0.2;
-        g.drawPolygon([
-          cx + Math.cos(a) * 34, cy + Math.sin(a) * 34,
-          cx + Math.cos(a + 0.05) * 6, cy + Math.sin(a + 0.05) * 6,
-          cx + Math.cos(a - 0.05) * 6, cy + Math.sin(a - 0.05) * 6,
-        ]);
-      }
-      g.endFill();
-      // the diamond itself — outlined, or it vanishes into a white gown
-      g.beginFill(0xc0a8ff, 0.3); g.drawCircle(cx, cy, 36); g.endFill();
-      g.lineStyle({ width: 2.5, color: 0x8a5fc0, alpha: 0.9 });
-      g.beginFill(0xffffff, 0.99); drawDiamond(g, cx, cy, 26); g.endFill();
-      g.lineStyle(0);
-      g.beginFill(0xc0a8ff, 0.55);
-      g.drawPolygon([cx, cy - 26, cx + 20, cy, cx, cy + 26]);
-      g.endFill();
-      g.lineStyle({ width: 2, color: 0xffffff, alpha: 0.95 });
-      g.moveTo(cx - 20, cy); g.lineTo(cx + 20, cy);
-      g.moveTo(cx, cy - 26); g.lineTo(cx, cy + 26);
-      g.lineStyle(0);
-      g.beginFill(0xffffff, 0.95);
-      for (const [x, y, sz] of [[-52, -186, 6], [46, -190, 5], [-86, -24, 5], [88, -28, 5], [0, -8, 4]]) drawSparkle(g, x, y, sz);
-      g.endFill();
-      break;
     }
   }
-}
-
-function drawShoes(p) {
-  const g = new PIXI.Graphics();
-  const c = p.c1;
-  const alpha = p.glass ? 0.75 : 1;
-  switch (p.style) {
-    case 'flat':
-      g.beginFill(c, alpha);
-      g.drawRoundedRect(-36, -18, 30, 18, 8);
-      g.drawRoundedRect(6, -18, 30, 18, 8);
-      g.endFill();
-      g.beginFill(lighten(c, 0.4));
-      g.drawCircle(-21, -14, 4); g.drawCircle(21, -14, 4);
-      g.endFill();
-      break;
-    case 'sneaker':
-      g.beginFill(c, alpha);
-      g.drawRoundedRect(-38, -22, 33, 22, 9);
-      g.drawRoundedRect(5, -22, 33, 22, 9);
-      g.endFill();
-      g.beginFill(p.c2 || 0x8ec9f5);
-      g.drawRoundedRect(-38, -7, 33, 7, 3);
-      g.drawRoundedRect(5, -7, 33, 7, 3);
-      g.endFill();
-      break;
-    case 'boot':
-      g.beginFill(c, alpha);
-      g.drawRoundedRect(-34, -64, 28, 64, 9);
-      g.drawRoundedRect(6, -64, 28, 64, 9);
-      g.drawRoundedRect(-38, -16, 34, 16, 7);
-      g.drawRoundedRect(4, -16, 34, 16, 7);
-      g.endFill();
-      g.beginFill(lighten(c, 0.35));
-      g.drawRoundedRect(-34, -64, 28, 8, 4);
-      g.drawRoundedRect(6, -64, 28, 8, 4);
-      g.endFill();
-      break;
-    case 'heel':
-      g.beginFill(c, alpha);
-      g.moveTo(-36, -20); g.quadraticCurveTo(-16, -26, -4, -12); g.lineTo(-4, -4); g.lineTo(-10, 0); g.lineTo(-30, 0); g.lineTo(-36, -8); g.closePath();
-      g.moveTo(36, -20); g.quadraticCurveTo(16, -26, 4, -12); g.lineTo(4, -4); g.lineTo(10, 0); g.lineTo(30, 0); g.lineTo(36, -8); g.closePath();
-      g.endFill();
-      g.beginFill(darken(c, 0.15), alpha);
-      g.drawRect(-34, -8, 6, 8);
-      g.drawRect(28, -8, 6, 8);
-      g.endFill();
-      if (p.glass) {
-        g.beginFill(0xffffff, 0.9);
-        drawSparkle(g, -20, -16, 6);
-        drawSparkle(g, 20, -16, 6);
-        g.endFill();
-      }
-      break;
-    case 'crystal': {
-      // faceted heels that look grown, not cobbled — shards spraying up the ankle
-      for (const s of [-1, 1]) {
-        const bx = s * 20;
-        g.beginFill(c, 0.82);
-        g.moveTo(bx - s * 17, -22); g.quadraticCurveTo(bx, -30, bx + s * 15, -13);
-        g.lineTo(bx + s * 15, -4); g.lineTo(bx + s * 9, 0); g.lineTo(bx - s * 11, 0);
-        g.lineTo(bx - s * 17, -9); g.closePath();
-        g.endFill();
-        // facets
-        g.lineStyle({ width: 1.8, color: 0xffffff, alpha: 0.9 });
-        g.moveTo(bx - s * 17, -22); g.lineTo(bx, -6);
-        g.moveTo(bx + s * 15, -13); g.lineTo(bx - s * 4, -2);
-        g.lineStyle(0);
-        // shard heel
-        g.beginFill(p.c2 || 0xc39aec, 0.85);
-        g.drawPolygon([bx - s * 16, -9, bx - s * 10, -9, bx - s * 13, 0]);
-        g.endFill();
-        // crystal spray climbing the ankle
-        for (const [dx, dy, h, w] of [[-2, -26, 16, 5], [6, -30, 22, 4], [-9, -30, 12, 4]]) {
-          g.beginFill(p.c2 || 0xc39aec, 0.7);
-          g.drawPolygon([bx + s * dx, dy, bx + s * dx + w, dy - h, bx + s * dx + w * 2, dy]);
-          g.endFill();
-        }
-        g.beginFill(0xffffff, 0.95);
-        drawSparkle(g, bx, -18, 6);
-        drawSparkle(g, bx + s * 8, -38, 4);
-        g.endFill();
-      }
-      break;
-    }
-  }
-  return g;
-}
-
-function drawHat(p) {
-  const g = new PIXI.Graphics();
-  const topY = HEAD_Y - HEAD_R + 4;
-  switch (p.style) {
-    case 'bow': {
-      bow(g, 44, topY - 2, p.c1, 1.1);
-      break;
-    }
-    case 'flower': {
-      g.beginFill(p.c1);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        g.drawEllipse(48 + Math.cos(a) * 12, topY + Math.sin(a) * 12, 8, 8);
-      }
-      g.endFill();
-      g.beginFill(p.c2 || 0xffd35c);
-      g.drawCircle(48, topY, 8);
-      g.endFill();
-      break;
-    }
-    case 'beret': {
-      g.beginFill(p.c1);
-      g.drawEllipse(-6, topY - 10, 62, 26);
-      g.endFill();
-      g.beginFill(darken(p.c1, 0.2));
-      g.drawCircle(-6, topY - 34, 6);
-      g.endFill();
-      break;
-    }
-    case 'bunny': {
-      for (const s of [-1, 1]) {
-        g.beginFill(p.c1);
-        g.drawEllipse(s * 40, topY - 44, 15, 42);
-        g.endFill();
-        g.beginFill(p.c2 || 0xffb3d3);
-        g.drawEllipse(s * 40, topY - 40, 7, 28);
-        g.endFill();
-      }
-      g.lineStyle({ width: 6, color: p.c1 });
-      g.arc(0, topY + 30, 78, -Math.PI * 0.82, -Math.PI * 0.18);
-      g.lineStyle(0);
-      break;
-    }
-    case 'tiara': {
-      g.beginFill(p.c1);
-      g.moveTo(-42, topY + 6);
-      g.lineTo(-30, topY - 22);
-      g.lineTo(-16, topY + 0);
-      g.lineTo(0, topY - 34);
-      g.lineTo(16, topY + 0);
-      g.lineTo(30, topY - 22);
-      g.lineTo(42, topY + 6);
-      g.quadraticCurveTo(0, topY + 16, -42, topY + 6);
-      g.closePath();
-      g.endFill();
-      g.beginFill(p.c2 || 0x8ec9f5);
-      drawDiamond(g, 0, topY - 12, 8);
-      g.endFill();
-      break;
-    }
-    case 'halo': {
-      g.lineStyle({ width: 8, color: p.c1, alpha: 0.95 });
-      g.drawEllipse(0, topY - 34, 52, 13);
-      g.lineStyle({ width: 3, color: 0xffffff, alpha: 0.8 });
-      g.drawEllipse(0, topY - 36, 52, 12);
-      g.lineStyle(0);
-      break;
-    }
-    case 'starclips': {
-      for (const s of [-1, 1]) {
-        g.beginFill(p.c1);
-        g.drawPolygon(starPoints(s * 58, topY + 24, 5, 14, 7));
-        g.endFill();
-        g.beginFill(0xffffff, 0.8);
-        g.drawCircle(s * 55, topY + 20, 3);
-        g.endFill();
-      }
-      break;
-    }
-    case 'bfly': {
-      const bx = 48, by = topY + 6;
-      g.beginFill(p.c1, 0.95);
-      g.drawEllipse(bx - 10, by - 6, 10, 13);
-      g.drawEllipse(bx + 10, by - 6, 10, 13);
-      g.drawEllipse(bx - 7, by + 7, 7, 8);
-      g.drawEllipse(bx + 7, by + 7, 7, 8);
-      g.endFill();
-      g.beginFill(0xffffff, 0.6);
-      g.drawCircle(bx - 10, by - 8, 3.5);
-      g.drawCircle(bx + 10, by - 8, 3.5);
-      g.endFill();
-      g.beginFill(0x5b3a29);
-      g.drawEllipse(bx, by, 2.5, 10);
-      g.endFill();
-      break;
-    }
-    case 'diadem': {
-      // a full imperial diadem: winged side sweeps, tall centre spire, a big
-      // stone at the heart and a drop pearl under it
-      const c1 = p.c1, c2 = p.c2 || 0xff5f9e;
-      // wing sweeps
-      for (const s of [-1, 1]) {
-        g.beginFill(c1, 0.95);
-        g.moveTo(s * 30, topY + 2);
-        g.quadraticCurveTo(s * 74, topY - 34, s * 86, topY - 6);
-        g.quadraticCurveTo(s * 62, topY - 4, s * 44, topY + 12);
-        g.closePath();
-        g.endFill();
-        g.beginFill(lighten(c1, 0.35), 0.9);
-        g.drawEllipse(s * 62, topY - 12, 10, 4);
-        g.endFill();
-      }
-      // band + spires
-      g.beginFill(c1);
-      g.moveTo(-52, topY + 12);
-      g.lineTo(-42, topY - 20);
-      g.lineTo(-26, topY + 2);
-      g.lineTo(-13, topY - 40);
-      g.lineTo(0, topY - 62);
-      g.lineTo(13, topY - 40);
-      g.lineTo(26, topY + 2);
-      g.lineTo(42, topY - 20);
-      g.lineTo(52, topY + 12);
-      g.quadraticCurveTo(0, topY + 24, -52, topY + 12);
-      g.closePath();
-      g.endFill();
-      g.beginFill(lighten(c1, 0.4), 0.75);
-      g.drawRoundedRect(-50, topY + 8, 100, 6, 3);
-      g.endFill();
-      // heart stone + halo
-      g.beginFill(c2, 0.3); g.drawCircle(0, topY - 16, 20); g.endFill();
-      g.beginFill(c2); drawHeart(g, 0, topY - 16, 13); g.endFill();
-      g.beginFill(0xffffff, 0.85); g.drawCircle(-4, topY - 22, 3.5); g.endFill();
-      // spire tips + drop pearl
-      g.beginFill(0xffffff, 0.95);
-      for (const [x, y, sz] of [[0, -66, 7], [-42, -22, 4.5], [42, -22, 4.5]]) drawSparkle(g, x, topY + y + 4, sz);
-      g.endFill();
-      g.beginFill(0xfdf6ee);
-      g.drawEllipse(0, topY + 26, 6, 8);
-      g.endFill();
-      break;
-    }
-    case 'crown': {
-      g.beginFill(p.c1);
-      g.moveTo(-46, topY + 8);
-      g.lineTo(-46, topY - 26);
-      g.lineTo(-24, topY - 8);
-      g.lineTo(0, topY - 38);
-      g.lineTo(24, topY - 8);
-      g.lineTo(46, topY - 26);
-      g.lineTo(46, topY + 8);
-      g.quadraticCurveTo(0, topY + 20, -46, topY + 8);
-      g.closePath();
-      g.endFill();
-      g.beginFill(p.c2 || 0xd1274b);
-      g.drawCircle(-46, topY - 28, 6); g.drawCircle(0, topY - 40, 7); g.drawCircle(46, topY - 28, 6);
-      g.drawCircle(0, topY + 4, 6);
-      g.endFill();
-      break;
-    }
-  }
-  return g;
-}
-
-function bow(g, x, y, c, s = 1) {
-  g.beginFill(c);
-  g.moveTo(x, y);
-  g.bezierCurveTo(x - 34 * s, y - 26 * s, x - 40 * s, y + 14 * s, x, y + 4 * s);
-  g.moveTo(x, y);
-  g.bezierCurveTo(x + 34 * s, y - 26 * s, x + 40 * s, y + 14 * s, x, y + 4 * s);
-  g.endFill();
-  g.beginFill(darken(c, 0.18));
-  g.drawCircle(x, y + 2, 7 * s);
-  g.endFill();
-}
-
-function drawNecklace(p) {
-  const g = new PIXI.Graphics();
-  const y = -276;
-  switch (p.style) {
-    case 'ribbon':
-      g.lineStyle({ width: 8, color: p.c1 });
-      g.moveTo(-16, y - 8);
-      g.quadraticCurveTo(0, y - 2, 16, y - 8);
-      g.lineStyle(0);
-      g.beginFill(darken(p.c1, 0.15));
-      drawHeart(g, 0, y + 2, 6);
-      g.endFill();
-      break;
-    case 'heart':
-      chain(g, y, 0xd8c26a);
-      g.beginFill(p.c2 || 0xf76d8e);
-      drawHeart(g, 0, y + 22, 9);
-      g.endFill();
-      g.beginFill(0xffffff, 0.8);
-      g.drawCircle(-3, y + 17, 2.5);
-      g.endFill();
-      break;
-    case 'pearls':
-      g.beginFill(p.c1);
-      for (let i = -4; i <= 4; i++) {
-        const t = i / 4;
-        g.drawCircle(t * 24, y + 6 + (1 - t * t) * 12, 5);
-      }
-      g.endFill();
-      break;
-    case 'gem':
-      chain(g, y, 0xcfd8e8);
-      g.beginFill(p.c1);
-      drawDiamond(g, 0, y + 24, 11);
-      g.endFill();
-      g.beginFill(0xffffff, 0.85);
-      g.drawPolygon([0, y + 13, 5, y + 20, 0, y + 24, -5, y + 20]);
-      g.endFill();
-      if (p.sparkle) {
-        g.beginFill(0xffffff);
-        drawSparkle(g, 8, y + 16, 5);
-        drawSparkle(g, -9, y + 28, 4);
-        g.endFill();
-      }
-      break;
-    case 'royalgem': {
-      // a collar of set stones carrying one huge teardrop ruby
-      const gold = p.c2 || 0xffd35c;
-      g.lineStyle({ width: 4, color: gold, alpha: 0.95 });
-      g.moveTo(-30, y - 10);
-      g.quadraticCurveTo(0, y + 14, 30, y - 10);
-      g.lineStyle(0);
-      g.beginFill(gold);
-      for (let i = -3; i <= 3; i++) {
-        const t = i / 3;
-        g.drawCircle(t * 28, y - 4 + (1 - t * t) * 14, 4.5);
-      }
-      g.endFill();
-      g.beginFill(0xffffff, 0.9);
-      for (let i = -3; i <= 3; i += 2) {
-        const t = i / 3;
-        g.drawCircle(t * 28 - 1.4, y - 5.4 + (1 - t * t) * 14, 1.5);
-      }
-      g.endFill();
-      // setting + the stone
-      g.beginFill(gold);
-      g.drawPolygon([-9, y + 12, 9, y + 12, 13, y + 20, -13, y + 20]);
-      g.endFill();
-      g.beginFill(p.c1, 0.35); g.drawCircle(0, y + 34, 22); g.endFill();
-      g.beginFill(p.c1);
-      g.moveTo(0, y + 18);
-      g.bezierCurveTo(16, y + 24, 17, y + 44, 0, y + 48);
-      g.bezierCurveTo(-17, y + 44, -16, y + 24, 0, y + 18);
-      g.closePath();
-      g.endFill();
-      g.beginFill(lighten(p.c1, 0.45), 0.85);
-      g.drawEllipse(-4, y + 30, 4, 7);
-      g.endFill();
-      g.beginFill(0xffffff, 0.95);
-      drawSparkle(g, 12, y + 22, 5);
-      drawSparkle(g, -13, y + 40, 4);
-      g.endFill();
-      break;
-    }
-  }
-  return g;
-}
-
-function chain(g, y, c) {
-  g.lineStyle({ width: 3, color: c });
-  g.moveTo(-20, y - 8);
-  g.quadraticCurveTo(0, y + 16, 20, y - 8);
-  g.lineStyle(0);
-}
-
-function drawBag(p) {
-  const g = new PIXI.Graphics();
-  const x = 62, y = -150; // hangs by the right hand
-  switch (p.style) {
-    case 'tote':
-      g.lineStyle({ width: 5, color: darken(p.c1, 0.25) });
-      g.moveTo(x - 12, y);
-      g.quadraticCurveTo(x, y - 22, x + 12, y);
-      g.lineStyle(0);
-      g.beginFill(p.c1);
-      g.drawRoundedRect(x - 20, y, 40, 34, 8);
-      g.endFill();
-      g.beginFill(0xffffff, 0.7);
-      drawHeart(g, x, y + 16, 7);
-      g.endFill();
-      break;
-    case 'purse':
-      g.lineStyle({ width: 4, color: p.c2 || 0xffd35c });
-      g.moveTo(x - 10, y);
-      g.quadraticCurveTo(x, y - 18, x + 10, y);
-      g.lineStyle(0);
-      g.beginFill(p.c1);
-      g.moveTo(x - 22, y + 8);
-      g.quadraticCurveTo(x, y - 6, x + 22, y + 8);
-      g.quadraticCurveTo(x + 18, y + 34, x, y + 36);
-      g.quadraticCurveTo(x - 18, y + 34, x - 22, y + 8);
-      g.closePath();
-      g.endFill();
-      g.beginFill(p.c2 || 0xffd35c);
-      g.drawCircle(x, y + 10, 5);
-      g.endFill();
-      if (p.horn) {
-        g.beginFill(0xffd35c);
-        g.drawPolygon([x - 4, y + 2, x + 4, y + 2, x, y - 14]);
-        g.endFill();
-      }
-      break;
-    case 'heartbag':
-      g.lineStyle({ width: 4, color: darken(p.c1, 0.2) });
-      g.moveTo(x - 10, y + 2);
-      g.quadraticCurveTo(x, y - 16, x + 10, y + 2);
-      g.lineStyle(0);
-      g.beginFill(p.c1);
-      drawHeart(g, x, y + 22, 20);
-      g.endFill();
-      g.beginFill(0xffffff, 0.5);
-      g.drawCircle(x - 7, y + 14, 5);
-      g.endFill();
-      break;
-    case 'clutch':
-      g.beginFill(p.c1);
-      g.drawRoundedRect(x - 22, y + 4, 44, 26, 10);
-      g.endFill();
-      g.beginFill(lighten(p.c1, 0.4));
-      g.drawRoundedRect(x - 22, y + 4, 44, 10, 5);
-      g.endFill();
-      g.beginFill(0xffffff);
-      drawSparkle(g, x + 10, y + 14, 6);
-      g.endFill();
-      break;
-    case 'comet': {
-      // a clutch shaped like a falling star, trailing light behind her hand
-      const tail = p.c2 || 0xffe08a;
-      for (let i = 0; i < 3; i++) {
-        g.beginFill(tail, 0.32 - i * 0.09);
-        g.moveTo(x + 4, y + 6);
-        g.quadraticCurveTo(x + 40 + i * 14, y - 16 - i * 8, x + 62 + i * 18, y - 40 - i * 14);
-        g.quadraticCurveTo(x + 34 + i * 10, y - 4 - i * 4, x + 6, y + 16);
-        g.closePath();
-        g.endFill();
-      }
-      g.lineStyle({ width: 4, color: 0x8a7ab8 });
-      g.moveTo(x - 10, y - 6);
-      g.quadraticCurveTo(x, y - 26, x + 10, y - 6);
-      g.lineStyle(0);
-      g.beginFill(p.c1);
-      g.drawPolygon(starPoints(x, y + 12, 5, 26, 12));
-      g.endFill();
-      g.beginFill(tail, 0.9);
-      g.drawPolygon(starPoints(x, y + 12, 5, 15, 6.5));
-      g.endFill();
-      g.beginFill(0xffffff, 0.95);
-      g.drawCircle(x - 5, y + 6, 3.4);
-      drawSparkle(g, x + 20, y - 8, 5);
-      drawSparkle(g, x - 16, y + 26, 4);
-      g.endFill();
-      break;
-    }
-  }
-  return g;
-}
-
-function drawWand(p) {
-  const c = new PIXI.Container();
-  const g = new PIXI.Graphics();
-  g.lineStyle({ width: 7, color: 0xffffff });
-  g.moveTo(-52, -178);
-  g.lineTo(-78, -252);
-  g.lineStyle(0);
-  g.beginFill(p.c1);
-  g.drawPolygon(starPoints(-82, -262, 5, 18, 8));
-  g.endFill();
-  g.beginFill(0xffffff, 0.9);
-  g.drawCircle(-86, -268, 3);
-  g.endFill();
-  c.addChild(g);
-  c.pivot.set(-52, -178);
-  c.position.set(-52, -178);
-  return c;
-}
-
-function drawWings(p) {
-  const c = new PIXI.Container();
-  const g = new PIXI.Graphics();
-  const col = p.c1, edge = p.gold ? 0xf3b93c : 0xa8d8f0;
-  if (p.phoenix) {
-    // Same silhouette as the other wings so she still reads as winged, but
-    // built from three nested layers of fire with feather splits and embers.
-    const anchor = [20, -270];
-    const wingPath = (s, k) => {
-      const px = (x) => s * (anchor[0] + (x - anchor[0]) * k);
-      const py = (y) => anchor[1] + (y - anchor[1]) * k;
-      g.moveTo(px(20), py(-270));
-      g.bezierCurveTo(px(150), py(-400), px(190), py(-300), px(60), py(-230));
-      g.bezierCurveTo(px(150), py(-250), px(130), py(-160), px(30), py(-190));
-      g.closePath();
-    };
-    for (const s of [-1, 1]) {
-      for (const [k, col, a] of [[1, 0xc42a1e, 0.92], [0.8, 0xff7a1a, 0.95], [0.56, p.c2 || 0xffe08a, 0.95]]) {
-        g.beginFill(col, a);
-        wingPath(s, k);
-        g.endFill();
-      }
-      // feather splits — kept short so they stay on the plumage instead of
-      // shooting past the wingtip like whiskers
-      g.lineStyle({ width: 3, color: 0x8e1a12, alpha: 0.4, cap: PIXI.LINE_CAP.ROUND });
-      for (let i = 0; i < 4; i++) {
-        const a2 = -0.95 + i * 0.28;
-        g.moveTo(s * (34 + Math.cos(a2) * 26), -262 + Math.sin(a2) * 20);
-        g.lineTo(s * (34 + Math.cos(a2) * 84), -262 + Math.sin(a2) * 66);
-      }
-      g.lineStyle(0);
-      // hot leading edge
-      g.lineStyle({ width: 5, color: 0xffd35c, alpha: 0.9 });
-      g.moveTo(s * 20, -270);
-      g.bezierCurveTo(s * 150, -400, s * 190, -300, s * 60, -230);
-      g.lineStyle(0);
-      // embers drifting off the wingtip
-      g.beginFill(0xffd35c, 0.9);
-      for (const [ex, ey, r] of [[150, -358, 5], [178, -300, 4], [120, -232, 3.5], [196, -336, 3]]) {
-        g.drawCircle(s * ex, ey, r);
-      }
-      g.endFill();
-    }
-    g.beginFill(0xfff3b0, 0.95);
-    for (const [x, y, sz] of [[-166, -388, 7], [170, -374, 6], [-108, -206, 5], [112, -200, 5]]) drawSparkle(g, x, y, sz);
-    g.endFill();
-    c.addChild(g);
-    c.pivot.set(0, -260);
-    c.position.set(0, -260);
-    return c;
-  }
-  for (const s of [-1, 1]) {
-    g.beginFill(col, 0.85);
-    g.moveTo(s * 20, -270);
-    g.bezierCurveTo(s * 150, -400, s * 190, -300, s * 60, -230);
-    g.bezierCurveTo(s * 150, -250, s * 130, -160, s * 30, -190);
-    g.closePath();
-    g.endFill();
-    g.lineStyle({ width: 4, color: edge, alpha: 0.9 });
-    g.moveTo(s * 20, -270);
-    g.bezierCurveTo(s * 150, -400, s * 190, -300, s * 60, -230);
-    g.lineStyle(0);
-    g.beginFill(0xffffff, 0.6);
-    g.drawEllipse(s * 95, -300, 16, 30);
-    g.endFill();
-  }
-  c.addChild(g);
-  c.pivot.set(0, -260);
-  c.position.set(0, -260);
-  return c;
-}
-
-/**
- * Cosmic Orbit: a ringed planet at her shoulder with three moons on their own
- * tilted paths. Returns { container, ring, moons } so charUpdate can spin it.
- */
-function drawOrbit(p) {
-  const c = new PIXI.Container();
-  const back = new PIXI.Graphics();
-  const front = new PIXI.Container();
-
-  // orbit paths (static, drawn behind everything)
-  const paths = [
-    { rx: 84, ry: 28, rot: -0.25 },
-    { rx: 66, ry: 40, rot: 0.55 },
-    { rx: 96, ry: 19, rot: 0.15 },
-  ];
-  paths.forEach((o, i) => {
-    const ring = new PIXI.Graphics();
-    ring.lineStyle({ width: 2, color: i % 2 ? (p.c2 || 0xff8fc7) : (p.c1 || 0x9bd7f5), alpha: 0.45 });
-    ring.drawEllipse(0, 0, o.rx, o.ry);
-    ring.lineStyle(0);
-    ring.rotation = o.rot;
-    back.addChild(ring);
-  });
-
-  // the planet itself, tucked up by her shoulder
-  const planet = new PIXI.Graphics();
-  planet.beginFill(0x6f5ad0, 0.35); planet.drawCircle(0, 0, 26); planet.endFill();
-  planet.beginFill(0x8a5fc0); planet.drawCircle(0, 0, 17); planet.endFill();
-  planet.beginFill(0xa66ae0, 0.9); planet.drawEllipse(-4, -5, 9, 6); planet.endFill();
-  planet.beginFill(0xc39aec, 0.8); planet.drawCircle(6, 5, 4); planet.endFill();
-  planet.lineStyle({ width: 4.5, color: p.c2 || 0xffd35c, alpha: 0.9 });
-  planet.drawEllipse(0, 2, 28, 9);
-  planet.lineStyle({ width: 1.6, color: 0xffffff, alpha: 0.7 });
-  planet.drawEllipse(0, 2, 28, 9);
-  planet.lineStyle(0);
-
-  const moons = paths.map((o, i) => {
-    const m = new PIXI.Graphics();
-    const col = [p.c1 || 0x9bd7f5, p.c2 || 0xff8fc7, 0xfff3b0][i % 3];
-    m.beginFill(col, 0.3); m.drawCircle(0, 0, 13); m.endFill();
-    m.beginFill(col); m.drawPolygon(starPoints(0, 0, 5, 9, 4)); m.endFill();
-    m.beginFill(0xffffff, 0.9); m.drawCircle(-2, -2, 2.2); m.endFill();
-    m.meta = o;
-    front.addChild(m);
-    return m;
-  });
-
-  c.addChild(back, planet, front);
-  return { c, moons };
-}
-
-function drawButterfly(color) {
-  const g = new PIXI.Graphics();
-  g.beginFill(color, 0.95);
-  g.drawEllipse(-7, -4, 7, 9);
-  g.drawEllipse(7, -4, 7, 9);
-  g.drawEllipse(-5, 5, 5, 6);
-  g.drawEllipse(5, 5, 5, 6);
-  g.endFill();
-  g.beginFill(0x5b3a29);
-  g.drawEllipse(0, 0, 2.2, 8);
-  g.endFill();
-  return g;
-}
-
-/** Convenience: character scaled to a given pixel height. */
-export function characterAtHeight(eq, skin, heightPx, opts) {
-  const ch = createCharacter(eq, skin, opts);
-  const s = heightPx / 560;
-  ch.scale.set(s);
-  return ch;
+  if (node.children) for (const c of node.children) shareGeometries(c);
 }

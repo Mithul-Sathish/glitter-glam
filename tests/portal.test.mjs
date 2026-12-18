@@ -1,0 +1,75 @@
+// Run in an isolated Node test process. No network or portal credentials needed.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const calls = [];
+const writes = [];
+let finishInit;
+const sdk = {
+  init: () => new Promise(resolve => { finishInit = resolve; }),
+  game: {
+    gameplayStart: () => calls.push('start'),
+    gameplayStop: () => calls.push('stop'),
+  },
+  data: {
+    getItem() { throw new Error('temporarily unavailable'); },
+    setItem(key, value) { writes.push(JSON.parse(value)); },
+  },
+  ad: {},
+};
+globalThis.location = { search: '?portal=crazygames' };
+globalThis.window = { CrazyGames: { SDK: sdk }, addEventListener() {} };
+
+const portal = await import('../src/portal.js');
+const { reconcileCloudSave } = await import('../src/cloudsave.js');
+const { save, persist } = await import('../src/save.js');
+const { soundEnabled, isAudible } = await import('../src/sound.js');
+
+test('a round in progress at SDK startup sends one matching pair', async () => {
+  const ready = portal.portalInit();
+  portal.gameplayStart();
+  await Promise.resolve();
+  finishInit();
+  assert.equal(await ready, true);
+  portal.gameplayStart();
+  portal.gameplayStop();
+  portal.gameplayStop();
+  assert.deepEqual(calls, ['start', 'stop']);
+});
+
+test('failed reads preserve the remote slot until a valid save can be merged', () => {
+  const owned = [...save.owned];
+  assert.equal(reconcileCloudSave(), false);
+  persist();
+  for (const invalid of ['invalid', '{}']) {
+    sdk.data.getItem = () => invalid;
+    assert.equal(reconcileCloudSave(), false);
+  }
+  assert.equal(writes.length, 0);
+
+  sdk.data.getItem = () => JSON.stringify({ ...save, earned: 1500, sound: false, owned: ['neck_heart'] });
+  assert.equal(reconcileCloudSave(), true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].earned, 1500);
+  assert.deepEqual(new Set(writes[0].owned), new Set([...owned, 'neck_heart']));
+  assert.equal(soundEnabled(), false);
+});
+
+test('rejected or late ad callbacks release mute and only completion pays once', async () => {
+  let rewards = 0;
+  const grant = () => { rewards++; };
+  sdk.ad.requestAd = (kind, cb) => {
+    cb.adStarted();
+    return Promise.reject(new Error('blocked'));
+  };
+  assert.equal(await portal.rewardedAd(grant), false);
+  assert.equal(isAudible(), true);
+  sdk.ad.requestAd = (kind, cb) => { cb.adError(); cb.adStarted(); cb.adFinished(); };
+  assert.equal(await portal.rewardedAd(grant), false);
+  assert.equal(isAudible(), true);
+  assert.equal(rewards, 0);
+  sdk.ad.requestAd = (kind, cb) => { cb.adStarted(); cb.adFinished(); cb.adFinished(); };
+  assert.equal(await portal.rewardedAd(grant), true);
+  assert.equal(isAudible(), true);
+  assert.equal(rewards, 1);
+});

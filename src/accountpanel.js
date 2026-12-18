@@ -3,7 +3,7 @@
 
 import { account, signIn, signOut, deleteAccount } from './online.js';
 
-const FONT = '"Comic Sans MS","Chalkboard SE","Segoe UI",sans-serif';
+const FONT = '"GameFont","Comic Sans MS","Chalkboard SE","Segoe UI",sans-serif';
 const btn = (col) => `background:${col};color:#fff;border:0;border-radius:22px;padding:11px 16px;font-weight:900;font-size:15px;font-family:inherit;cursor:pointer`;
 const input = 'width:100%;box-sizing:border-box;border:2px solid #e8b8d8;border-radius:12px;padding:10px;font-size:16px;font-family:inherit;margin-top:8px;user-select:text;-webkit-user-select:text';
 

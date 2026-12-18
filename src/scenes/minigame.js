@@ -1,15 +1,23 @@
 // Shared minigame scaffolding: intro card, 3-2-1 countdown, score/timer header,
-// results panel with coin payout flying into the HUD.
+// results panel (src/results.js) with coin payout flying into the HUD.
+// Subclasses may read this.easy (first round of a game: warm-up difficulty,
+// see src/mastery.js) and call this.hitStreak(n, opts) on every streak hit
+// (escalating sfx, big call-outs, shakes: src/juice.js).
 
+import { emit } from '../events.js';
 import { G } from '../game.js';
 import { save, earnCoins, recordScore, level, useBoost } from '../save.js';
-import { gameplayStart, gameplayStop, happytime } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { sparkleBurst, coinFly, confetti, floatText } from '../effects.js';
+import { isWarmup, isFeatured, recordRound, claimStarRewards, STAR_SCORES } from '../mastery.js';
+import { showResults } from '../results.js';
+import { streakHit } from '../juice.js';
 import { tween, Ease, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { fmt } from '../util.js';
 import { submitScore } from '../online.js';
+import { holdToasts } from '../toast.js';
 
 export class MinigameScene {
   // subclasses set: id, title, icon, howTo, duration (ms, 0 = untimed), coinRate
@@ -19,10 +27,12 @@ export class MinigameScene {
     this.score = 0;
     this.running = false;
     this.timeLeft = this.duration || 0;
+    this.bestCombo = 0;
   }
 
   build(W, H) {
     this.W = W; this.H = H;
+    this.easy = isWarmup(this.id); // first round of this game: gentler start
     const r = this.root;
     r.addChild(makeBackground(W, H, this.bgTop || 0xdff0ff, this.bgBot || 0xc3ddfb, 0xffffff));
 
@@ -96,10 +106,14 @@ export class MinigameScene {
     if (how.height > 150) how.scale.set(150 / how.height);
     ov.addChild(how);
     const best = save.best[this.id];
-    if (best) {
-      const bt = new PIXI.Text('Best: ' + fmt(best), textStyle(17, PALETTE.purple, 0xffffff, 0));
+    const note = best ? 'Best: ' + fmt(best) : this.easy ? '✨ First round: extra easy warm-up! ✨' : '';
+    const featured = isFeatured(this.id);
+    if (note || featured) {
+      const bt = new PIXI.Text(featured ? `★ Featured today: ×2 coins! ★${best ? '   ' + note : ''}` : note,
+        textStyle(featured || !best ? 15 : 17, featured ? 0xe0742a : PALETTE.purple, 0xffffff, 0));
       bt.anchor.set(0.5);
       bt.position.set(W / 2, H / 2 + 92);
+      if (bt.width > pw - 30) bt.scale.set((pw - 30) / bt.width);
       ov.addChild(bt);
     }
     const go = makeButton("Let's go!", {
@@ -180,6 +194,12 @@ export class MinigameScene {
     }
   }
 
+  /** A streak/combo hit (n = new streak length): rising-pitch sfx, milestone call-outs. */
+  hitStreak(n, opts) {
+    if (!this.running) return false;
+    return streakHit(this, n, opts);
+  }
+
   update(ms) {
     if (this.running && this.duration) {
       this.timeLeft -= ms;
@@ -207,108 +227,35 @@ export class MinigameScene {
     this.running = false;
     gameplayStop();
     if (this.cleanup) this.cleanup();
-    const { W, H } = this;
+    // XP / league toasts wait until the results' stars have popped in (results.js releases them)
+    holdToasts(true, 4000);
+    const coinsBefore = save.coins;
+    const prevBest = save.best[this.id] || 0;
     let coins = Math.max(5, Math.round(this.score * (this.coinRate || 0.5)));
+    // soft cap: past a great round (1.4x the 3-star score) extra points pay a quarter,
+    // so an auto-clicker can't flood the economy (a real 3-star round is never touched)
+    const top = (STAR_SCORES[this.id] || [])[2];
+    if (top) {
+      const cap = Math.round(top * 1.4 * (this.coinRate || 0.5));
+      if (coins > cap) coins = cap + Math.round((coins - cap) * 0.25);
+    }
+    const featured = isFeatured(this.id);
+    if (featured) coins *= 2;
     const boosted = useBoost();
     if (boosted) coins *= 2;
+    // stars first: recordScore raises save.best, which gameStars() also reads
+    const mastery = recordRound(this.id, this.score, this.bestCombo);
     const isRecord = recordScore(this.id, this.score);
     submitScore(this.id, this.score);
-    const before = level();
     const { leveledUp, levels } = earnCoins(coins);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
-    if (leveledUp || isRecord) happytime();
-
-    const ov = new PIXI.Container();
-    const dim = new PIXI.Graphics();
-    dim.beginFill(0x50104a, 0.55);
-    dim.drawRect(0, 0, W, H);
-    dim.endFill();
-    dim.eventMode = 'static';
-    ov.addChild(dim);
-    const pw = Math.min(400, W - 30);
-    const panel = makePanel(pw, 360, { border: PALETTE.gold });
-    panel.position.set(W / 2, H / 2);
-    ov.addChild(panel);
-
-    const t = new PIXI.Text(isRecord ? '★ New Record! ★' : 'Fabulous!', textStyle(32, isRecord ? PALETTE.gold : PALETTE.pink, 0xffffff, 0));
-    t.anchor.set(0.5);
-    t.position.set(W / 2, H / 2 - 130);
-    ov.addChild(t);
-
-    const st = new PIXI.Text('Score: ' + fmt(this.score), textStyle(26, PALETTE.text, 0xffffff, 0));
-    st.anchor.set(0.5);
-    st.position.set(W / 2, H / 2 - 74);
-    ov.addChild(st);
-
-    const coinRow = new PIXI.Container();
-    const ci = makeIcon('coin', 40);
-    coinRow.addChild(ci);
-    const ct = new PIXI.Text('+' + fmt(coins), textStyle(34, 0xf5a91a, 0xffffff, 0));
-    ct.anchor.set(0, 0.5);
-    ct.x = 28;
-    coinRow.addChild(ct);
-    coinRow.position.set(W / 2 - coinRow.width / 2 + 10, H / 2 - 22);
-    ov.addChild(coinRow);
-
-    if (boosted) {
-      const bst = new PIXI.Text('✨ ×2 welcome bonus! ✨', textStyle(17, 0xffffff, 0xe0742a, 4));
-      bst.anchor.set(0.5);
-      bst.position.set(W / 2, H / 2 + 6);
-      ov.addChild(bst);
-      tween(bst.scale, { x: 1.08, y: 1.08 }, 450, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
-    }
-    const subY = boosted ? 36 : 26;
-
-    if (leveledUp) {
-      const lv = new PIXI.Text(`LEVEL UP! Lv ${level()}  +${fmt(lvBonus)} bonus coins`, textStyle(18, 0xffffff, PALETTE.purple, 4));
-      lv.anchor.set(0.5);
-      lv.position.set(W / 2, H / 2 + subY);
-      ov.addChild(lv);
-      tween(lv.scale, { x: 1.1, y: 1.1 }, 500, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
-      confetti(W, 60);
-      Sfx.fanfare();
-    } else {
-      const hint = new PIXI.Text('New outfits await in the Wardrobe!', textStyle(16, PALETTE.purple, 0xffffff, 0));
-      hint.anchor.set(0.5);
-      hint.position.set(W / 2, H / 2 + subY);
-      ov.addChild(hint);
-    }
-
-    const again = makeButton('Play again', {
-      w: pw * 0.42, h: 58, color: PALETTE.mint, fontSize: 20,
-      onTap: () => G.go(this.constructor),
+    if (leveledUp || isRecord || mastery.newStars > 0) happytime();
+    emit('game:end', { gameId: this.id, score: this.score, coins, isRecord, stars: mastery.stars, newStars: mastery.newStars, featured });
+    const rewards = claimStarRewards();
+    this.resultsOv = showResults(this, {
+      score: this.score, prevBest, isRecord, coins, coinsBefore, boosted, featured,
+      leveledUp, lvBonus, mastery, rewards, bestCombo: this.bestCombo,
     });
-    again.position.set(W / 2 - pw * 0.23, H / 2 + 80);
-    ov.addChild(again);
-    const games = makeButton('Games', {
-      w: pw * 0.38, h: 58, color: PALETTE.blue, fontSize: 20,
-      onTap: async () => {
-        const { GameHubScene } = await import('./gamehub.js');
-        G.go(GameHubScene);
-      },
-    });
-    games.position.set(W / 2 + pw * 0.24, H / 2 + 80);
-    ov.addChild(games);
-    const shop = makeButton('Wardrobe', {
-      w: pw * 0.5, h: 50, color: PALETTE.purple, fontSize: 18, icon: 'dress',
-      onTap: async () => {
-        const { WardrobeScene } = await import('./wardrobe.js');
-        G.go(WardrobeScene);
-      },
-    });
-    shop.position.set(W / 2, H / 2 + 146);
-    ov.addChild(shop);
-
-    ov.alpha = 0;
-    tween(ov, { alpha: 1 }, 300);
-    panel.scale.set(0.7);
-    tween(panel.scale, { x: 1, y: 1 }, 400, { ease: Ease.backOut });
-    this.fitOverlay(ov, 376);
-    this.root.addChild(ov);
-    if (isRecord) { confetti(W, 50); Sfx.fanfare(); } else Sfx.good();
-
-    // coins fly to a fake HUD spot top-right
-    coinFly(W / 2, H / 2 - 20, W - 130, 34, Math.min(12, Math.ceil(coins / 10)));
   }
 
   /** Bind keyboard keys (desktop support). Map of e.key -> fn; cleaned up on scene switch. */
@@ -322,6 +269,7 @@ export class MinigameScene {
 
   dispose() {
     if (this.keyHandler) window.removeEventListener('keydown', this.keyHandler);
+    if (this.resultKeys) window.removeEventListener('keydown', this.resultKeys);
   }
 
   // subclass hooks

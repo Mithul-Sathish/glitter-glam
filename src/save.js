@@ -6,6 +6,8 @@
 // falls back to the backup instead of wiping progress. Players can also copy a
 // "save code" and paste it on another link/device (see exportSave/importSave).
 
+import { emit } from './events.js';
+
 const KEY = 'glitterglam_save_v1';
 const BACKUP_KEY = 'glitterglam_save_backup_v1';
 
@@ -216,7 +218,7 @@ export function todayStats() {
 }
 
 /** Add coins from gameplay. Returns { leveledUp, levels: [{lv, reward}] } */
-export function earnCoins(n, { countToday = true } = {}) {
+export function earnCoins(n, { countToday = true, source = 'play' } = {}) {
   const before = level();
   save.coins += n;
   save.earned += n;
@@ -231,6 +233,8 @@ export function earnCoins(n, { countToday = true } = {}) {
     save.levelRewarded = lv;
   }
   persist();
+  emit('coins:earned', { n, source });
+  for (const l of levels) emit('level:up', l);
   return { leveledUp: now > before, levels };
 }
 
@@ -238,12 +242,30 @@ export function spendCoins(n) {
   if (save.coins < n) return false;
   save.coins -= n;
   persist();
+  emit('coins:spent', { n });
   return true;
 }
 
-export function ownItem(id) {
-  if (!save.owned.includes(id)) save.owned.push(id);
+export function ownItem(id, source = 'shop') {
+  const isNew = !save.owned.includes(id);
+  if (isNew) save.owned.push(id);
   persist();
+  if (isNew) emit('item:got', { id, source });
+}
+
+/**
+ * A feature's own corner of the save: save[key], created on first use and
+ * topped up with any default fields it is missing (old saves keep working).
+ * Mutate the returned object, then call persist().
+ */
+export function ext(key, defaults) {
+  const cur = save[key];
+  if (!cur || typeof cur !== 'object' || Array.isArray(cur) !== Array.isArray(defaults)) {
+    save[key] = structuredClone(defaults);
+  } else if (!Array.isArray(defaults)) {
+    for (const k of Object.keys(defaults)) if (!(k in cur)) cur[k] = structuredClone(defaults[k]);
+  }
+  return save[key];
 }
 
 export function isOwned(id) { return save.owned.includes(id); }

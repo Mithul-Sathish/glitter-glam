@@ -1,6 +1,9 @@
 // Outfit catalog. Every item: category, name, price, unlock level, rarity (1-5 stars)
 // and drawing parameters consumed by character.js.
 
+import { CAPSULE_ITEMS } from './capsuleitems.js';
+import { PASS_ITEMS } from './passitems.js';
+
 export const CATS = [
   { id: 'hair', name: 'Hair', icon: 'hair' },
   { id: 'dress', name: 'Dresses', icon: 'dress' },
@@ -79,7 +82,7 @@ export const ITEMS = [
   { id: 'hair_bob_berry', cat: 'hair', name: 'Strawberry Bob', price: 180, lvl: 2, rar: 2, p: { style: 'bob', c1: 0xe8607a, c2: 0xf5899e } },
   { id: 'hair_pony_rosegold', cat: 'hair', name: 'Rose-Gold Pony', price: 820, lvl: 5, rar: 3, p: { style: 'pony', c1: 0xe0927e, c2: 0xf5b8a5 } },
   { id: 'hair_curls_fire', cat: 'hair', name: 'Sunset Curls', price: 1250, lvl: 7, rar: 4, p: { style: 'curls', c1: 0xe06a3c, c2: 0xf59a5e } },
-  { id: 'hair_twin_rainbow', cat: 'hair', name: 'Prism Twintails', price: 2500, lvl: 9, rar: 5, p: { style: 'twin', c1: 0x8fd4e8, c2: 0xffb8d9 } },
+  { id: 'hair_twin_rainbow', cat: 'hair', name: 'Prism Twintails', price: 2500, lvl: 9, rar: 5, p: { style: 'twin', c1: 0x8fd4e8, c2: 0xffb8d9, tips: 0xffb8d9, tipsFrom: 46 } },
 
   // ------ DRESSES (style, c1 body, c2 trim, deco) ------
   { id: 'dress_day_pink', cat: 'dress', name: 'Sunny Day Dress', price: 0, lvl: 1, rar: 1, p: { style: 'aline', c1: 0xff9ec8, c2: 0xffc9e2, deco: 'none' } },
@@ -153,6 +156,17 @@ export const ITEMS = [
   { id: 'sp_snow', cat: 'special', name: 'Snow Shimmer', price: 1100, lvl: 6, rar: 4, p: { style: 'aura', c1: 0xbfe8f7, shape: 'flake' } },
   { id: 'sp_starring', cat: 'special', name: 'Ring of Stars', price: 2200, lvl: 8, rar: 5, p: { style: 'orbit', c1: 0xffd35c } },
 
+  // ------ STYLE BATTLE extras: pieces for themes the catalog was missing
+  // (autumn, sporty, gothic, sunset, fire). Tagged in src/battle/themes.js.
+  { id: 'dress_track', cat: 'dress', name: 'Track Star Mini', price: 80, lvl: 1, rar: 1, p: { style: 'mini', c1: 0x3ca0e8, c2: 0xffffff, deco: 'stripes' } },
+  { id: 'dress_sunset', cat: 'dress', name: 'Sunset Chiffon', price: 230, lvl: 2, rar: 2, p: { style: 'highlow', c1: 0xff8a4c, c2: 0xffd27a, deco: 'none' } },
+  { id: 'dress_maple', cat: 'dress', name: 'Maple Lace Dress', price: 260, lvl: 3, rar: 2, p: { style: 'aline', c1: 0xb5562a, c2: 0xf2c27a, deco: 'lace' } },
+  { id: 'dress_goth', cat: 'dress', name: 'Midnight Lace Gown', price: 620, lvl: 4, rar: 3, p: { style: 'gown', c1: 0x2a1830, c2: 0x8a2a4e, deco: 'lace' } },
+  { id: 'dress_flame', cat: 'dress', name: 'Flame Dancer Gown', price: 1300, lvl: 6, rar: 4, p: { style: 'mermaid', c1: 0xe8401c, c2: 0xffb03a, deco: 'sparkle' } },
+  { id: 'hair_bob_maple', cat: 'hair', name: 'Maple Bob', price: 160, lvl: 2, rar: 2, p: { style: 'bob', c1: 0xb5562a, c2: 0xd9814a } },
+  { id: 'shoes_boot_ink', cat: 'shoes', name: 'Midnight Boots', price: 280, lvl: 3, rar: 2, p: { style: 'boot', c1: 0x2b2233 } },
+  { id: 'bag_picnic', cat: 'bag', name: 'Picnic Tote', price: 120, lvl: 2, rar: 1, p: { style: 'tote', c1: 0x9a6a3a } },
+
   // ============================ MYTHIC TIER (rar 6) ============================
   // Coins alone can't buy these. Each carries `req`: trials checked in
   // mythic.js (shows won, high scores, streaks, collections).
@@ -189,11 +203,23 @@ export const ITEMS = [
   { id: 'sp_orbit', cat: 'special', name: 'Cosmic Orbit', price: 30000, lvl: 16, rar: 6,
     req: [{ k: 'allBest', n: 500 }, { k: 'earned', n: 45000 }],
     p: { style: 'planet', c1: 0x9bd7f5, c2: 0xff8fc7 } },
+
+  // ===================== GLAM CAPSULE exclusives (src/capsuleitems.js) =====================
+  // Only from the capsule machine or the Glitter Dust exchange — never sold for coins.
+  ...CAPSULE_ITEMS,
+
+  // ===================== GLAM PASS exclusives (src/passitems.js) =====================
+  // Only from the free Glam Pass season track (src/pass.js) — never sold for coins.
+  ...PASS_ITEMS,
 ];
 
 export const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const byCat = (cat) => ITEMS.filter((i) => i.cat === cat);
 export const isMythic = (item) => !!(item && item.req);
+/** Capsule-exclusive item (not for sale; leave it out of gifts and loaners). */
+export const isCapsule = (item) => !!(item && item.src === 'capsule');
+/** Glam Pass season reward (not for sale; lvl 99 keeps it out of level-gated pools). */
+export const isPassItem = (item) => !!(item && item.src === 'pass');
 
 /** Style score of an equipped set — the fashion-show judging currency. */
 export function styleScore(eq) {

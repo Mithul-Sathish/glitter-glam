@@ -5,8 +5,17 @@ import { updateTweens, tween, Ease } from './tween.js';
 import { updateEffects, fxLayer, ambientSparkle } from './effects.js';
 import { initSound, setSoundEnabled } from './sound.js';
 import { save } from './save.js';
-import { portalInit } from './portal.js';
+import { isNight } from './theme.js';
+import { portalInit, isPortal, portalReady, loadingStart, loadingStop, gameplayStop } from './portal.js';
+import { reconcileCloudSave } from './cloudsave.js';
 import { MenuScene } from './scenes/menu.js';
+import { OnboardingScene } from './scenes/onboarding.js';
+import { needsOnboarding } from './onboarding.js';
+import { floatText } from './effects.js';
+import { emit } from './events.js';
+import { startFeatures } from './features.js';
+import './plugins.js';
+import { viralBoot } from './viral/challenge.js';
 
 const app = new PIXI.Application({
   resizeTo: window,
@@ -45,13 +54,14 @@ app.stage.addChild(fxLayer);
 
 setSoundEnabled(save.sound !== false);
 initSound();
-portalInit();
+const portalBoot = portalInit(); // loads the CrazyGames SDK on CrazyGames only
 
 let current = null;
 let switching = false;
 
 function mount(SceneClass, params) {
   if (current) {
+    gameplayStop(); // leaving a round mid-way still ends the portal's gameplay session
     if (current.dispose) current.dispose();
     current.root.destroy({ children: true });
     current = null;
@@ -65,6 +75,7 @@ function mount(SceneClass, params) {
   scene.builtH = G.H;
   current = scene;
   G.scene = scene;
+  emit('scene:mounted', { scene });
 }
 
 /** Sparkly circle-wipe transition between scenes. */
@@ -72,7 +83,7 @@ G.go = (SceneClass, params) => {
   if (switching) return;
   switching = true;
   const cover = new PIXI.Graphics();
-  cover.beginFill(0xff8fc7);
+  cover.beginFill(isNight() ? 0x4a2c66 : 0xff8fc7); // plum after dark, so night mode never flashes pink
   cover.drawRect(0, 0, 4000, 4000);
   cover.endFill();
   cover.alpha = 0;
@@ -90,11 +101,46 @@ G.go = (SceneClass, params) => {
   });
 };
 
-// First scene, no transition.
-mount(MenuScene, {});
-// Hide the HTML splash.
-const splash = document.getElementById('splash');
-if (splash) splash.classList.add('hidden');
+// Start plug-in features (see src/plugins.js), then the first scene.
+// Brand-new players get the first-session flow (src/scenes/onboarding.js).
+let booted = false;
+function startGame() {
+  if (booted) return;
+  booted = true;
+  const sdk = portalReady();
+  if (sdk) { loadingStart(); reconcileCloudSave(); }
+  startFeatures();
+  // opened from a friend's challenge / look link: her splash first (src/viral/challenge.js)
+  let viral = null;
+  try { viral = viralBoot(); } catch (e) { console.warn('[viral] boot', e); }
+  if (viral) mount(viral.scene, viral.params);
+  else mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
+  if (sdk) loadingStop();
+  // Hide the HTML splash.
+  const splash = document.getElementById('splash');
+  if (splash) splash.classList.add('hidden');
+}
+// PIXI.Text draws with whatever font is loaded at that moment, so wait (briefly)
+// for the bundled game font before building the first scene.
+const fontsReady = Promise.race([
+  (document.fonts && document.fonts.load)
+    ? Promise.all([document.fonts.load('500 20px GameFont'), document.fonts.load('900 20px GameFont')]).catch(() => {})
+    : Promise.resolve(),
+  new Promise((res) => setTimeout(res, 1200)),
+]);
+if (isPortal()) {
+  // Give the SDK (and its cloud save) up to 1.5 s, then start regardless.
+  portalBoot.then(() => fontsReady).then(startGame);
+  setTimeout(startGame, 1500);
+  portalBoot.then((ok) => {
+    // a slow SDK: reconcile now; a richer cloud save rebuilds the home screen
+    if (!ok || !reconcileCloudSave()) return;
+    if (current && (current instanceof MenuScene || current instanceof OnboardingScene)) G.go(MenuScene);
+    setTimeout(() => floatText(G.W / 2, G.H * 0.3, 'Welcome back! Progress restored', { size: 26, fill: 0xffe08a, dur: 2400 }), 700);
+  });
+} else {
+  fontsReady.then(startGame);
+}
 
 // ---------- main loop ----------
 app.ticker.add(() => {
@@ -117,7 +163,12 @@ function onResize() {
     app.resize();
     applyScale();
     if (!current) return;
-    if (Math.abs(G.W - current.builtW) < 4 && Math.abs(G.H - current.builtH) < 4) return;
+    if (Math.abs(G.W - current.builtW) < 4 && Math.abs(G.H - current.builtH) < 4) {
+      // back to the size it was built for: undo any earlier letterboxing
+      current.root.scale.set(1);
+      current.root.position.set(0, 0);
+      return;
+    }
     if (current.resizeMode === 'scale') {
       // Keep the running scene; letterbox-scale it into the new viewport.
       const s = Math.min(G.W / current.builtW, G.H / current.builtH);
@@ -134,3 +185,14 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
+
+// Inside a portal iframe, arrow keys / space / wheel must never scroll the host
+// page (CrazyGames QA). The DOM sheets' text boxes and buttons (share sheet,
+// name entry) keep their keys and their own scrolling.
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End']);
+window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  const dom = t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName || '') || t.isContentEditable);
+  if (!dom && SCROLL_KEYS.has(e.key)) e.preventDefault();
+});
+app.view.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });

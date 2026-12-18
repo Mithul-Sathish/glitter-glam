@@ -6,11 +6,15 @@
 
 import { G } from '../game.js';
 import { save, spendCoins, ownItem, isOwned, equip, level, persist } from '../save.js';
-import { CATS, SKINS, DYES, EYE_COLORS, FEATURES, byCat, byId, isMythic } from '../items.js';
+import { CATS, SKINS, DYES, EYE_COLORS, FEATURES, byCat, byId, isMythic, isCapsule } from '../items.js';
+import { RARITY as CAP_RARITY, isInMachine, weeksUntil } from '../capsule.js';
+import { isPassItem } from '../items.js';
+import { passItemInfo } from '../pass.js';
 import { trialReport, trialsMet } from '../mythic.js';
 import { isNight } from '../theme.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
 import { characterAtHeight, playerOpts } from '../character.js';
+import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
 import { tween, Ease } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -35,7 +39,7 @@ export class WardrobeScene {
     const charAreaW = portrait ? W : W * 0.42;
     const charAreaH = portrait ? H * 0.40 : H;
     const area = portrait
-      ? { x: 10, y: 66, w: W - 20, h: charAreaH - 76 }
+      ? { x: 10, y: 66, w: W - 20, h: charAreaH - 4 }
       : { x: 10, y: 70, w: charAreaW - 20, h: H - 84 };
     this.area = area;
     const vg = new PIXI.Graphics();
@@ -44,7 +48,7 @@ export class WardrobeScene {
     vg.endFill();
     r.addChild(vg);
 
-    const ch = portrait ? area.h * 0.88 : Math.min(H * 0.6, 460);
+    const ch = portrait ? area.h * 0.96 : Math.min(H * 0.6, 460);
     this.charSpot = {
       x: area.x + area.w / 2,
       feetY: portrait ? area.y + area.h * 0.95 : Math.min(area.y + area.h - 96, H * 0.5 + ch / 2),
@@ -133,6 +137,9 @@ export class WardrobeScene {
 
     this.hud = makeHUD(W);
     r.addChild(this.hud);
+    // opened from a minigame's "next unlock" card: try that piece on right away
+    const focus = this.params.focus && byId[this.params.focus];
+    if (focus && focus.cat === this.cat && !isOwned(focus.id)) this.onCardTap(focus);
 
     // mouse wheel anywhere over the grid, even if Pixi misses it
     this.wheelHandler = (e) => {
@@ -320,7 +327,9 @@ export class WardrobeScene {
     const { x, y, w } = this.gridArea;
     const sc = this.makeScroller();
     const lv = level();
-    const items = byCat(this.cat).slice().sort((a, b) => (isMythic(a) - isMythic(b)) || a.lvl - b.lvl || a.price - b.price);
+    const items = byCat(this.cat).slice().sort((a, b) => (isMythic(a) - isMythic(b)) || (isCapsule(a) - isCapsule(b)) || a.lvl - b.lvl || a.price - b.price)
+      // Glam Pass rewards: only this season's pieces (and ones you own) are shown
+      .filter((it) => !isPassItem(it) || isOwned(it.id) || (passItemInfo(it.id) || {}).current);
 
     const cols = Math.max(2, Math.floor(w / 180));
     const cw = (w - 10) / cols;
@@ -339,9 +348,12 @@ export class WardrobeScene {
 
   makeCard(it, w, h, lv) {
     const c = new PIXI.Container();
+    c.itemId = it.id; // lets guides (onboarding) find this card
     const owned = isOwned(it.id);
     const equipped = save.eq[it.cat] === it.id;
-    const locked = lv < it.lvl;
+    const capsule = isCapsule(it); // capsule exclusives: never level-locked, never for sale
+    const pass = isPassItem(it); // Glam Pass rewards: earned on the season track only
+    const locked = lv < it.lvl && !capsule && !pass;
     const afford = save.coins >= it.price;
     const mythic = isMythic(it);
     const trial = mythic && !owned && !trialsMet(it);
@@ -354,10 +366,22 @@ export class WardrobeScene {
     bg.beginFill(base, locked && !mythic ? 0.6 : 0.97);
     bg.drawRoundedRect(-w / 2, -h / 2, w, h, 18);
     bg.endFill();
-    bg.lineStyle({ width: 3, color: equipped || mythic ? PALETTE.gold : locked ? 0xcdbcd8 : 0xf3c8e2 });
+    bg.lineStyle({ width: 3, color: equipped || mythic ? PALETTE.gold : capsule ? CAP_RARITY[it.crar].color : pass ? 0x7a4fd0 : locked ? 0xcdbcd8 : 0xf3c8e2 });
     bg.drawRoundedRect(-w / 2, -h / 2, w, h, 18);
     bg.lineStyle(0);
     c.addChild(bg);
+    if (capsule) {
+      // capsule badge in the corner: this piece comes from the Glam Capsule machine
+      const cb = makeIcon('capsule', 22, CAP_RARITY[it.crar].color);
+      cb.position.set(-w / 2 + 18, -h / 2 + 18);
+      c.addChild(cb);
+    }
+    if (pass) {
+      // Glam Pass badge in the corner
+      const pb = makeIcon('crown', 20, 0x7a4fd0);
+      pb.position.set(-w / 2 + 18, -h / 2 + 18);
+      c.addChild(pb);
+    }
 
     // swatch: category icon tinted with item colours on a soft circle
     const main = it.p.c1 ?? 0xffc0dd;
@@ -374,8 +398,10 @@ export class WardrobeScene {
     // very pale items get a darker tint so they don't vanish into the swatch
     const pale = ((main >> 16) & 255) + ((main >> 8) & 255) + (main & 255) > 700;
     const ic = makeIcon(catMeta.icon, 38, mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
-    ic.position.set(0, -h / 2 + 40);
-    c.addChild(ic);
+    // the real piece on a mini version of her (src/thumbs.js); the icon shows until it's drawn
+    const pic = itemThumb(it, 58, ic);
+    pic.position.set(0, -h / 2 + 40);
+    c.addChild(pic);
 
     const stars = rarityStars(it.rar, 11);
     stars.position.set(0, -h / 2 + 76);
@@ -406,6 +432,11 @@ export class WardrobeScene {
     };
     if (equipped) status(null, '★ Wearing', mythic ? 0xffd35c : 0xc78a00);
     else if (owned) status(null, 'Tap to wear', mythic ? 0xd9c8ff : PALETTE.purple);
+    else if (capsule) status('capsule', 'Capsule', 0x9a5ae8);
+    else if (pass) {
+      status('crown', 'Glam Pass reward', 0x7a4fd0);
+      if (row.width > w - 12) row.scale.set((w - 12) / row.width);
+    }
     else if (locked) status('lock', 'Lv ' + it.lvl, mythic ? 0xc9b8e8 : 0x9a8aa8);
     else if (trial) {
       const rep = trialReport(it);
@@ -463,7 +494,9 @@ export class WardrobeScene {
     const it = this.preview;
     if (!it) return;
     const lv = level();
-    const locked = lv < it.lvl;
+    const capsule = isCapsule(it);
+    const pass = isPassItem(it);
+    const locked = lv < it.lvl && !capsule && !pass;
     const afford = save.coins >= it.price;
     const mythic = isMythic(it);
     const trial = mythic && !trialsMet(it);
@@ -472,18 +505,25 @@ export class WardrobeScene {
     // The buy button uses the SAME coin icon as the HUD and the cards.
     let label, icon, color;
     if (mythic) { label = 'Trials'; icon = 'mythic'; color = 0x7a4fd0; }
+    else if (capsule) { label = 'Get'; icon = 'capsule'; color = 0x9a5ae8; }
+    else if (pass) { label = 'Pass'; icon = 'crown'; color = 0x7a4fd0; }
     else if (locked) { label = 'Lv ' + it.lvl; icon = 'lock'; color = 0x9a8aa8; }
     else if (it.price === 0) { label = 'Free!'; icon = null; color = PALETTE.mint; }
     else { label = fmt(it.price); icon = 'coin'; color = afford ? PALETTE.mint : PALETTE.pink; }
     const buy = makeButton(label, {
       w: Math.max(112, label.length * 11 + 66), h: 44, color, fontSize: 18, icon,
-      onTap: () => (mythic ? this.openTrials(it) : this.tryBuy(it)),
+      onTap: () => (mythic ? this.openTrials(it) : capsule ? this.goCapsules(it) : pass ? this.openPass() : this.tryBuy(it)),
     });
     const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
     const maxW = Math.min(this.area.w - 8, 340);
     const textW = maxW - buy.width - 38 - 44;
-    const small = new PIXI.Text(locked ? 'Trying on (locked)' : trial ? 'Trying on (Mythic)' : 'Trying on', { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
+    const capNote = capsule && (isInMachine(it) ? 'Capsule only · in the machine now!'
+      : `Capsule only · back in ${weeksUntil(it.set)} week${weeksUntil(it.set) === 1 ? '' : 's'}`);
+    const pi = pass && passItemInfo(it.id);
+    const passNote = pass && (pi && pi.current ? `Glam Pass reward · ${pi.row === 'gold' ? 'Golden' : 'Free'} Tier ${pi.tier}` : 'Glam Pass reward');
+    const small = new PIXI.Text(capNote || passNote || (locked ? 'Trying on (locked)' : trial ? 'Trying on (Mythic)' : 'Trying on'), { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
     small.anchor.set(0, 0.5);
+    if (small.width > textW) small.scale.set(textW / small.width);
     const name = new PIXI.Text(it.name, { ...textStyle(15, 0xffffff, 0x5a1f3c, 0), fontWeight: '900' });
     name.anchor.set(0, 0.5);
     if (name.width > textW) name.scale.set(textW / name.width);
@@ -521,6 +561,8 @@ export class WardrobeScene {
       if (b) floatText(gp.x, gp.y + 8, b, { size: 16, fill: 0xffffff, stroke: 0xd66d9e, dur: 1300 });
       return false;
     };
+    if (isCapsule(it)) return fail('Only from Glam Capsules!');
+    if (isPassItem(it)) return fail('A Glam Pass reward!', 'Earn it on the season track');
     if (lv < it.lvl) return fail(`Reach Lv ${it.lvl} first`, 'Play minigames to level up');
     if (isMythic(it) && !trialsMet(it)) return fail('Finish its trials first');
     if (!spendCoins(it.price)) return fail('Need more coins!', 'Play minigames to earn more');
@@ -535,6 +577,19 @@ export class WardrobeScene {
     this.renderChar();
     this.buildGridKeepScroll();
     return true;
+  }
+
+  /** Capsule exclusives can't be bought here: open the Glam Capsule machine (back returns to this tab).
+   *  A piece whose set is out of season opens the machine's Sets album on that set. */
+  async goCapsules(it) {
+    const { CapsuleScene } = await import('./capsule.js');
+    G.go(CapsuleScene, { back: 'wardrobe', cat: this.cat, focusSet: it && !isInMachine(it) ? it.set : null });
+  }
+
+  /** Glam Pass rewards can't be bought: open the season track over the wardrobe. */
+  async openPass() {
+    const { openPassPanel } = await import('../passui.js');
+    openPassPanel(this, { onClose: () => { if (this.hud && !this.hud.destroyed) this.hud.refresh(); this.buildGridKeepScroll(); } });
   }
 
   // ------------------------------ Mythic trials sheet ------------------------------

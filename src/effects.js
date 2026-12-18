@@ -4,6 +4,7 @@
 import { rand, randi, choice, starPoints, drawHeart } from './util.js';
 import { tween, Ease } from './tween.js';
 import { Sfx } from './sound.js';
+import { G } from './game.js';
 
 export const fxLayer = new PIXI.Container(); // always on top, added by main.js
 const parts = [];
@@ -71,7 +72,7 @@ export function floatHearts(x, y, n = 3, color = 0xff5f9e) {
   }
 }
 
-/** Floating score/text popup at a point. */
+/** Floating score/text popup at a point. opts: { size, fill, stroke, dur, hold (ms fully visible first) } */
 export function floatText(x, y, str, opts = {}) {
   const t = new PIXI.Text(str, {
     fontFamily: 'GameFont',
@@ -82,9 +83,17 @@ export function floatText(x, y, str, opts = {}) {
     strokeThickness: 5,
   });
   t.anchor.set(0.5);
+  // keep long messages on screen when they pop up near an edge (incl. the 1.15 pop)
+  const half = t.width * 0.58;
+  if (G.W && half * 2 < G.W - 8) x = Math.max(half + 4, Math.min(G.W - half - 4, x));
   t.x = x; t.y = y;
   fxLayer.addChild(t);
-  tween(t, { y: y - 70, alpha: 0 }, opts.dur || 900, { ease: Ease.quadOut, onDone: () => !t.destroyed && t.destroy() });
+  const dur = opts.dur || 900;
+  if (opts.hold) {
+    // a big moment: stay fully visible for opts.hold ms, then fade while drifting up
+    tween(t, { y: y - 70 }, dur, { ease: Ease.quadOut });
+    tween(t, { alpha: 0 }, Math.max(200, dur - opts.hold), { delay: opts.hold, ease: Ease.quadIn, onDone: () => !t.destroyed && t.destroy() });
+  } else tween(t, { y: y - 70, alpha: 0 }, dur, { ease: Ease.quadOut, onDone: () => !t.destroyed && t.destroy() });
   tween(t.scale, { x: 1.15, y: 1.15 }, 160, { ease: Ease.backOut });
 }
 
@@ -146,20 +155,30 @@ export function updateEffects(ms) {
   }
 }
 
-/** Quick screen shake on a container (usually the scene root). */
+/** Quick screen shake on a container (usually the scene root). Overlapping
+ *  shakes merge into one (the container always returns to where it was). */
 export function shake(container, power = 8, dur = 300) {
-  const ox = container.x, oy = container.y;
-  const start = performance.now();
+  const cur = container._shake;
+  if (cur && !cur.done) {
+    // already shaking: restart the decay at the stronger power
+    cur.power = Math.max(power, cur.power * (1 - Math.min(1, (performance.now() - cur.start) / cur.dur)));
+    cur.dur = Math.max(dur, 120);
+    cur.start = performance.now();
+    return;
+  }
+  const sh = { ox: container.x, oy: container.y, power, dur, start: performance.now(), done: false };
+  container._shake = sh;
   const step = () => {
-    const t = (performance.now() - start) / dur;
+    const t = (performance.now() - sh.start) / sh.dur;
     if (t >= 1 || container.destroyed) {
-      if (!container.destroyed) { container.x = ox; container.y = oy; }
+      sh.done = true;
+      if (!container.destroyed) { container.x = sh.ox; container.y = sh.oy; }
       PIXI.Ticker.shared.remove(step);
       return;
     }
     const damp = 1 - t;
-    container.x = ox + rand(-power, power) * damp;
-    container.y = oy + rand(-power, power) * damp;
+    container.x = sh.ox + rand(-sh.power, sh.power) * damp;
+    container.y = sh.oy + rand(-sh.power, sh.power) * damp;
   };
   PIXI.Ticker.shared.add(step);
 }

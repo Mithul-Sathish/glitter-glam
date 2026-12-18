@@ -4,6 +4,7 @@ import { MinigameScene } from '../minigame.js';
 import { G } from '../../game.js';
 import { makeIcon } from '../../ui.js';
 import { sparkleBurst, floatText } from '../../effects.js';
+import { comboPop } from '../../juice.js';
 import { tween, Ease, delay } from '../../tween.js';
 import { Sfx } from '../../sound.js';
 import { shuffle, darken } from '../../util.js';
@@ -32,6 +33,9 @@ export class MemoryScene extends MinigameScene {
     this.flipped = [];
     this.lock = false;
     this.matched = 0;
+    this.run = 0;      // matches in a row without a miss
+    this.misses = 0;
+    this.peeking = false;
     this.timerText.text = '';
     const pairs = 8;
     const faces = shuffle(FACES).slice(0, pairs);
@@ -87,7 +91,7 @@ export class MemoryScene extends MinigameScene {
     faceC.visible = false;
     c.addChild(faceC);
 
-    c.meta = { key: d.key, open: false, done: false, backC, faceC, cs };
+    c.meta = { key: d.key, open: false, done: false, seen: false, backC, faceC, cs };
     c.eventMode = 'static';
     c.cursor = 'pointer';
     c.on('pointerdown', () => this.flip(c));
@@ -115,7 +119,14 @@ export class MemoryScene extends MinigameScene {
           }
           const gp = G.pt(b.getGlobalPosition());
           this.addScore(60, gp.x, gp.y);
+          // streaks: rising notes, "×3 IN A ROW!"; a pair found blind is LUCKY
+          this.run++;
+          const lucky = !a.meta.seen && !b.meta.seen;
+          if (!this.hitStreak(this.run, { every: 3, word: 'IN A ROW', shakePower: 3 }) && lucky && this.matched < 8) {
+            comboPop(this, 'LUCKY!', { color: 0xbfe8ff, stroke: 0xa66ae0, size: 40 });
+          }
           if (this.matched === 8) {
+            if (this.misses === 0) delay(250, () => comboPop(this, 'PERFECT GAME!', { size: 40 }));
             // time bonus: full clear under 30s keeps most of it
             const bonus = Math.max(0, Math.round(420 - this.elapsed / 100));
             if (bonus > 0) {
@@ -126,6 +137,9 @@ export class MemoryScene extends MinigameScene {
           }
         } else {
           Sfx.miss();
+          this.run = 0;
+          this.misses++;
+          a.meta.seen = b.meta.seen = true;
           a.meta.open = b.meta.open = false;
           this.animFlip(a, false);
           this.animFlip(b, false);
@@ -149,7 +163,23 @@ export class MemoryScene extends MinigameScene {
     });
   }
 
+  begin() {
+    if (!this.easy) return;
+    // first round (warm-up): a free peek at every card before they flip back
+    this.peeking = true;
+    this.lock = true;
+    for (const c of this.cards) { c.meta.seen = true; this.animFlip(c, true); }
+    comboPop(this, 'Peek! Remember them!', { size: 36, y: this.H / 2 });
+    delay(2200, () => {
+      if (!this.cards || this.cards[0].destroyed) return;
+      for (const c of this.cards) if (!c.meta.done && !c.meta.open) this.animFlip(c, false);
+      this.peeking = false;
+      this.lock = false;
+    });
+  }
+
   tick(ms) {
+    if (this.peeking) return;
     this.elapsed += ms;
     this.timerText.text = (this.elapsed / 1000).toFixed(0) + 's';
   }

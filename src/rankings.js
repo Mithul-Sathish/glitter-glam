@@ -11,6 +11,7 @@ import { makePanel, makeIcon, iconButton, textStyle, PALETTE } from './ui.js';
 import { tween, Ease } from './tween.js';
 import { fmt } from './util.js';
 import { onlineEnabled, account, fetchBoard } from './online.js';
+import { isPortal } from './portal.js';
 
 // Score that earns the top (Diamond) medal in each game.
 export const DIAMOND = { starcatch: 1200, memory: 800, bubble: 1000, rhythm: 1500, stylematch: 700, simon: 900 };
@@ -148,7 +149,7 @@ export function openRankings(scene) {
           let n = rows.length;
           if (b.you && b.you.rank > rows.length) { drawRow(n, b.you.rank, b.you.name, show(b.you.score), true, null); n++; }
           const foot = !rows.length ? 'No scores yet. Be the first!'
-            : !me ? 'Log in from the home screen to join the world ranking.'
+            : !me ? (isPortal() ? 'The best stylists in the world!' : 'Log in from the home screen to join the world ranking.')
               : !b.you ? 'Play a round to get on the board!'
                 : `You are #${b.you.rank} of ${fmt(b.total)} players`;
           note(foot, Math.min(top + ph - 30, listTop + n * step + 8));

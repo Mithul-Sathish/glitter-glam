@@ -1,16 +1,20 @@
 // Fashion Show: you and three rivals strut the red carpet, the crowd goes
 // wild, judges hold up score cards, and the best outfit takes the crown.
 
+import { emit } from '../events.js';
 import { submitScore } from '../online.js';
 import { G } from '../game.js';
 import { save, earnCoins, persist, level, todayStats } from '../save.js';
 import { styleScore, randomOutfit, randomLook, SKINS } from '../items.js';
 import { makeButton, makeHUD, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
-import { createCharacter } from '../character.js';
+import { characterAtHeight } from '../character.js';
+import { petForCharacter } from '../pets.js';
 import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
-import { gameplayStart, gameplayStop, happytime } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
+import { placeDoubleCoins } from '../adui.js';
+import { showShareSticker } from '../viral/challenge.js';
 import { rand, randi, choice, shuffle, fmt, darken, lighten, mixColor } from '../util.js';
 
 const NPC_NAMES = ['Bella', 'Coco', 'Ruby', 'Luna', 'Mimi', 'Star', 'Posie', 'Violet'];
@@ -86,7 +90,10 @@ export class FashionShowScene {
     tween(banner.scale, { x: banner.scale.x * 1.03, y: banner.scale.y * 1.03 }, 900, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
 
     // ---------- red carpet ----------
-    this.carpetY = H * 0.66;
+    // tall phones: the stage sits a little lower so the model can be bigger
+    // (the name tag below keeps its old spot under the banner)
+    this.tall = H > W * 1.5;
+    this.carpetY = H * (this.tall ? 0.7 : 0.66);
     const carpet = new PIXI.Graphics();
     carpet.beginFill(0xb01e3e);
     carpet.drawPolygon([0, this.carpetY - 40, W, this.carpetY - 40, W, this.carpetY + 90, 0, this.carpetY + 90]);
@@ -220,8 +227,16 @@ export class FashionShowScene {
     // name tag for whoever is on the carpet
     this.nameTag = new PIXI.Text('', textStyle(24, 0xffffff, 0x8a1a5e, 5));
     this.nameTag.anchor.set(0.5);
-    this.nameTag.position.set(W / 2, short ? 68 : this.carpetY - 130 - H * 0.30);
+    this.nameTag.position.set(W / 2, short ? 68 : H * 0.66 - 130 - H * 0.30);
     if (short) this.nameTag.scale.set(0.8);
+    // shorter portrait phones: no room between the banner and the rating bar,
+    // so the name goes just under the rating bar instead of behind the banner
+    else if (this.nameTag.y - 16 < this.banner.y + this.banner.height / 2 + 4) {
+      // wide screens: the gap between the banner and the rating bar's label fits the name
+      // (under the bar it would sit on the model's hair: the figure's head reaches 85 % of its height)
+      const below = this.banner.y + this.banner.height / 2 + 4;
+      this.nameTag.y = below + 32 <= this.meter.y - 42 ? below + 16 : this.meter.y + 54;
+    }
     this.nameTag.alpha = 0;
     r.addChild(this.nameTag);
 
@@ -233,6 +248,7 @@ export class FashionShowScene {
     });
     back.position.set(36, H - 40);
     r.addChild(back);
+    this.backBtn = back;
     this.hud = makeHUD(W);
     r.addChild(this.hud);
 
@@ -324,8 +340,10 @@ export class FashionShowScene {
 
   async walkOne(c) {
     const { W, H } = this;
-    const charH = Math.min(H * 0.34, 300);
-    const ch = createCharacter(c.eq, c.skin, { look: c.look });
+    // the model is the star: bigger on roomy screens (sideways phones keep 0.34 under the banner + rating bar)
+    const charH = Math.min(H * (H < 520 ? 0.34 : 0.42), this.tall ? 340 : 300);
+    const ch = characterAtHeight(c.eq, c.skin, charH, { look: c.look }); // outline weight suits the size
+    if (c.isPlayer) petForCharacter(ch); // the companion pet struts along
     const s = charH / 560;
     ch.scale.set(s);
     ch.position.set(-80, this.carpetY + 50);
@@ -477,7 +495,8 @@ export class FashionShowScene {
     const reveal = [...ranked].reverse();
     const cardW = Math.min(W * 0.86, 420);
     const rowsC = new PIXI.Container();
-    rowsC.position.set(W / 2, H * 0.17);
+    // (low enough that the winner title above the cards clears the coin/level HUD)
+    rowsC.position.set(W / 2, Math.max(H * 0.17, 150));
     this.root.addChild(rowsC);
     for (let i = 0; i < reveal.length; i++) {
       if (!this.alive) return;
@@ -522,7 +541,7 @@ export class FashionShowScene {
       textStyle(Math.min(44, W * 0.085), 0xffe08a, 0xc2447c, 8),
     );
     wt.anchor.set(0.5);
-    wt.position.set(W / 2, Math.max(56, H * 0.17 - 68));
+    wt.position.set(W / 2, Math.max(56, rowsC.y - 64));
     wt.scale.set(0);
     this.root.addChild(wt);
     tween(wt.scale, { x: 1, y: 1 }, 500, { ease: Ease.elasticOut });
@@ -546,6 +565,7 @@ export class FashionShowScene {
     const total = placeReward + styleBonus;
     const { leveledUp, levels } = earnCoins(total);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
+    emit('show:end', { rating: mine.rating, place: playerPlace, won: playerPlace === 1, field: this.contestants.length, theme: this.theme || null });
 
     await this.wait(1100);
     if (!this.alive) return;
@@ -566,6 +586,8 @@ export class FashionShowScene {
     coinRow.x = -coinRow.width / 2 + 12;
     coinRow.y = -36;
     panel.addChild(coinRow);
+    // optional "watch a video: ×2 coins" (only where a rewarded ad exists)
+    placeDoubleCoins(panel, coinRow, { coins: total, hud: this.hud, maxW: pw - 24, onDone: () => { ct.text = `+${fmt(total * 2)}  (×2 bonus!)`; } });
     const tip = new PIXI.Text(
       leveledUp ? `LEVEL UP! Lv ${level()}  +${fmt(lvBonus)} bonus coins` : playerPlace === 1 ? (save.winStreak > 1 ? `${save.winStreak} wins in a row! Your rating: ${mine.rating.toFixed(1)} / 10` : `Your rating: ${mine.rating.toFixed(1)} / 10`) : `Your rating: ${mine.rating.toFixed(1)} / 10 — rarer outfits score higher!`,
       textStyle(17, PALETTE.purple, 0xffffff, 0),
@@ -574,10 +596,10 @@ export class FashionShowScene {
     tip.y = 4;
     if (tip.width > pw - 30) tip.scale.set((pw - 30) / tip.width);
     panel.addChild(tip);
-    const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => G.go(FashionShowScene) });
+    const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => midgameAd().then(() => G.go(FashionShowScene)) });
     again.position.set(-pw * 0.22, 66);
     panel.addChild(again);
-    const home = makeButton('Boutique', {
+    const home = makeButton('Home', { // (not "Boutique": that is My Boutique now)
       w: pw * 0.4, h: 56, color: PALETTE.purple, fontSize: 20,
       onTap: async () => {
         const { MenuScene } = await import('./menu.js');
@@ -586,10 +608,14 @@ export class FashionShowScene {
     });
     home.position.set(pw * 0.22, 66);
     panel.addChild(home);
+    showShareSticker(panel, pw, 250, { rating: mine.rating }); // "Challenge!" link (src/viral/challenge.js)
     // Keep the reward panel clear of the score cards on every screen shape.
     const rowsBottom = rowsC.y + 3 * 56 + 28;
     let pk = 1;
-    if (rowsBottom + 262 <= H) {
+    if (rowsBottom + 284 <= H) {
+      // a little extra gap so the "Challenge!" sticker on its corner clears the last card
+      panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 155));
+    } else if (rowsBottom + 262 <= H) {
       panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 133));
     } else if (W > H * 1.3) {
       // short, wide screens (sideways phones): cards on the left, rewards on the right
@@ -606,6 +632,8 @@ export class FashionShowScene {
     }
     panel.scale.set(0);
     this.root.addChild(panel);
+    // the back (home) button stays tappable over the panel's corner on short phones
+    if (this.backBtn && !this.backBtn.destroyed) this.root.addChild(this.backBtn);
     tween(panel.scale, { x: pk, y: pk }, 450, { ease: Ease.backOut });
     coinFly(W / 2, H * 0.4, W - 130, 34, 10, () => this.hud.bumpCoin());
   }

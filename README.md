@@ -1,8 +1,13 @@
 # 💖 Glitter & Glam — Dress Up!
 
-A girly dress-up game built entirely with **PixiJS**. Play cute minigames to
-earn coins, unlock an ever-growing wardrobe of sparkly outfits, and strut the
-red carpet in an animated Fashion Show judged against three rivals.
+A girly dress-up game built entirely with **PixiJS**. Dress for a surprise
+theme and battle 7 rival stylists on the runway, play cute minigames to earn
+coins, collect an ever-growing wardrobe of sparkly outfits (plus capsule-only
+and season-pass pieces), adopt a pet, run your own boutique, climb the weekly
+style leagues and challenge your friends with a link.
+
+Everything is drawn procedurally (Pixi `Graphics`, no image assets), all sound
+is a tiny WebAudio synth, and the whole game is playable offline.
 
 ## Play
 
@@ -13,6 +18,51 @@ npx serve .        # or: python3 -m http.server 8080
 ```
 
 Works on desktop and mobile (touch-first, responsive portrait & landscape).
+
+## 🏠 The home screen
+
+Your character stands on a sparkling pedestal (tap her for sparkles) with her
+companion pet, framed by two button rails, with ONE "next goal" banner and the
+mode cards underneath (`src/scenes/menu.js`):
+
+- **Style Battle** is the hero card (pulsing halo, PLAY pill, live subtitle
+  with your streak, wins and crowns, a "+120 FIRST WIN TODAY" ribbon).
+  **Minigames** (×2 TODAY / STAR REWARD ribbon), **Wardrobe** (red badge =
+  pieces you can afford right now) and **Fashion Show** sit under it: side by
+  side tiles in portrait, a card stack beside the character in landscape.
+- **Rails**: Daily, Glam Pass, League, Ranks and Friends on the left; Capsules,
+  Boutique, Pets and Settings on the right. Every button is 44-50 px, has a
+  short live label (`DAY 4`, `TIER 7`, `#3 GOLD`, `FREE!`, `+312`, `MOCHI`)
+  and a pulsing red badge whenever something is claimable. Rails add rows,
+  then columns, and the character shrinks to stay clear of them, so nothing
+  overlaps from 360×640 phones to 1920×1080 desktops. Plug-in features add
+  buttons with `registerSideButton()` (`src/features.js`) and land on the
+  shorter rail.
+- **Next goal** (`src/goals.js`): every feature proposes goals with an
+  urgency score and the banner shows the most urgent one, re-checked every
+  few seconds: something to claim now (daily gift, pass rewards, free
+  capsule, league results, full boutique till, star reward: 90-100), then
+  time-limited and care goals (last day of the league week, a hungry pet, a
+  daily quest one step from done: 70-89), then close progress ("Pass tier 7
+  is 40 XP away", "12 GP to reach Gold League!", "You can buy Ruby Heels!":
+  45-69), then longer goals (saving up, next level, theme crowns, mythics).
+  Tapping it goes straight there. During the first-session guide it says the
+  same thing as the guide ("Spend your 570 coins!").
+- **Popups on arrival** (`registerMenuPopup`): at most one per visit, with the daily
+  greeting first and other notices in priority order (boutique earnings, league
+  results, last season's leftovers, the new season, "X overtook you!",
+  feature intros, new pets, the capsule machine's weekly set); the rest wait
+  for the next visit. Toasts wait while a popup is open. Nothing pops over the
+  first-session guide. Toasts can be tapped (to open the pass or league) only
+  on the home screen and the game hub; everywhere else taps go straight
+  through them to the buttons underneath.
+- **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
+  when online play is configured, never on CrazyGames) the account.
+- **Music** (`src/music.js`): a soft music-box loop synthesised live (no
+  audio files): bass, an arpeggio and a little tune every other pass, an
+  octave higher at night. It starts after the first tap, pauses in background
+  tabs, during ads, when the portal asks for silence and in Runway Rhythm and
+  Encore (they have their own beats), and has its own on/off in Settings.
 
 ## The loop
 
@@ -29,7 +79,10 @@ Works on desktop and mobile (touch-first, responsive portrait & landscape).
 2. **Coins** buy outfits in the **Wardrobe** (hair, dresses, shoes, hair deco,
    necklaces, bags and magic extras — fairy wings, heart halos, snow shimmer,
    glitter auras — all drawn procedurally in Pixi). Any item can be **tried
-   on** before buying.
+   on** before buying. Every card (and every card on the Style Battle rack)
+   shows the real piece on a mini version of you: a portrait for hair and hair
+   deco, the dress on your body, your feet in the shoes... (`src/thumbs.js`
+   renders them a few per frame and caches them as textures).
 3. **Mythic items** can't be bought with coins alone: each has trials (reach a
    level, win runways, collect items, beat minigame scores) shown in the
    wardrobe; finishing them unlocks the price tag.
@@ -39,29 +92,350 @@ Works on desktop and mobile (touch-first, responsive portrait & landscape).
 5. **Lifetime earnings level you up**. Each level pays a coin bonus, unlocks
    rarer tiers and earns stylist titles from Style Newbie to Queen of Glam.
 6. **Fashion Show**: you + 3 NPC rivals walk the red carpet; every judges'
-   rating is out of 10.
+   rating is out of 10. **Style Battle** (below) is the bigger, themed
+   version against 7 rivals.
+
+## 👑 Style Battle (headline mode)
+
+The big card on the home screen. You against 7 **Glam Squad** stylists:
+recurring in-game characters with their own names, faces and signature looks,
+always marked with a "GLAM SQUAD" ribbon. They are not real players.
+
+1. **Lobby**: the squad walks into 8 booths, then a slot-machine reel spins
+   and lands on the **theme** (27 of them: Royal Ball, Beach Day, Pop Star,
+   Winter Wonderland, Y2K, Fairy Garden, Gothic Night, Candy Land, Mermaid
+   Lagoon, Red Carpet, Cottagecore, Galaxy Dreams, Unicorn Dreams...) with a
+   "Think: ..." hint and a 3-2-1.
+2. **Dressing** (75 s, 90 s on your first battle): your own wardrobe plus a
+   **battle rack** of free on-theme loaners (marked LOAN), so brand-new
+   players can compete. A live THEME MATCH meter fills star by star, a
+   stylist HINT wand (2-3 per battle) points at your best upgrade, and the
+   last 10 seconds tick red. Tap READY to lock in early.
+3. **Runway**: everyone walks toward the camera, poses and twirls; the crowd
+   claps, cheers and flashes cameras harder for better looks. **Rate each
+   rival 1-5 stars** while she walks. Then a final-votes grid covers anyone
+   you missed.
+4. **Results**: drumroll, podium for the top 3, your place and stars, coins
+   for your place + theme match + "judge's eye" (voting like the crowd) + win
+   streak + first win of the day, a ×2 rewarded video on CrazyGames only,
+   and full standings with your record against each rival. Everyone is
+   ranked on the same number of votes (a vote nobody cast for a look counts
+   as that look's rounded average), so the star totals on the podium always
+   agree with the places.
+
+Theme fit is judged by tags each item gets automatically from its colours,
+silhouette and pattern (`src/battle/themes.js`), so new catalog items work
+without extra data. Rivals dress with a skill that tracks your own wardrobe
+and recent results, so an engaged player wins roughly 40% of battles and
+places top 3 most of the time. Winning a theme earns its **theme crown**
+(collect all 27). A battle also counts as a runway show for daily challenges,
+Mythic trials and rankings (rating = average stars × 2). Code:
+`src/battle/` (the scene talks only to the Room in `room.js`, a local offline
+room with bots; `onlineroom.js` is the online room with the same interface).
+
+**Live rooms (when a server is set up)**: with `ONLINE_API` set, every battle
+after your first joins a live room on the server (`server/battle.js`): up to 8
+real players dress for the same server-picked theme, walk the same runway and
+rate each other, and every player sees the same results. Other people carry a
+**REAL PLAYER** tag (signed-in players show their account name, guests get a
+name like `Stylist#1234`); empty seats go to the Glam Squad, so a match starts
+within ~15 s even when nobody else is online. No server, server unreachable or
+full: the battle is an ordinary offline one. Connection lost mid-match: a
+"Connection lost" toast, and the match finishes offline from where it was.
+Deploy notes and the API: `server/README.md`.
+
+## 💊 Glam Capsules (capsule machine)
+
+The capsule button on the home screen opens a glittering capsule-toy
+machine (`src/scenes/capsule.js`, logic in `src/capsule.js`). Turn the crank,
+catch the capsule, tap it open: it shakes, cracks, and its glow climbs through
+the rarity colours (mint Common, blue Rare, purple Epic, gold Legendary).
+Legendary adds a screen flash, double confetti and a fanfare. The prize is
+shown on your own character with **Wear it!** and **open another**.
+
+- **Sparkle Capsule** 250 coins (about 2-3 minigame rounds). **Royal
+  Capsule** 700 coins, Rare or better. A **free capsule every 4 hours**: the
+  side button counts down and shows a red badge when it's ready. On
+  CrazyGames only, up to 3 optional **bonus capsules a day** for a fully
+  watched rewarded video.
+- **Honest odds**: the Odds sheet lists every rate (Sparkle 60/30/8.5/1.5%,
+  Royal 0/65/28/7%) and the rules. **Pity**: Epic or better within 10
+  capsules, Legendary within 40, shown as live meters on the machine.
+- **56 capsule-exclusive items** (`src/capsuleitems.js`, `src: 'capsule'`):
+  never sold for coins. The wardrobe shows them with a capsule badge and
+  rarity border, and its button leads to the machine (or to the item's set
+  when it's out of season).
+- **Seasonal sets**: the always-on Glam Classics plus one featured set per
+  week (Moonlight, Mermaid Lagoon, Candy Pop, Fairy Garden, Sunset Starlet,
+  Snow Princess), rotating every Monday: "THIS WEEK ONLY · 5 days left".
+  Half of each rarity's drops come from the featured set.
+- **Glitter Dust**: duplicates turn into Dust. The **Dust Exchange** sells
+  any piece that is in the machine this week. Completing a set pays a
+  one-time +200 Dust. A Sets album shows progress and when each set returns.
+- Events: `capsule:open`, `capsule:exchange`, `capsule:set` (see
+  `src/events.js`). `openCapsule('gift')` gives a free capsule from other
+  features without touching the 4-hour timer.
+
+## 👑 Glam Pass (free season track, Glam XP, quests)
+
+The crown button on the home screen (badge = rewards and quests ready to
+claim) opens the season panel (`src/pass.js` logic, `src/passui.js` screens).
+Everything is free: nothing in it is sold for money.
+
+- **Seasons** last 14 days and are computed from a fixed date (Mon 14 Dec 2026
+  UTC), so every player shares the same season, quests and countdown. Four
+  themes rotate: Starlight Gala, Pop Star Tour, Enchanted Masquerade, Tropical
+  Getaway (a returning theme is an "Encore season"; pieces you already own pay
+  coins instead).
+- **Glam XP** from everything: each minigame round (more for better rounds and
+  records), Style Battles and Fashion Shows (more for higher places), the
+  first home-screen visit of the day, capsule opens, new styles bought, level-ups
+  and quests. A ×1.5 catch-up boost helps players far behind the season pace.
+  XP toasts slide in after rounds (tap one to open the pass).
+- **30 tiers**, two rows. The free row pays coins, Sparkle capsules, Glitter
+  Dust, pass-only outfit pieces and stylist titles. The **Golden Row** (more
+  coins, the season's star gown, more pieces and titles) unlocks by finishing
+  6 weekly quests in the season, never by paying. After tier 30, an Encore Gift
+  every 600 XP. The track is a horizontal scroller (drag, wheel or arrows) with
+  claim animations, Claim all, and a showcase of your character in the next
+  piece.
+- **32 pass-exclusive items** (`src/passitems.js`, `src: 'pass'`, 8 per theme):
+  never for sale. The wardrobe shows this season's pieces with a "Glam Pass
+  reward" badge that opens the pass.
+- **Stylist titles** (4 per theme, legend titles in gold) show as a ribbon
+  under your character on the home screen; pick one on the Titles tab.
+- **Quests**: 5 weekly quests (new every Monday 00:00 UTC, e.g. Win 3 Style
+  Battles, Score 500 in Star Catch, Open 2 capsules, Wear a full pink outfit)
+  and 3 daily quests (new at local midnight). Finished quests you forget to
+  claim are paid when they reset.
+- **Season end**: rewards reached but not claimed stay claimable for 3 days
+  (a home-screen popup offers Claim all), then the next season's reveal popup.
+- Events: `pass:xp`, `pass:tier`, `pass:claim`, `pass:quest`, `pass:gold`,
+  `pass:title`. API: `addXp(n, reason)`, `passSummary()`, `equippedTitle()`.
+  `toast(text, { icon, color, sub, bar, onTap })` in `src/toast.js` is a
+  global notice any feature can use.
+
+## 🏆 Weekly Style Leagues
+
+The shield button on the home screen ("#4 GOLD") and the badge next to the
+level pill open your league (`src/league.js` logic, `src/leagueui.js`
+screens). Every week (Monday 00:00 UTC) you race 19 other stylists in a group
+of 20 for **Glam Points (GP)**.
+
+- **Tiers**: Bronze, Silver, Gold, Pink Diamond, Ruby, Crystal, Mythic Glam
+  (each with its own shield: crowns from Gold, wings from Pink Diamond, light
+  rays and a rainbow on the top tiers).
+- **Glam Points** from everything you play: minigame rounds (more for better
+  rounds and records), Style Battles and Fashion Shows (more for higher
+  places) and Glam Pass quests. Your first 3 rounds each day count ×2.
+- **Zones**: the top 5 move up a tier (green zone), the bottom 5 move down
+  (red zone; nobody drops out of Bronze). In Mythic Glam the top 5 are
+  champions with a ×1.5 reward.
+- **The rivals** are in-game stylists (the Glam Squad plus league regulars,
+  each with her own face, tagged GLAM SQUAD; never presented as real people).
+  Their points grow through the week in play sessions at different paces
+  (steady, early birds, weekend warriors, last-minute sprinters), seeded by
+  the week and your save, and scaled to your own recent weeks so the race
+  stays close. A green dot shows who is "styling now".
+- **Toasts** after each round: "+44 Glam Points · 12 to pass Coco", "You
+  passed Bella!", "Promotion zone!". Coming back to the home screen after a
+  while: a "Bella overtook you!" popup with the rivals zooming past you, and
+  a last-day push when you are near a zone line.
+- **Week end**: a results popup with the promotion (flash, new shield,
+  confetti, fanfare) or demotion animation, the final top 3, and the tier
+  reward: coins for every place, Glitter Dust for #1-3 and a free Glam
+  Capsule for #1. A reward that was never collected is still paid.
+- **Online** (server set up and signed in): the server keeps real league
+  groups (`server/league.js`); real players replace rivals and are tagged
+  REAL PLAYER. Offline and on portals without the server, everything works
+  with the rival stylists only.
+- Events: `league:points`, `league:rank`, `league:end`, `league:claim`. API:
+  `addPoints(n, reason)`, `myStanding()`, `standings()`, `leagueState()`.
+
+## 🛍️ My Boutique (idle earnings) & 🐾 Pets
+
+**My Boutique** (shop button on the home screen, `src/boutique.js` logic,
+`src/scenes/boutique.js` scene): a storefront with a chasing-bulb sign,
+striped awning and your **saved looks on mannequins** in the window. NPC
+shoppers stroll in, the door bell rings, the cash register dings "Sold!" and
+they leave with a bag; tap shoppers with a coin bubble for a small tip (20 a
+day).
+
+- The till fills while you're away: **+N coins/hour** from styles owned,
+  the outfit you wear, each mannequin (more for a stylish saved look), the
+  shop window level and a happy companion pet (+10%). The breakdown is shown.
+- The till holds **4 hours** (Storage upgrades: up to 8 h), so short visits
+  a few times a day pay best. The side button shows the till (`+312`,
+  `FULL!` with a red badge).
+- **Welcome back** popup on a new visit: "Your boutique earned 312 coins
+  while you were away", a count-up, coin rain, and an optional rewarded
+  **×2** on CrazyGames only. The first one (after 3 rounds) introduces the
+  shop with a 50-coin welcome till.
+- Upgrades for coins: Shop Window (+20% per level, 5 levels), Storage
+  (+1 h, 4 levels), Mannequins (up to 4, each shows saved look 1-4; a
+  "Dress my mannequins" button opens My Look while one stands empty).
+- Clock guard: a clock moved backwards earns nothing until real time catches
+  up (a rollback of more than 36 h restarts the timer); a jump forward only
+  fills the till to its cap.
+
+**Pets** (paw button, `src/pets.js` drawing + logic, `src/scenes/pets.js`
+Pet Parlor): kitten, puppy, bunny, fox, penguin, panda, unicorn and baby
+dragon, all drawn procedurally (idle bob, blinking, tail wag, happy hop,
+sad face with a tear when neglected).
+
+- **Getting them**: a free starter (kitten, puppy or bunny) offered after the
+  first round; the Pet Shop for coins (500-1800); milestones (panda: 7-day
+  daily streak, unicorn: Level 6); Glam Capsules: every capsule has a 6%
+  bonus chance (Royal 12%) to hatch a pet you don't have yet, and the baby
+  dragon only hatches there (the odds are shown in the parlor).
+- **Daily care**: happiness drops 20 a day. Feed once a day (a treat flies
+  into her mouth) and pat her 6 times (on the home screen too). Doing both is
+  a care day: +30 coins (first one each day), and pets grow baby, then teen
+  (3 care days, +100 coins), then grown-up (7, +250 coins). They get bigger
+  with a ribbon collar, then a gold heart-tag collar. Pets never run away.
+- **Accessories** for coins, wearable by any pet: bow, daisy clip, cozy
+  scarf, heart shades, star clip, tiny crown. Tap the name tag to rename.
+- The **companion** (Walk me!) stands beside you on the home screen (with a
+  "yum?" or "pat!" bubble when she wants care), trots down the Fashion Show and
+  Style Battle runways with you, and waits outside the boutique.
+- Events: `boutique:collect`, `boutique:upgrade`, `boutique:tip`,
+  `pet:adopt`, `pet:care`, `pet:grow`, `pet:equip` (see `src/events.js`).
+  `petForCharacter(ch)` adds the companion beside any character, and
+  `drawPet(kind, opts)` draws any pet.
+
+## 💌 Friends & Sharing (challenge links, look codes, Photo Booth)
+
+Viral loops with no server: everything lives in the link or the code
+(`src/viral/`). Only the outfit, a theme, a score and the stylist name are
+encoded (about 40 characters, base64url, checksummed).
+
+- **Challenge a friend**: Style Battle results and the Fashion Show
+  ("Challenge!" sticker) make a link. On CrazyGames it is a portal invite link,
+  elsewhere a `?ch=` URL. Opening it shows a splash ("Mia challenges you!
+  Beat 8.7 ★ in Royal Ball") with her look, then a Style Battle in that theme
+  with her as a rival scored at her rating. Beat her for +120 coins and a
+  "You beat Mia's look!" stamp, then "Send it back!" (or "Rematch!"). The link
+  works for brand-new players too: it skips the guided start, which picks up
+  again afterwards.
+- **Look codes** (`GG-…`): "My look code" in the FRIENDS hub (heart button
+  on the home screen). Anyone can paste one into "Add a friend" to see the
+  look, heart it (once a day per friend) or battle it. Friends are saved on
+  this device only (up to 24).
+- **Photo Booth**: pick a pose (wave, hands on hips, peace, yay…), a backdrop
+  (or the challenge theme), drag and resize stickers, pick a frame, then SNAP.
+  The share card shows the game title and can be shared (Web Share), copied as
+  a challenge link, or saved as a PNG where the browser allows it.
+- **Stylist name**: a "Sign it" box on every share sheet (or the FRIENDS
+  hub), filtered with a client-side word list and never a real name. It signs
+  your links and cards.
+- Rewards: +30 coins for the first share each day, +15 for the first heart
+  each day (not during the guided start). Copying uses the clipboard inside the
+  tap, with a press-and-hold text box as the fallback.
+- Decoding is defensive: size limits, checksum, unknown items dropped, names
+  re-filtered. Links are read once, then removed from the address bar.
+- Events: `challenge:start`, `challenge:end`, `share:sent`, `friend:add`,
+  `friend:heart`, `social:name`, `photo:snap`. APIs: `challengeLink()`,
+  `lookLink()`, `stylistName()` (`src/viral/social.js`), `buildCard()` /
+  `cardCanvas()` (`src/viral/card.js`), `createCharacter(..., { pose })`, and
+  `createLocalRoom({ challenger })` for a fixed-look rival.
+
+## ⭐ Minigame mastery & "one more round"
+
+Every minigame round ends on a results panel built to send her straight back
+in (`src/results.js`, logic in `src/mastery.js`):
+
+- **Giant PLAY AGAIN** (Enter / Space on desktop), with Games and Wardrobe
+  underneath (the Wardrobe button shows how many pieces she can buy now).
+- **Near-miss messaging**: "Sooo close!", "Best: 700 · you're 60 away!", or
+  "You beat your old best by 85!".
+- **Next unlock**: "68 more coins to unlock Ruby Heels" with a bar that fills
+  from the coins before the round to now. The goal is the cheapest piece she
+  can't afford yet (favouring the categories she owns least) and stays the
+  same until she buys it; tapping it opens the Wardrobe with it tried on.
+- **Mastery stars**: 1-3 stars per game by score (thresholds in
+  `STAR_SCORES`), popping in one by one, plus "40 more points for 2 ★". The
+  star total (max 18) pays one-time rewards at 2, 4, 6, 9, 12, 15 and 18 stars:
+  coins, Glitter Dust and gift Glam Capsules. The game hub shows each game's
+  stars, best score and a NEW ribbon. Its star track opens the full reward
+  list, and any rewards she has reached are paid when she opens the hub.
+- **Daily Featured Game**: one game a day pays ×2 coins. It is chosen from the
+  local date, so every game takes its turn once every 6 days. The hub card and
+  the home-screen Minigames card wear a "×2 TODAY" ribbon.
+- **Warm-up first round**: the first play of each game is gentler, and the
+  intro card says so:
+  - Star Catch: slower stars, fewer clouds, more gems.
+  - Memory: a free 2-second peek at every card.
+  - Bubble Pop: fewer thorns, more of the target colour.
+  - Runway Rhythm: wider timing windows and a gentler speed ramp.
+  - Style Rush: starts with 4 big cards.
+  - Encore: slower playback.
+- **Juice** (`src/juice.js`): each streak hit plays a note one step higher.
+  Milestones get a big call-out ("×10 COMBO!", "×5 STREAK!", "×3 IN A ROW!",
+  "×3 FLAWLESS!"), an arpeggio and a small screen shake. Memory adds "LUCKY!" and
+  "PERFECT GAME!", and Encore adds "PERFECT!" for each clean round. The best
+  streak is shown on the results panel.
+- XP and league toasts wait until the stars have popped in. On wide screens the
+  panel uses two columns so it stays readable.
+- Events: `mastery:star`, `mastery:reward`. `game:end` also carries `stars`,
+  `newStars` and `featured`. Subclasses of `MinigameScene` can read `this.easy`
+  and call `this.hitStreak(n, opts)`.
+
+## 📅 Daily, rankings, saving, night mode
 
 **Daily**: an attendance calendar pays coins for each day in a row (a gift
 item on day 7, one missed day is forgiven), plus three daily challenges with a
-bonus for finishing all of them. **Rankings** show a medal and a league
-position for every minigame (the rivals are in-game characters, not real
-players) along with runway records.
+bonus for finishing all of them. **Rankings** (medal button) show a medal and
+a league position for every minigame (the rivals are in-game characters, not
+real players) along with runway records.
 
 **Saving**: progress is written to `localStorage` after every round, purchase
 and outfit change, again whenever the tab is hidden or closed, and to a backup
-key that is used if the main save is damaged. The save button on the home
-screen gives a copyable save code for moving progress to another browser or
-device.
+key that is used if the main save is damaged. Settings → Save code gives a
+copyable code for moving progress to another browser or device. Every feature
+keeps its own namespace in the save (`ext(key, defaults)` in `src/save.js`),
+created lazily, so old saves always load.
 
-**Accounts and world rankings (optional)**: the small server in `server/`
-adds nickname accounts, cloud saves and real-player rankings. It is off unless
-`ONLINE_API` is set in `src/config.js`; see `server/README.md`. Left empty, the
-game has no accounts and makes no network requests.
+🌙 **Night mode** (Settings): the whole game switches to a starry evening
+theme (crescent moon, deepened colors, brighter sparkles, plum scene
+transitions); every scene keeps its hue identity, just after dark. Persisted
+with the save.
 
-🌙 **Night mode**: the moon button on the home screen switches the whole
-boutique into a starry evening theme (crescent moon, deepened colors, brighter
-sparkles); every scene keeps its hue identity, just after dark. Persisted with
-the save.
+## 💰 Economy at a glance
+
+Coins come from everything, so the first hour has a reward every minute or
+two, while the catalog, capsules and seasons keep long-term goals:
+
+| Earn | Coins |
+| --- | --- |
+| Minigame round | about 80-170 (×2 for the Daily Featured Game, ×2 for the first 3 rounds ever) |
+| Style Battle | 65-260 by place + theme match (up to 80) + judge's eye (up to 40) + win streak + 120 for the first win of the day |
+| Fashion Show | 40-300 by place + a style bonus up to 150 |
+| Level-up | 100 + 50 × level (levels come from lifetime coins earned) |
+| Daily | about 40-210 a day (more at higher levels; a gift item on day 7) + challenges 60-110 each + a bonus for all three |
+| Boutique | about 20-200 an hour while away (till holds 4-8 h) + tips |
+| Glam Pass, quests, leagues, mastery stars, pets, sharing | coins, Glitter Dust and gift capsules |
+
+| Spend | Coins |
+| --- | --- |
+| Wardrobe | 45-230 at levels 1-2, up to ~3,400 by level 10, then 9,000-60,000 showpieces; Mythics also need trials |
+| Glam Capsules | 250 (Sparkle) / 700 (Royal); free every 4 h |
+| Pets | 500-1,800; accessories 150-900 |
+| Boutique upgrades | 400-4,000 |
+
+A brand-new player buys her first piece within about two minutes (the guided
+start pays 570 coins), opens a free capsule and adopts a free pet after her
+first rounds, and is around level 6-8 after an hour.
+
+## 🌐 Online server (optional)
+
+The small Node server in `server/` (no dependencies) adds nickname accounts,
+cloud saves, real-player world rankings, real league groups and **live Style
+Battle rooms**. It is off unless `ONLINE_API` is set in `src/config.js` (or
+`?api=http://localhost:8787` on a localhost page); left empty, the game has no
+accounts and makes no network requests. Deploy steps, settings, limits and the
+full API: `server/README.md`. Real people are always tagged **REAL PLAYER**;
+the Glam Squad and league regulars are always tagged **GLAM SQUAD**. The game
+never shows an "online players" count.
 
 ## Desktop & portal readiness
 
@@ -70,12 +444,90 @@ the save.
 - Keyboard controls on desktop: Runway Rhythm (arrows / D·F·J / 1-2-3) and
   Encore (arrows / 1-4); every game also plays with mouse or touch.
 - Fully self-contained: no external requests (fonts, CDNs, analytics), no
-  login, instant load — iframe-friendly for game portals.
-- Audio starts only after a user gesture (autoplay-policy safe).
-- `src/portal.js` is a thin adapter for a portal SDK. No SDK script is
-  loaded by default, so every call is a no-op and the page makes no outside
-  requests. To publish on CrazyGames, add their SDK script tag back to
-  `index.html`.
+  login, instant load — iframe-friendly for game portals. (The one exception
+  is the CrazyGames SDK, loaded only on CrazyGames.)
+- Audio starts only after a user gesture (autoplay-policy safe). The unlock
+  listens to touchend/click too (iOS) and the context is resumed after a phone
+  call or tab switch.
+- Arrow keys, space and the mouse wheel never scroll the host page around the
+  game iframe. `gameplayStart/Stop` are paired and idempotent, and leaving a
+  round mid-way (close button, scene change) always sends `gameplayStop`.
+- A minigame round pays full coins up to 1.4× its 3-star score; points beyond
+  that pay a quarter, so an auto-clicker can't flood the economy.
+- **CrazyGames SDK v3** (`src/portal.js`): the SDK script is loaded
+  dynamically *only* when the page runs on CrazyGames (hostname, referrer or
+  ancestor origin contains "crazygames"; add `?portal=crazygames` to test
+  locally). Everywhere else nothing is loaded and every call is a no-op.
+  On the portal: `loadingStart/Stop` around boot, `gameplayStart/Stop` around
+  every round, `happytime` on wins/records/level-ups, the portal's mute
+  setting is respected, and game audio is muted while an ad plays.
+- **Ads (portal only, always optional)**: a "▶ ×2" button on minigame and
+  Fashion Show results pays the coins again after a fully watched rewarded
+  video (`src/adui.js`; it only renders when an ad can be shown). Break ads
+  are rare: only between rounds (Play again / Encore), never in the first
+  2.5 minutes of a session, at most one every 3.5 minutes.
+- **Cloud save on CrazyGames** (`src/cloudsave.js`): the save is mirrored to
+  the CrazyGames data module (synced for logged-in CrazyGames players). On
+  boot the copy with more lifetime progress wins; boot waits at most 1.5 s
+  for the SDK, a later answer is reconciled when it arrives. The game's own
+  account button is hidden on CrazyGames.
+- Invites: `inviteLink(params)` / `getInviteParam(name)` use CrazyGames invite
+  links on the portal and plain URL query parameters elsewhere.
+
+Run `node --test tests/portal.test.mjs` with Node 22.7+ to check delayed SDK
+startup, cloud saves and rewarded ads against a local SDK mock.
+
+**CrazyGames release checklist**
+
+- Upload the folder as an HTML5 game; `index.html` is the entry point. Keep
+  `ONLINE_API` empty unless the server is deployed with
+  `ALLOWED_ORIGINS=https://crazygames.com,https://*.crazygames.com`.
+- Test locally with `?portal=crazygames` (loads the real SDK) and check:
+  loading events at boot, gameplay start/stop around rounds and battles,
+  rewarded ×2 buttons only after a full video, break ads only between rounds,
+  mute setting respected, cloud save restoring on a second browser.
+- Rewarded videos are always optional and only exist where the SDK says an ad
+  can be shown; the game never asks for money.
+
+## The first minute (new players)
+
+New players skip the menu and get a quick, skippable guided start
+(`src/scenes/onboarding.js`, state in `src/onboarding.js`):
+
+1. **"Hi! I'm you!"** — pick a skin tone and a hairstyle (2 taps).
+2. **Welcome gift** — open a present and pick a free dress (shown on
+   mini versions of your character), then wear it.
+3. **Runway debut** — tap the sparkles to fill the WOW meter (the crowd warms
+   up on its own too, so nobody can lose), the judges hold up 9+ cards,
+   *YOU WIN!*, +250 coins and the first level-up.
+4. **Go shopping!** — opens the Wardrobe directly on an affordable
+   accessory. A pointing hand guides the player through trying it on and
+   buying it. Confetti celebrates the first purchase.
+
+The daily reward and every other home-screen popup wait until the guided
+start is finished. After Skip or a first purchase, automatic popups wait for
+the first completed round or a new session. Daily gifts remain available from
+the home screen (`registerPopupHold` in `src/features.js`). Saves that
+already have progress never see it.
+
+## For developers: plugging in a feature
+
+- `src/plugins.js` imports every feature module once (one line each).
+- `src/features.js`: `registerSideButton`, `registerMenuPopup`,
+  `registerFeatureInit`, `registerPopupHold`.
+- `src/goals.js`: `registerGoal({ id, check() })` returns
+  `{ score, title, sub, icon, color, progress, go(scene) }` for the home
+  screen's next-goal banner (urgency bands are documented in the file).
+- `src/events.js`: `on(evt, fn)` / `emit(evt, data)`; every event any feature
+  emits is listed in its header (coins, items, rounds, battles, capsules,
+  pass, league, boutique, pets, sharing, onboarding, ads).
+- `src/save.js`: `ext(key, defaults)` for a feature's own save namespace,
+  `earnCoins(n, { source })`, `spendCoins(n)`, `ownItem(id, source)`,
+  `persist()`.
+- UI kit: `src/ui.js` (`makeButton`, `makePanel`, `iconButton`, `makeIcon`,
+  `textStyle`, `PALETTE`), `src/effects.js`, `src/tween.js`, `src/toast.js`
+  (`toast()`, `holdToasts()` around big reveals), `src/sound.js` (`Sfx`),
+  `src/theme.js` (`isNight`, `nite`).
 
 ## Tech notes
 

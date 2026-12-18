@@ -1,0 +1,12 @@
+// Every plug-in feature module is imported here, once, for its side effects
+// (each one calls registerSideButton / registerMenuPopup / registerFeatureInit
+// from src/features.js). Add one import line per feature.
+import './onboarding.js'; // first-session flow guides (home + wardrobe), popup hold
+import './battle/plugin.js'; // Style Battle: one-time "new mode" invite
+import './capsule.js'; // Glam Capsule machine: side button (free capsule timer), news popup
+import './pass.js'; // Glam Pass: season track, Glam XP, weekly/daily quests, titles
+import './league.js'; // Weekly Style Leagues: 20-stylist groups, Glam Points, promotion/demotion, week results
+import './boutique.js'; // My Boutique (idle coins, welcome-back popup) + Pets (imports ./pets.js: companions, daily care)
+import './viral/plugin.js'; // Friends & Sharing: FRIENDS side button (look codes, challenge links, Photo Booth)
+import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-reward ribbon on the home Minigames card
+import './music.js'; // background music: soft synthesised music-box loop (Settings -> Music), paused in background tabs and during ads

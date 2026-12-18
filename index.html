@@ -6,7 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8fc7" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff5f9e'/%3E%3Cpath fill='white' d='M16 2Q18 14 30 16Q18 18 16 30Q14 18 2 16Q14 14 16 2'/%3E%3C/svg%3E" />
   <title>Glitter &amp; Glam — Dress Up!</title>
+  <meta name="claude:search" content="Glitter &amp; Glam is a girly dress-up game built with PixiJS. Dress for a surprise theme in Style Battles against 7 rival stylists, play six arcade minigames to earn coins, collect sparkly outfits, capsule-machine exclusives and season-pass pieces, adopt pets, run a boutique, climb weekly style leagues and challenge friends with a link. Similar to Dress to Impress or Miss Fashion.">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -19,17 +21,26 @@
       -webkit-tap-highlight-color: transparent;
     }
     #game, #game canvas { width: 100%; height: 100%; display: block; }
-    /* Rounded, friendly font stack for PIXI.Text (registered as "GameFont"). */
+    /* Fredoka (SIL OFL, vendor/fonts): the rounded, friendly game font, bundled
+       so it looks the same on every device. Registered as "GameFont" for PIXI.Text:
+       light weights use Fredoka Medium, bold weights (600-900) Fredoka Bold. */
     @font-face {
       font-family: 'GameFont';
-      src: local('Comic Sans MS'), local('Chalkboard SE'), local('Comic Neue'), local('Arial Rounded MT Bold');
-      font-weight: normal;
+      src: url('vendor/fonts/fredoka-latin-500-normal.woff2') format('woff2');
+      font-weight: 100 599;
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'GameFont';
+      src: url('vendor/fonts/fredoka-latin-700-normal.woff2') format('woff2');
+      font-weight: 600 1000;
+      font-display: block;
     }
     #splash {
       position: fixed; inset: 0; z-index: 10;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       background: linear-gradient(#ffd9ec, #ffabd3);
-      font-family: 'Comic Sans MS', 'Chalkboard SE', 'Segoe UI', sans-serif;
+      font-family: 'GameFont', 'Comic Sans MS', 'Chalkboard SE', sans-serif;
       color: #c2447c;
       transition: opacity .5s;
     }
@@ -47,6 +58,17 @@
     <p>lacing up the sparkles…</p>
   </div>
   <div id="game"></div>
+  <script>
+    // If startup fails, say so on the splash instead of spinning forever.
+    window.__bootFail = function (msg) {
+      var s = document.getElementById('splash');
+      if (!s || s.classList.contains('hidden')) return;
+      var p = s.querySelector('p');
+      if (p) p.textContent = 'Oops, the game could not start (' + msg + '). Try reloading.';
+    };
+    window.addEventListener('error', function (e) { window.__bootFail((e && e.message) || 'script error'); });
+    window.addEventListener('unhandledrejection', function (e) { window.__bootFail(String(e && e.reason && e.reason.message || e && e.reason)); });
+  </script>
   <script src="vendor/pixi.min.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>

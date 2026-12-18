@@ -164,15 +164,18 @@ export class RhythmScene extends MinigameScene {
     bestNote.judged = true;
     const gp = { x: this.laneX[i], y: this.hitY };
     let pts, label, color;
-    if (bestDist < 26) {
+    // first round (warm-up): wider timing windows
+    const perfectWin = this.easy ? 34 : 26, goodWin = this.easy ? 64 : 55;
+    if (bestDist < perfectWin) {
       this.combo++;
       pts = 30; label = 'PERFECT'; color = 0xffe08a;
-      Sfx.perfect();
+      // rising-pitch streak note; every 10 a big "×20 COMBO!" + shake
+      if (!this.hitStreak(this.combo, { every: 10, word: 'COMBO', shakePower: 4 })) Sfx.sparkle();
       sparkleBurst(gp.x, gp.y, { n: 14, colors: [0xffe08a, 0xffffff, LANES[i].color] });
-    } else if (bestDist < 55) {
+    } else if (bestDist < goodWin) {
       this.combo++;
       pts = 15; label = 'good'; color = 0xbef0d8;
-      Sfx.good();
+      this.hitStreak(this.combo, { every: 10, word: 'COMBO', shakePower: 4 });
       sparkleBurst(gp.x, gp.y, { n: 7 });
     } else {
       this.combo = 0;
@@ -199,11 +202,11 @@ export class RhythmScene extends MinigameScene {
       floatText(this.W / 2, this.H * 0.4, lvl >= 7 ? 'MAX SPEED!' : 'Speed up!', { size: 34, fill: 0xffe08a, stroke: 0x5a1f3c, dur: 1000 });
       tween(this.speedText.scale, { x: 1.5, y: 1.5 }, 160, { onDone: () => tween(this.speedText.scale, { x: 1, y: 1 }, 260) });
     }
-    const u = (lvl - 1) / 6; // 0..1
-    this.travelMs = 1900 - u * 1000;          // charms fall almost twice as fast by the end
+    const u = (lvl - 1) / 6 * (this.easy ? 0.75 : 1); // 0..1 (warm-up round tops out gentler)
+    this.travelMs = 1900 - u * 1000 + (this.easy ? 250 : 0); // charms fall almost twice as fast by the end
     if (this.spawnT <= 0) {
       this.spawn();
-      this.spawnT = (920 - u * 560) * rand(0.8, 1.2); // and arrive more than twice as often
+      this.spawnT = (920 - u * 560) * rand(0.8, 1.2) * (this.easy ? 1.15 : 1); // and arrive more than twice as often
     }
     for (let i = this.notes.length - 1; i >= 0; i--) {
       const n = this.notes[i];

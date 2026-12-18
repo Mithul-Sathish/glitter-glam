@@ -4,7 +4,7 @@
 
 import { G } from './game.js';
 import { save, persist, earnCoins, ownItem, isOwned, level, todayStats } from './save.js';
-import { ITEMS, byId, DYES, isMythic } from './items.js';
+import { ITEMS, byId, DYES, isMythic, isCapsule } from './items.js';
 import { GAME_NAMES } from './mythic.js';
 import { makePanel, makeButton, makeIcon, iconButton, textStyle, PALETTE } from './ui.js';
 import { confetti, coinFly, sparkleBurst, floatText } from './effects.js';
@@ -28,11 +28,19 @@ function dayGap(fromStr, toStr) {
 
 export function dailyState() {
   const today = todayStr();
-  const gap = dayGap(save.daily.last, today);
+  let gap = dayGap(save.daily.last, today);
+  if (gap < -2) {
+    // the last claim is dated well in the future (a clock that was wrong and got
+    // fixed): re-anchor to today so she can claim again tomorrow, streak kept
+    save.daily.last = today;
+    persist();
+    gap = 0;
+  }
   const alive = gap <= 2; // 1-day grace
   return {
     today,
-    claimable: gap !== 0,
+    // (gap < 0: the clock was turned back; no extra claims until it catches up)
+    claimable: gap > 0,
     streak: alive ? save.daily.streak || 0 : 0,          // streak as it stands right now
     nextStreak: alive ? (save.daily.streak || 0) + 1 : 1, // streak after claiming today
   };
@@ -49,10 +57,10 @@ export function claimDaily() {
   let coins = REWARDS[day - 1] + Math.min(10, level()) * 5;
   let gift = null;
   if (day === 7) {
-    const pool = ITEMS.filter((it) => !isMythic(it) && it.rar <= 3 && it.lvl <= level() + 1 && !isOwned(it.id));
-    if (pool.length) { gift = choice(pool); ownItem(gift.id); } else coins += 150;
+    const pool = ITEMS.filter((it) => !isMythic(it) && !isCapsule(it) && it.rar <= 3 && it.lvl <= level() + 1 && !isOwned(it.id));
+    if (pool.length) { gift = choice(pool); ownItem(gift.id, 'daily'); } else coins += 150;
   }
-  earnCoins(coins, { countToday: false });
+  earnCoins(coins, { countToday: false, source: 'daily' });
   persist();
   return { day, coins, gift, streak: save.daily.streak };
 }
@@ -130,7 +138,7 @@ export function claimChallenge(id) {
   save.challenge.done.push(id);
   save.challengesDone = (save.challengesDone || 0) + 1;
   const bonus = save.challenge.done.length === list.length ? ALL_DONE_BONUS : 0;
-  earnCoins(c.coins + bonus, { countToday: false });
+  earnCoins(c.coins + bonus, { countToday: false, source: 'daily' });
   persist();
   return { coins: c.coins, bonus };
 }
@@ -155,40 +163,54 @@ export function openDailyPanel(scene, onClose) {
   dim.eventMode = 'static';
   ov.addChild(dim);
 
-  const pw = Math.min(430, W - 20);
-  const ph = 520;
+  // Short landscape screens have room for two columns. Keep the buttons
+  // at touch size instead of shrinking the entire portrait panel to fit.
+  const split = H < 536 && W >= 568;
+  const pw = Math.min(430, (W - 20) / (split ? 2 : 1));
+  const ph = split ? 300 : 520;
   const box = new PIXI.Container();
   box.position.set(W / 2, H / 2);
   ov.addChild(box);
   const fit = Math.min(1, (H - 16) / ph);
 
   const close = () => {
-    if (ov.destroyed) return;
+    if (ov.destroyed || !box.interactiveChildren) return;
+    box.interactiveChildren = false;
     tween(ov, { alpha: 0 }, 180, { onDone: () => { if (!ov.destroyed) ov.destroy({ children: true }); if (onClose) onClose(); } });
   };
 
   const render = () => {
     box.removeChildren().forEach((c) => c.destroy({ children: true }));
-    box.addChild(makePanel(pw, ph, { border: PALETTE.gold }));
+    box.addChild(makePanel(split ? pw * 2 : pw, ph, { border: PALETTE.gold }));
+    const rewards = new PIXI.Container();
+    const challenges = new PIXI.Container();
+    if (split) {
+      rewards.position.set(-pw / 2, 24);
+      challenges.x = pw / 2;
+    }
+    box.addChild(rewards, challenges);
     const st = dailyState();
     const top = -ph / 2;
 
     // ---- streak header ----
     const flame = makeIcon('flame', 44);
     flame.position.set(-pw / 2 + 42, top + 44);
-    box.addChild(flame);
+    rewards.addChild(flame);
     const shown = st.claimable ? st.nextStreak : st.streak;
     const t = new PIXI.Text(`Day ${shown} streak`, textStyle(26, PALETTE.pink, 0xffffff, 0));
     t.anchor.set(0, 0.5);
     t.position.set(-pw / 2 + 72, top + 36);
-    box.addChild(t);
-    const sub = new PIXI.Text(`Best: ${save.daily.best || 0} days  •  miss one day and it survives`, { ...textStyle(12, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
+    const headerRoom = pw - (split ? 84 : 130);
+    if (t.width > headerRoom) t.scale.set(headerRoom / t.width);
+    rewards.addChild(t);
+    const best = Math.max(save.daily.best || 0, shown || 0);
+    const sub = new PIXI.Text(`Best: ${best} day${best === 1 ? '' : 's'}  •  miss one day and it survives`, { ...textStyle(12, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
     sub.anchor.set(0, 0.5);
     sub.position.set(-pw / 2 + 72, top + 60);
-    if (sub.width > pw - 130) sub.scale.set((pw - 130) / sub.width);
-    box.addChild(sub);
-    const x = iconButton('close', 40, 0xb9a8b8, close);
-    x.position.set(pw / 2 - 30, top + 30);
+    if (sub.width > headerRoom) sub.scale.set(headerRoom / sub.width);
+    rewards.addChild(sub);
+    const x = iconButton('close', 44, 0xb9a8b8, close);
+    x.position.set((split ? pw : pw / 2) - 32, top + 32);
     box.addChild(x);
 
     // ---- 7-day strip ----
@@ -206,18 +228,18 @@ export function openDailyPanel(scene, onClose) {
       g.lineStyle({ width: isToday ? 3 : 2, color: past ? 0x46c791 : isToday ? PALETTE.gold : 0xe3c8dc });
       g.drawRoundedRect(cx - cellW / 2 + 3, cy - 38, cellW - 6, 76, 12);
       g.lineStyle(0);
-      box.addChild(g);
+      rewards.addChild(g);
       const dl = new PIXI.Text('Day ' + (i + 1), { ...textStyle(11, PALETTE.text, 0xffffff, 0), fontWeight: '800' });
       dl.anchor.set(0.5);
       dl.position.set(cx, cy - 26);
-      box.addChild(dl);
+      rewards.addChild(dl);
       const ic = makeIcon(past ? 'check' : i === 6 ? 'gift' : 'coin', 24);
       ic.position.set(cx, cy);
-      box.addChild(ic);
+      rewards.addChild(ic);
       const rl = new PIXI.Text(i === 6 ? 'Gift!' : '+' + REWARDS[i], { ...textStyle(12, past ? 0x2f9e57 : 0xc78a00, 0xffffff, 0), fontWeight: '800' });
       rl.anchor.set(0.5);
       rl.position.set(cx, cy + 25);
-      box.addChild(rl);
+      rewards.addChild(rl);
     }
 
     // ---- claim button ----
@@ -237,24 +259,25 @@ export function openDailyPanel(scene, onClose) {
         },
       });
       btn.position.set(0, top + 198);
-      box.addChild(btn);
+      rewards.addChild(btn);
       tween(btn.scale, { x: 1.05, y: 1.05 }, 600, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
     } else {
       const done = new PIXI.Text('Claimed today — come back tomorrow!', textStyle(16, 0x2f9e57, 0xffffff, 0));
       done.anchor.set(0.5);
       done.position.set(0, top + 198);
       if (done.width > pw - 30) done.scale.set((pw - 30) / done.width);
-      box.addChild(done);
+      rewards.addChild(done);
     }
 
     // ---- challenges ----
     const ch = new PIXI.Text('DAILY CHALLENGES', { ...textStyle(15, PALETTE.purple, 0xffffff, 0), letterSpacing: 2 });
     ch.anchor.set(0.5);
-    ch.position.set(0, top + 250);
-    box.addChild(ch);
+    ch.position.set(split ? -20 : 0, top + (split ? 32 : 250));
+    if (split && ch.width > pw - 90) ch.scale.set((pw - 90) / ch.width);
+    challenges.addChild(ch);
     const list = todaysChallenges();
     list.forEach((c, i) => {
-      const y = top + 300 + i * 66;
+      const y = top + (split ? 88 : 300) + i * 66;
       const rw = pw - 36;
       const g = new PIXI.Graphics();
       g.beginFill(c.claimed ? 0xe9f8ef : 0xfdf3f9);
@@ -263,13 +286,14 @@ export function openDailyPanel(scene, onClose) {
       g.lineStyle({ width: 2, color: c.claimed ? 0x46c791 : 0xf0c4de });
       g.drawRoundedRect(-rw / 2, y - 28, rw, 56, 16);
       g.lineStyle(0);
-      box.addChild(g);
+      challenges.addChild(g);
       const name = new PIXI.Text(c.text, { ...textStyle(15, PALETTE.text, 0xffffff, 0), fontWeight: '800' });
       name.anchor.set(0, 0.5);
       name.position.set(-rw / 2 + 14, y - 10);
-      const room = rw - 150;
+      const buttonW = Math.min(104, rw * 0.34);
+      const room = rw - buttonW - 36;
       if (name.width > room) name.scale.set(room / name.width);
-      box.addChild(name);
+      challenges.addChild(name);
       // progress bar
       const bw = room;
       const bg = new PIXI.Graphics();
@@ -279,19 +303,18 @@ export function openDailyPanel(scene, onClose) {
       bg.beginFill(c.done ? 0x46c791 : PALETTE.pink);
       bg.drawRoundedRect(-rw / 2 + 14, y + 6, Math.max(10, bw * (c.have / c.need)), 10, 5);
       bg.endFill();
-      box.addChild(bg);
+      challenges.addChild(bg);
       const pt = new PIXI.Text(c.outfit ? (c.done ? 'wearing it!' : 'change in Wardrobe') : `${fmt(c.have)} / ${fmt(c.need)}`, { ...textStyle(10, 0xa08aa8, 0xffffff, 0), fontWeight: '800' });
       pt.anchor.set(1, 0.5);
-      pt.position.set(-rw / 2 + 14 + bw, y - 22 + 44);
-      pt.y = y + 23;
-      box.addChild(pt);
+      pt.position.set(-rw / 2 + 14 + bw, y + 22);
+      challenges.addChild(pt);
       if (c.claimed) {
         const ok = makeIcon('check', 30);
-        ok.position.set(rw / 2 - 60, y);
-        box.addChild(ok);
+        ok.position.set(rw / 2 - 12 - buttonW / 2, y);
+        challenges.addChild(ok);
       } else if (c.done) {
         const b = makeButton(`+${c.coins}`, {
-          w: 104, h: 42, color: PALETTE.mint, fontSize: 18, icon: 'coin',
+          w: buttonW, h: 44, color: PALETTE.mint, fontSize: 18, icon: 'coin',
           onTap: () => {
             const res = claimChallenge(c.id);
             if (!res) return;
@@ -304,8 +327,8 @@ export function openDailyPanel(scene, onClose) {
             render();
           },
         });
-        b.position.set(rw / 2 - 64, y);
-        box.addChild(b);
+        b.position.set(rw / 2 - 12 - buttonW / 2, y);
+        challenges.addChild(b);
       } else {
         const rc = new PIXI.Container();
         const ci = makeIcon('coin', 22);
@@ -314,15 +337,16 @@ export function openDailyPanel(scene, onClose) {
         rt.anchor.set(0, 0.5);
         rt.x = 16;
         rc.addChild(rt);
-        rc.position.set(rw / 2 - 96, y);
-        box.addChild(rc);
+        rc.position.set(rw / 2 - 12 - buttonW / 2 - 24, y);
+        challenges.addChild(rc);
       }
     });
     const allDone = list.every((c) => c.claimed);
     const foot = new PIXI.Text(allDone ? 'All done today! New challenges tomorrow.' : `Finish all three for a +${ALL_DONE_BONUS} bonus`, { ...textStyle(13, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
     foot.anchor.set(0.5);
     foot.position.set(0, top + ph - 22);
-    box.addChild(foot);
+    if (foot.width > pw - 30) foot.scale.set((pw - 30) / foot.width);
+    challenges.addChild(foot);
   };
 
   render();

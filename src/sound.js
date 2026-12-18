@@ -6,24 +6,52 @@ let enabled = true;
 export function setSoundEnabled(v) { enabled = v; }
 export function soundEnabled() { return enabled; }
 
+// Temporary mutes that don't touch the player's own sound setting: an ad is
+// playing, the portal asked for silence... Each reason is lifted on its own.
+const holds = new Set();
+export function setMuted(reason, on) { if (on) holds.add(reason); else holds.delete(reason); }
+const audible = () => enabled && holds.size === 0;
+// Background music (src/music.js) shares the context and has its own on/off
+// setting, but obeys the same temporary mutes (ad playing, portal settings).
+/** True when no temporary mute is active (no ad playing, portal allows audio). */
+export function isAudible() { return holds.size === 0; }
+/** The shared AudioContext, or null before the first user gesture created it. */
+export function audioContext() { return ctx; }
+
 function ac() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) ctx = new AC();
   }
-  if (ctx && ctx.state === 'suspended') ctx.resume();
+  if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) resumeCtx();
   return ctx;
 }
 
-// Unlock audio on first user gesture (mobile requirement).
+function resumeCtx() {
+  try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* old webkit */ }
+}
+
+// Unlock audio on a user gesture (mobile requirement). iOS only counts some
+// events as gestures (touchend / click, not always pointerdown), and a phone
+// call or tab switch can suspend the context again, so keep listening until
+// the context is actually running and resume it when the tab comes back.
 export function initSound() {
-  const unlock = () => { ac(); window.removeEventListener('pointerdown', unlock); };
-  window.addEventListener('pointerdown', unlock);
+  const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  const unlock = () => {
+    const c = ac();
+    if (c && c.state === 'running') evs.forEach((e) => window.removeEventListener(e, unlock, true));
+  };
+  evs.forEach((e) => window.addEventListener(e, unlock, true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !ctx || ctx.state === 'running') return;
+    resumeCtx();
+    evs.forEach((e) => window.addEventListener(e, unlock, true)); // in case resume needs a fresh gesture
+  });
 }
 
 function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) {
   const c = ac();
-  if (!c || !enabled) return;
+  if (!c || !audible()) return;
   const t0 = c.currentTime + when;
   const o = c.createOscillator();
   const g = c.createGain();
@@ -40,7 +68,7 @@ function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) 
 
 function noise(dur = 0.15, vol = 0.08, when = 0) {
   const c = ac();
-  if (!c || !enabled) return;
+  if (!c || !audible()) return;
   const t0 = c.currentTime + when;
   const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
   const data = buf.getChannelData(0);
@@ -52,6 +80,13 @@ function noise(dur = 0.15, vol = 0.08, when = 0) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(g).connect(c.destination);
   src.start(t0);
+}
+
+// Streak pitch: climbs a major scale from C5, two octaves at most.
+const SCALE = [0, 2, 4, 5, 7, 9, 11];
+function comboFreq(n) {
+  const k = Math.max(0, Math.min(14, (n | 0) - 1));
+  return 523.25 * Math.pow(2, (Math.floor(k / 7) * 12 + SCALE[k % 7]) / 12);
 }
 
 export const Sfx = {
@@ -79,4 +114,41 @@ export const Sfx = {
   tick() { tone(880, 0.04, 'sine', 0.05); },
   countdown() { tone(660, 0.12, 'sine', 0.12); },
   go() { tone(990, 0.3, 'triangle', 0.15); },
+  // Style Battle
+  reel() { tone(1200, 0.03, 'square', 0.035); },
+  shutter() { noise(0.04, 0.07); tone(2400, 0.03, 'square', 0.025, 0.01); },
+  urgent() { tone(988, 0.07, 'square', 0.07); tone(988, 0.07, 'square', 0.06, 0.12); },
+  cheer() {
+    for (let i = 0; i < 6; i++) noise(0.08, 0.06 + Math.random() * 0.05, i * 0.07 + Math.random() * 0.03);
+    tone(880, 0.12, 'triangle', 0.06, 0.05, 220); tone(1175, 0.16, 'triangle', 0.05, 0.16, 200);
+  },
+  drumroll(sec = 1.2) {
+    const n = Math.round(sec / 0.06);
+    for (let i = 0; i < n; i++) tone(140, 0.06, 'sine', 0.05 + 0.1 * (i / n), i * 0.06, -40);
+    tone(110, 0.35, 'sine', 0.22, sec, -50); noise(0.2, 0.12, sec);
+  },
+  star(i) { tone([659, 784, 988, 1175, 1568][Math.max(0, Math.min(4, i))], 0.14, 'triangle', 0.12); },
+  // Glam Capsule machine
+  crank() { for (let i = 0; i < 6; i++) { tone(320 + i * 40, 0.05, 'square', 0.04, i * 0.09); noise(0.03, 0.04, i * 0.09); } },
+  plop() { tone(260, 0.16, 'sine', 0.18, 0, -120); tone(180, 0.12, 'triangle', 0.1, 0.12, -60); },
+  wobble() { tone(520, 0.08, 'triangle', 0.1, 0, 160); noise(0.05, 0.05); },
+  rarityUp(i) { const b = [659, 880, 1175][Math.max(0, Math.min(2, i))]; tone(b, 0.12, 'triangle', 0.13); tone(b * 1.26, 0.12, 'triangle', 0.12, 0.08); tone(b * 1.5, 0.22, 'triangle', 0.12, 0.16); },
+  crack() { noise(0.12, 0.14); tone(1400, 0.08, 'square', 0.05, 0, -600); tone(880, 0.25, 'triangle', 0.1, 0.06, 440); },
+  legendary() {
+    const seq = [523, 659, 784, 1047, 1319, 1568, 2093];
+    seq.forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.08));
+    tone(1047, 0.8, 'sine', 0.1, 0.6); tone(1319, 0.8, 'sine', 0.08, 0.6); tone(1568, 0.9, 'sine', 0.08, 0.6);
+  },
+  // My Boutique + Pets
+  ding() { tone(1568, 0.5, 'sine', 0.07); tone(2093, 0.6, 'sine', 0.04, 0.02); },
+  register() { noise(0.05, 0.08); tone(420, 0.05, 'square', 0.05, 0.04); tone(1568, 0.45, 'sine', 0.11, 0.1); tone(2093, 0.5, 'sine', 0.06, 0.12); },
+  munch() { for (let i = 0; i < 3; i++) { noise(0.05, 0.07, i * 0.13); tone(300 + i * 30, 0.05, 'triangle', 0.06, i * 0.13); } },
+  petHappy() { tone(880, 0.08, 'sine', 0.11, 0, 300); tone(1175, 0.1, 'sine', 0.1, 0.09, 300); },
+  // Minigame streaks (src/juice.js): each hit rings a note higher; milestones arpeggiate
+  combo(n) { const f = comboFreq(n); tone(f, 0.09, 'triangle', 0.13, 0, f * 0.06); tone(f * 2, 0.07, 'sine', 0.045, 0.03); },
+  milestone(k = 1) {
+    const f = comboFreq(3 + Math.min(4, k) * 2);
+    [1, 1.26, 1.5, 2].forEach((m, i) => tone(f * m, 0.13, 'triangle', 0.11, i * 0.05));
+    noise(0.05, 0.035);
+  },
 };
