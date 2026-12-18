@@ -15,7 +15,12 @@
 
 import { G } from './game.js';
 import { save } from './save.js';
-import { createCharacter } from './character.js';
+import { createCharacter, FIG_SCALE, FIG_Y } from './character.js';
+import { SKINS } from './items.js';
+import { legData, legShape } from './charbody.js';
+import { footSkins } from './chardress.js';
+import { drawShoes } from './characc.js';
+import { beginClips, finalizeClips, getInkLW, group, setInkLW, skinPal } from './charink.js';
 import { tween } from './tween.js';
 
 // Crop circles in character units (feet at y = 0, head centre near y = -384,
@@ -74,13 +79,38 @@ function outfitFor(it) {
   return eq;
 }
 
+// The shoe crop ends well below both knees. Use the same leg silhouettes,
+// bare feet and shoe renderer without building the rest of a character.
+function shoePreview(it, skin) {
+  const root = new PIXI.Container();
+  const fig = new PIXI.Container();
+  fig.y = FIG_Y;
+  fig.scale.set(FIG_SCALE);
+  root.addChild(fig);
+  const prevInk = getInkLW();
+  try {
+    setInkLW(1.3);
+    beginClips();
+    const sp = skinPal(SKINS[((skin % SKINS.length) + SKINS.length) % SKINS.length]);
+    const legs = [legData(1), legData(-1)];
+    const shapes = legs.map(leg => legShape(leg));
+    if (it.p.style !== 'boot') shapes.push(...footSkins(legs));
+    group(fig, shapes, sp.base, sp.line, 1.45, 1.1);
+    drawShoes(fig, it.p, legs, sp, it.id);
+    finalizeClips();
+    return root;
+  } finally {
+    setInkLW(prevInk);
+  }
+}
+
 function render(it) {
   const skin = save.skin || 0;
   const key = `${it.id}|${skin}`;
   const hit = cached(key);
   if (hit) return hit;
   const look = { ...(save.look || {}), hairDye: 0 }; // shop pictures show the piece's own colours
-  const ch = createCharacter(outfitFor(it), skin, { look });
+  const ch = it.cat === 'shoes' ? shoePreview(it, skin) : createCharacter(outfitFor(it), skin, { look });
   const [cx, cy, r] = (it.p && it.p.style === 'wand' && BOX.wand) || BOX[it.cat] || BOX.special;
   const wrap = new PIXI.Container();
   const mask = new PIXI.Graphics();

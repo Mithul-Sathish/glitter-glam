@@ -5,6 +5,7 @@
 //   'coins:earned'  { n, source }               any coins added through earnCoins()
 //   'coins:spent'   { n }
 //   'item:got'      { id, source }              'shop' | 'daily' | 'capsule' | 'pass' | ...
+//   'cover:quest'  { index, items, coins }      first clear of an issue's three looks
 //   'cover:saved'  { id, first }                magazine issue saved or restyled
 //   'game:end'      { gameId, score, coins, isRecord }   a minigame round finished
 //   'show:end'      { rating, place, won, field, theme }  a fashion show finished

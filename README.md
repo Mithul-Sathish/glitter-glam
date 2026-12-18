@@ -61,6 +61,11 @@ mode cards underneath (`src/scenes/menu.js`):
   then tap the cover to switch poses. Saving an issue for the first time
   earns 35 coins. You can revisit or restyle any saved cover for free.
   The album stores your portrait and choices separately from your wardrobe.
+- **Cover Quest** opens from any saved cover. Study and recreate three
+  randomized outfits, with free peeks and no timer. Each issue awards a
+  wardrobe piece on its first clear. Finish all six to earn Fairy Wings.
+  Already own a prize? You receive 35 coins for it. Wear the new pieces
+  straight from the result screen or keep them for later.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
 - **Music** (`src/music.js`): an original 48-bar disco track with syncopated

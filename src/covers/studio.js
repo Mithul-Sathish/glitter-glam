@@ -1,11 +1,12 @@
 import { G } from '../game.js';
-import { save } from '../save.js';
+import { save, equip } from '../save.js';
 import { byId } from '../items.js';
 import { Sfx } from '../sound.js';
 import { confetti, sparkleBurst } from '../effects.js';
 import { gameplayStart, gameplayStop, happytime } from '../portal.js';
 import { itemThumb } from '../thumbs.js';
-import { characterAtHeight } from '../character.js';
+import { previewLook } from '../lookpreview.js';
+import { prizes, cleared, complete, targets } from './quest.js';
 import { makeBackground, staticBackdrop, textStyle, makeButton, iconButton, makeIcon } from '../ui.js';
 import { MenuScene } from '../scenes/menu.js';
 import { coverArt } from '../coverart.js';
@@ -81,7 +82,8 @@ export class CoverScene {
     label(c, 'C O V E R   S T A R    /    0' + (index+1), 160, 63, 12, 0xffffff, issue.ink, 3);
     this.modelLayer = put(c, new PIXI.Container(), 160, 359);
     this.modelLayer.addChild(new PIXI.Graphics().beginFill(issue.ink, 0.22).drawEllipse(0, 0, 62, 8).endFill());
-    this.model = null;
+    this.models = new PIXI.Container();
+    this.modelLayer.addChild(this.models);
     this.preview();
     label(c, issue.title, 160, 376, 27, 0xffffff, issue.ink, 5);
     c.eventMode = this.editing ? 'static' : 'none';
@@ -94,6 +96,7 @@ export class CoverScene {
       Sfx.pop();
     });
 
+    if (this.params.quest) return this.questPanel();
     p.addChild(new PIXI.Graphics().beginFill(0xffffff, 0.88).drawRoundedRect(6, 8, 348, 414, 28).endFill());
     const count = issues.filter(i => album()[i.id]).length;
     label(p, 'Cover Star', 99, 39, 27, issue.ink);
@@ -115,15 +118,12 @@ export class CoverScene {
     else this.result(count, earned);
   }
 
-  preview() {
-    const { picks, pose, skin, look } = this.page;
+  preview(picks = this.page.picks) {
+    const { pose, skin, look } = this.page;
     const eq = { shoes: this.issue.shoes };
     categories.forEach((cat, i) => { eq[cat] = picks[i] || (cat === 'hat' ? null : save.eq[cat]); });
-    this.model?.destroy({ children: true });
-    this.model = characterAtHeight(eq, skin ?? save.skin, 322, {
-      pose: poses[pose], look: { ...(look ?? save.look), hairDye: 0 },
-    });
-    this.modelLayer.addChild(this.model);
+    this.model = previewLook(this.models, eq, skin ?? save.skin, 322,
+      { ...(look ?? save.look), hairDye: 0 }, poses[pose]);
   }
 
   editor(saved) {
@@ -156,23 +156,7 @@ export class CoverScene {
       }), saved ? 233 : 180, 381);
       button.count = n;
     };
-    this.issue.rows.forEach((row, r) => {
-      const y = 184 + r*67;
-      label(p, ['Dress', 'Hair', 'Extra'][r], 52, y, 17, this.issue.ink);
-      row.forEach((id, col) => {
-        const cell = tile(p, 132 + col*84, y, 80, 64, () => {
-          if (picks[r] === id) return;
-          picks[r] = id;
-          this.preview();
-          refresh();
-          Sfx.tap();
-          const pt = G.pt(cell.getGlobalPosition());
-          sparkleBurst(pt.x, pt.y, { n: 5, power: 0.45 });
-        });
-        rings.push([cell, r, id]);
-        cell.addChild(itemThumb(byId[id], 54, () => makeIcon(['dress','hair','bow'][r], 32)));
-      });
-    });
+    this.grid(picks, refresh, rings);
     if (saved) put(p, makeButton('Cancel', { w: 96, h: 48, fontSize: 16, color: 0x9364c3, onTap: () => {
       delete this.params.drafts[this.params.index];
       this.show();
@@ -180,11 +164,42 @@ export class CoverScene {
     refresh();
   }
 
+  grid(picks, refresh, rings) {
+    const p = this.panel;
+    this.issue.rows.forEach((row, r) => {
+      const y = 184 + r*67;
+      label(p, ['Dress', 'Hair', 'Extra'][r], 52, y, 17, this.issue.ink);
+      row.forEach((id, col) => {
+        const cell = tile(p, 132 + col*84, y, 80, 64, () => {
+          if (picks[r] === id) return;
+          picks[r] = id;
+          this.preview(picks);
+          Sfx.tap();
+          const pt = G.pt(cell.getGlobalPosition());
+          refresh();
+          sparkleBurst(pt.x, pt.y, { n: 5, power: 0.45 });
+        });
+        rings.push([cell, r, id]);
+        cell.addChild(itemThumb(byId[id], 54, () => makeIcon(['dress','hair','bow'][r], 32)));
+      });
+    });
+  }
+
   result(count, earned) {
     const p = this.panel, index = this.params.index;
-    put(p, makeIcon('star', 58, 0xffbd32), 180, 169);
-    label(p, count === issues.length ? 'Collection complete!' : 'In your album!', 180, 221, 26, this.issue.ink);
-    label(p, earned ? '+' + reward + ' coins for this cover' : 'Pick an issue above to view it', 180, 255, 17);
+    const done = cleared(index);
+    const quest = makeButton(done ? 'Replay quest' : 'Cover Quest', {
+      w: 267, h: 49, fontSize: 20, color: 0x168880, icon: done ? 'star' : 'gift',
+      onTap: () => {
+        this.params.quest = { rounds: targets(index), round: 0, picks: [], stage: 'study' };
+        gameplayStart();
+        this.questPanel();
+      },
+    });
+    put(p, quest, 180, 162);
+    label(p, done ? 'Quest complete!' : 'Match 3 looks to win a prize', 180, 211, 18, this.issue.ink);
+    label(p, count === issues.length ? 'Album complete!' : 'In your album!', 180, 238, 18);
+    label(p, earned ? '+' + reward + ' coins for this cover' : 'Pick an issue above to view it', 180, 260, 15);
     put(p, makeButton('Restyle', { w: 242, h: 48, fontSize: 20, color: 0x9951cf, onTap: () => {
       this.params.drafts[index] = structuredClone(this.page);
       this.show();
@@ -196,6 +211,117 @@ export class CoverScene {
         this.show();
       },
     }), 180, 378);
+  }
+
+  // Keep the cover and its live previews mounted through all three rounds.
+  // Only the controls change between studying, picking and checking.
+  questPanel() {
+    const { index, quest: q } = this.params;
+    const p = this.panel, ink = this.issue.ink;
+    for (const child of p.removeChildren()) child.destroy({ children: true });
+    p.addChild(new PIXI.Graphics().beginFill(0xffffff, 0.93).drawRoundedRect(6, 8, 348, 414, 28).endFill());
+    const exit = () => {
+      delete this.params.quest;
+      this.show();
+    };
+    const button = (title, x, y, w, color, onTap) =>
+      put(p, makeButton(title, { w, h: 49, color, onTap, fontSize: 18 }), x, y);
+    put(p, iconButton('close', 46, pink, exit), 320, 39);
+    label(p, 'Cover Quest', 121, 40, 29, ink);
+    const target = q.rounds[q.round];
+    const won = q.stage === 'won';
+    if (won) gameplayStop();
+    else gameplayStart();
+    this.preview(q.stage === 'pick' ? q.picks : target);
+    for (let i = 0; i < 3; i++) {
+      const earned = i < q.round || (i === q.round && (won || q.stage === 'matched'));
+      const x = 106 + 74*i;
+      if (i < 2) p.addChild(new PIXI.Graphics().beginFill(0xeed9f6).drawRect(x+16, 85, 42, 5).endFill());
+      put(p, makeIcon('star', 38, earned ? 0xffba19 : 0xe2cce6), x, 87);
+      if (!earned) label(p, String(i+1), x, 88, 16, ink);
+    }
+    const prize = byId[prizes[index]];
+    const tally = issues.filter((_, i) => cleared(i)).length;
+    const thumb = (item, x, y) => put(p, itemThumb(item, 76, () => makeIcon('gift', 52)), x, y);
+    if (won) {
+      const { items, coins, first } = q.result;
+      label(p, 'Three perfect looks!', 180, 143, 25, ink);
+      const icons = items.length ? items : [prize.id];
+      icons.forEach((id, i) => thumb(byId[id], 180 + (i-(icons.length-1)/2)*92, 207));
+      const prizesWon = items.map(id => byId[id].name);
+      if (coins) prizesWon.push('+' + coins + ' coins');
+      const text = label(p, first ? prizesWon.join(' + ') : 'Replay complete!', 180, 267, 19);
+      if (text.width > 306) text.scale.set(306/text.width);
+      label(p, tally === 6 ? 'All 6 quests complete!' : tally + '/6 quests toward Fairy Wings', 180, 300, 16, ink);
+      if (items.length) {
+        button('Album', 91, 367, 127, 0x9951cf, exit);
+        button(items.length === 1 ? 'Wear it' : 'Wear both', 247, 367, 161, pink, () => {
+          // Only the earned pieces leave the studio. Keep all other slots intact.
+          for (const id of items) equip(byId[id].cat, id);
+          Sfx.equip();
+          G.go(MenuScene);
+        });
+      } else button('Back to album', 180, 367, 258, pink, exit);
+      return;
+    }
+    if (q.stage === 'study' || q.stage === 'peek') {
+      const peek = q.stage === 'peek';
+      label(p, peek ? 'Take another look' : 'Remember this look', 180, 141, 24, ink);
+      label(p, 'Dress, hair and accessory', 180, 173, 18);
+      thumb(prize, 180, 227);
+      const prizeName = save.owned.includes(prize.id) ? reward + ' coins' : prize.name;
+      label(p, cleared(index) ? 'Free replay' : 'Win ' + prizeName, 180, 284, 19, ink);
+      label(p, 'Peek anytime for free', 180, 311, 15);
+      button(peek ? 'Keep matching' : 'I’m ready!', 180, 372, 258, pink, () => {
+        q.stage = 'pick';
+        this.questPanel();
+      });
+      return;
+    }
+    if (q.stage === 'matched') {
+      label(p, 'Perfect match!', 180, 166, 30, ink);
+      put(p, makeIcon('heart', 75, pink), 180, 238);
+      label(p, (q.round+1) + ' of 3 looks matched', 180, 305, 18);
+      button('Next look', 180, 372, 258, pink, () => {
+        q.round++;
+        q.picks = [];
+        q.stage = 'study';
+        this.questPanel();
+      });
+      return;
+    }
+
+    const status = label(p, 'Recreate the look', 180, 134, 17, ink);
+    const rings = [];
+    const refresh = () => {
+      const full = q.picks.filter(Boolean).length === 3;
+      const matches = q.picks.filter((id,i) => id === target[i]).length;
+      const missing = ['dress', 'hair', 'extra'].filter((_, i) => q.picks[i] !== target[i]);
+      status.text = full ? 'Try again · ' + missing.join(', ') : 'Pick one item in each row';
+      for (const [g, row, id] of rings) {
+        const chosen = q.picks[row] === id;
+        const correct = full && q.picks[row] === target[row];
+        const border = correct ? 0x098777 : full ? pink : ink;
+        g.clear().lineStyle(chosen ? 4 : 2, chosen ? border : 0xeadbf2)
+          .beginFill(chosen ? (correct ? 0xc8f9e8 : 0xffdaec) : 0xfffaff)
+          .drawRoundedRect(-37,-29,74,58,17).endFill();
+      }
+      if (matches !== 3) return;
+      if (q.round === 2) {
+        q.stage = 'won';
+        q.result = complete(index);
+        if (q.result.first && issues.every((_, i) => cleared(i))) happytime();
+        confetti(G.W, 32);
+      } else q.stage = 'matched';
+      Sfx.match();
+      this.questPanel();
+    };
+    this.grid(q.picks, refresh, rings);
+    button('Peek at look', 180, 381, 242, 0x9951cf, () => {
+      q.stage = 'peek';
+      this.questPanel();
+    });
+    refresh();
   }
 
   update(ms) { this.model.charUpdate(ms); }

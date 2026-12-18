@@ -4,8 +4,8 @@
 import { characterAtHeight } from './character.js';
 import { killTweensOf } from './tween.js';
 
-export function previewLook(layer, eq, skin, height, look) {
-  const key = JSON.stringify([eq, skin, height, look]);
+export function previewLook(layer, eq, skin, height, look, pose) {
+  const key = JSON.stringify([eq, skin, height, look, pose]);
   for (const item of layer.children) item.visible = false;
   let model = layer.children.find(item => item.previewKey === key);
   if (model) {
@@ -15,7 +15,7 @@ export function previewLook(layer, eq, skin, height, look) {
     layer.setChildIndex(model, layer.children.length - 1);
   } else {
     if (layer.children.length >= 4) layer.children[0].destroy({ children: true });
-    model = characterAtHeight(eq, skin, height, { look });
+    model = characterAtHeight(eq, skin, height, { look, pose });
     model.previewKey = key;
     layer.addChild(model);
   }

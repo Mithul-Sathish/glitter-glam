@@ -418,6 +418,7 @@ export class MenuScene {
     const night = isNight();
     const box = new PIXI.Container();
     const { left, right } = this.railItems();
+    this.pendingIcons = [];
     // the first-session guide points at the Wardrobe: no red dots competing with it
     const quiet = popupsHeld();
     for (const [side, list] of [[-1, left], [1, right]]) {
@@ -445,6 +446,7 @@ export class MenuScene {
         const b = iconButton(it.icon, R.size, it.color, it.onTap);
         b.position.set(x, y);
         b.railId = it.id;
+        if (G.app.renderer.type === PIXI.RENDERER_TYPE.CANVAS) this.pendingIcons.push(b);
         box.addChild(b);
         const t = new PIXI.Text(it.label, textStyle(11, 0xffffff, darken(it.color, 0.35), 3));
         t.anchor.set(0.5);
@@ -800,6 +802,18 @@ export class MenuScene {
   update(ms) {
     this.t += ms;
     const t = this.t;
+    // Cache one static button face per frame after the entrance animation.
+    // Pixi manages the texture lifetime. Scale pulses, badges and labels stay live.
+    if (t > 950 && this.pendingIcons.length) {
+      const b = this.pendingIcons.pop();
+      // Bitmap caching would make the corners tappable. Use iconButton's
+      // original round background in button-local coordinates for hit testing.
+      const face = b.children[0].geometry;
+      b.hitArea = { contains: (x, y) => face.containsPoint({ x, y }) };
+      b.interactiveChildren = false;
+      b.cacheAsBitmapResolution = 2;
+      b.cacheAsBitmap = true;
+    }
     if (this.title && !this.title.destroyed) {
       this.title.scale.set(1 + Math.sin(t / 650) * 0.018);
       this.title.rotation = Math.sin(t / 1600) * 0.01;
