@@ -1,987 +1,708 @@
-// Character DRESSES and SHOES in the flat-cute "sticker" style. Used by
-// src/character.js (buildDress / drawShoes / drawBareToes).
+// WEBTOON outfit: the 7 dress styles with every deco, sleeves, the default
+// camisole + shorts, bare-feet skin shapes and the shoes. World units (see the
+// frame notes at the top of src/character.js). Ported from the approved
+// prototype (scratchpad like/webtoon/proto.js).
 //
-// Every piece is drawn in the girl's own figure units (origin = ground between
-// the feet, y up is negative) on the anchors of charkit.js (GEO, NECK_Y, WAIST).
+// MATTE rule: cloth and shoes get one flat shade tone, never a white gloss.
 //
-// SKIRTS are parametric surfaces P(t, v) (STYLE.md §6.2): t in [0,1] runs left
-// to right, v in [0,1] from the waist (y -182, half-width 26) to the hem.
-//   x = (2t-1)·w(v) + cx(v)
-//   y = top + (hem-top)·v + sag·(1-(2t-1)²)·v² + panel scallop near the hem
-// The silhouette, folds (lines of constant t), satin streak, hem trims and
-// EVERY deco are placed in (t, v) and mapped through P, so patterns follow the
-// silhouette of every style and can never spill over the legs or past the hem.
-// No masks are used.
-//
-// buildDress(p) -> {
-//   front:  Container for the upper-body container (petticoat, skirt, bodice,
-//           waist band, collar / straps / neckline trims, bodice motifs),
-//   back:   Graphics or null, drawn BEHIND the legs with the upper body's
-//           transform (high-low back panel),
-//   skirt:  the skirt Container (pivot at the waist) for charUpdate's sway
-//           (ball / gown only, else null),
-//   long:   true when the hem hides the feet (ball, gown, mermaid) -> toe caps,
-//   sleeve(g, s, poseName): draws side s's sleeve / puff over that arm (call
-//           it after the arm, in the same layer as the arm).
-// }
-// drawShoes(p, toeCaps) -> Graphics (both feet; toe caps peeking in front of
-//   a long hem when toeCaps is true).
-// drawBareToes(skin) -> Graphics (bare toes in front of a long hem).
-//
-// Rules (STYLE.md §4): one shade + one highlight per shape, a tinted outline
-// (outlineOf, never black), outline width getLW() (small trims LW*0.75).
-// "Printed" decos have no outline; appliqués (roses, bows, pearls) do.
+// DRESS LAYERS (drawOutfit):
+//   L.skirtBack  back pieces behind the legs (highlow back tier, ball
+//                petticoat, tutu under-tulle) in a sway box pivoting at their top
+//   L.legShade   the skirt's cast shadow on the legs
+//   L.dress      bodice (+ tutu leotard) -> skirt sway box (skirt, folds, every
+//                print, hem trims) -> details (belts, bows, collars, sashes)
+// The two sway boxes shear about the waist (skew.x) so hems swish gently in the
+// idle animation: drawOutfit returns out.update(t) and character.js calls it.
+// Prints (decos) are flat, matte, placed in the skirt's (t, v) space with
+// deterministic jitter; band prints (rainbow, prism, galaxy, dragonscale, ice)
+// get a translucent fold shadow laid back over them so the skirt keeps its form.
 
-import { starPoints } from './util.js';
 import {
-  NECK_Y, WAIST, GEO, ARM_POSES,
-  M, ell, sym, rotPts,
-  shape, skinShape, stroke, polyline, sparkle, heart,
-  outlineOf, shadeOf, hiOf, skinHi, lum, mix, darken, lighten, getLW, hashStr,
-} from './charkit.js';
+  clamp, lerp, mix, shadeOf, capSat, lum, clothPal, closed, open, xf, move, ellipsePts, fillP, ink, group, clip, stroke, motif,
+} from './charink.js';
+import { TORSO, legShape, armShape, spAt, ARM_W } from './charbody.js';
 
-const WHITE = 0xffffff;
-const GOLD = 0xffd35c;
-const TOP = WAIST + 2; // -182 skirt top
-
-// ------------------------------------------------------------------ small helpers
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
-/** First colour that reads on the fabric (luminance gap), else a darker shade of it. */
-function ink(c1, prefs, gap = 0.2, fallback) {
-  for (const c of prefs) if (Math.abs(lum(c) - lum(c1)) >= gap) return c;
-  if (fallback !== undefined) return fallback;
-  return lum(c1) > 0.6 ? darken(c1, 0.32) : lighten(c1, 0.55);
-}
-const L = () => getLW();
-
-// ------------------------------------------------------------------ skirt surface
-function mermaidW(v) {
-  if (v < 0.2) return 26 + 11 * Math.sin((v / 0.2) * Math.PI / 2);   // waist -> hips (37)
-  if (v < 0.56) return 37 - 2 * ((v - 0.2) / 0.36);                    // fitted to the knee (35)
-  return 35 + 52 * Math.pow((v - 0.56) / 0.44, 1.7);                   // fin flare (87)
-}
-
-/** Skirt frames (STYLE.md §6.2). k = deco column growth (5 short, 8 long). */
-const SKIRTS = {
-  mini: { hem: -104, w: (v) => 26 + 42 * (1 - Math.pow(1 - v, 1.4)), sag: 6, panels: 8, amp: 2.5, folds: 5, rows: 3, k: 5 },
-  aline: { hem: -64, w: (v) => 26 + 58 * (1 - Math.pow(1 - v, 1.5)), sag: 8, panels: 7, amp: 4.5, folds: 3, rows: 4, k: 5 },
-  tutu: { hem: -128, w: (v) => 26 + 72 * (1 - Math.pow(1 - v, 2.4)), sag: 8, panels: 10, amp: 5.5, folds: 0, rows: 2, k: 6 },
-  ball: { hem: -18, w: (v) => 26 + 80 * (1 - Math.pow(1 - v, 2.3)), sag: 8, panels: 6, amp: 7, folds: 6, rows: 4, k: 7 },
-  gown: { hem: -8, w: (v) => 26 + 20 * v + 34 * v * v * v, sag: 5, panels: 5, amp: 3, folds: 4, rows: 4, k: 6 },
-  mermaid: { hem: -11, w: mermaidW, cx: (v) => 3 * smooth(v / 0.5), sag: 4, panels: 5, amp: 8, folds: 0, rows: 5, k: 6 },
-  // high-low front: short in the middle, the hem falls toward the sides (negative sag)
-  highlow: { hem: -46, w: (v) => 26 + 46 * (1 - Math.pow(1 - v, 1.5)), sag: -48, panels: 7, amp: 3.5, folds: 3, rows: 3, k: 5 },
-};
-const HIGHLOW_BACK = { hem: -10, w: (v) => 26 + 78 * (1 - Math.pow(1 - v, 1.8)), sag: 4, panels: 6, amp: 6 };
-
-function skirtFn(cfg) {
-  const top = cfg.top != null ? cfg.top : TOP;
-  return (t, v) => {
-    const s = 2 * t - 1;
-    const f = (t * cfg.panels) % 1;
-    const wave = cfg.amp * Math.sin(Math.PI * f) * Math.pow(v, 8);
-    const cx = cfg.cx ? cfg.cx(v) : 0;
-    return [cx + s * cfg.w(v), top + (cfg.hem - top) * v + cfg.sag * (1 - s * s) * v * v + wave];
-  };
-}
-/** Closed (t, v) rectangle mapped through P. */
-function region(Pf, t0, t1, v0, v1, nv = 14) {
-  const nt = Math.max(2, Math.ceil((t1 - t0) * 110));
-  const o = [];
-  for (let i = 0; i <= nv; i++) o.push(...Pf(t0, v0 + ((v1 - v0) * i) / nv));
-  for (let i = 1; i <= nt; i++) o.push(...Pf(t0 + ((t1 - t0) * i) / nt, v1));
-  for (let i = nv - 1; i >= 0; i--) o.push(...Pf(t1, v0 + ((v1 - v0) * i) / nv));
-  for (let i = nt - 1; i >= 1; i--) o.push(...Pf(t0 + ((t1 - t0) * i) / nt, v0));
-  return o;
-}
-/** Band between v = fa(t) (top) and v = fb(t) (bottom), t in [t0,t1]. */
-function band(Pf, fa, fb, t0 = 0, t1 = 1, n = 90) {
-  const o = [];
-  for (let i = 0; i <= n; i++) { const t = t0 + ((t1 - t0) * i) / n; o.push(...Pf(t, fb(t))); }
-  for (let i = n; i >= 0; i--) { const t = t0 + ((t1 - t0) * i) / n; o.push(...Pf(t, fa(t))); }
-  return o;
-}
-/** Region between t = fa(v) (left) and t = fb(v) (right), v in [v0,v1]. */
-function vband(Pf, fa, fb, v0, v1, n = 24) {
-  const o = [];
-  for (let i = 0; i <= n; i++) { const v = v0 + ((v1 - v0) * i) / n; o.push(...Pf(fa(v), v)); }
-  for (let i = n; i >= 0; i--) { const v = v0 + ((v1 - v0) * i) / n; o.push(...Pf(fb(v), v)); }
-  return o;
-}
-const lineT = (Pf, t, v0, v1, n = 14) => { const o = []; for (let i = 0; i <= n; i++) o.push(...Pf(t, v0 + ((v1 - v0) * i) / n)); return o; };
-const lineV = (Pf, v, t0, t1, n = 60) => { const o = []; for (let i = 0; i <= n; i++) o.push(...Pf(t0 + ((t1 - t0) * i) / n, v)); return o; };
-/** Scalloped top edge for trims: bumps rising above v0 (n bumps across t). */
-const scallopTop = (v0, h, n) => (t) => v0 - h * Math.pow(Math.abs(Math.sin(Math.PI * t * n)), 0.6);
-
-// ------------------------------------------------------------------ motifs (printed: no outline)
-function puffyStar(x, y, R, r, rot = 0, N = 50) {
-  const out = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const f = Math.pow((1 + Math.cos(5 * (a - rot + Math.PI / 2))) / 2, 1.6);
-    const rr = r + (R - r) * f;
-    out.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+// ------------------------------------------------------------------ outfit
+export function skirt(o) {
+  // o: top, wt, hipY, wh, hem, ww, lobes, cx, tilt, belly, ht (hip x shift), pointy (tulle points instead of soft lobes)
+  const { top, wt, hipY, wh, hem, ww, lobes = 4, cx = 2, tilt = -4, belly = 5 } = o;
+  const hy = (x) => { const u = (x - cx) / ww; return hem + belly * (1 - u * u) + tilt * u * 0.5; };
+  const pts = [[cx - wt, top, 1], [cx - wh, hipY]];
+  if (o.mid) pts.push([cx - o.mid[1], o.mid[0]]);
+  pts.push([cx - ww, hy(cx - ww) - 2, 1]);
+  const valleys = [], pk = o.pointy ? 1 : 0;
+  for (let i = 0; i < lobes; i++) {
+    const xa = lerp(cx - ww, cx + ww, i / lobes), xb = lerp(cx - ww, cx + ww, (i + 1) / lobes), xm = (xa + xb) / 2;
+    pts.push([xm, hy(xm) + (o.lobeD ?? 3), pk]);
+    if (i < lobes - 1) { pts.push([xb, hy(xb) - (o.valD ?? 2.5), 1 - pk]); valleys.push([xb, hy(xb) - (o.valD ?? 2.5)]); }
   }
+  pts.push([cx + ww, hy(cx + ww) - 2, 1]);
+  if (o.mid) pts.push([cx + o.mid[1] + (o.ht || 0), o.mid[0]]);
+  pts.push([cx + wh + (o.ht || 0), hipY - 2], [cx + wt, top - 1, 1]);
+  const keys = [[top, wt], [hipY, wh]].concat(o.mid ? [[o.mid[0], o.mid[1]]] : [], [[hem, ww]]);
+  // P(t, v): t in [-1, 1] across, v in [0, 1] waist -> hem. Every deco is placed in (t, v) so it follows the flare.
+  const hw = (y) => { for (let i = 1; i < keys.length; i++) if (y <= keys[i][0] || i === keys.length - 1) { const a = keys[i - 1], b = keys[i]; return lerp(a[1], b[1], clamp((y - a[0]) / (b[0] - a[0]), 0, 1)); } return ww; };
+  const P = (t, v) => { const y0 = lerp(top, hem, v), x = cx + t * hw(y0); return [x, lerp(top, hy(x), v)]; };
+  return { pts: closed(pts, 6), valleys, hy, cx, top, ww, hem, P, hw };
+}
+// scatter a motif over a skirt surface on a staggered (t, v) grid; motifs shrink a little toward the waist
+export function decoSurface(g, S, kind, c, c2, o = {}) {
+  const rows = o.rows || 5, v0 = o.v0 ?? 0.22, v1 = o.v1 ?? 0.9;
+  let k = 0;
+  for (let r = 0; r < rows; r++) {
+    const v = lerp(v0, v1, r / Math.max(1, rows - 1)), n = (o.cols || 5) + (r % 2), sz = (o.r || 3.4) * lerp(0.75, 1.1, v);
+    for (let i = 0; i < n; i++) {
+      const t = lerp(-0.86, 0.86, (i + (r % 2 ? 0 : 0.5)) / (n - (r % 2 ? 1 : 0)));
+      if (Math.abs(t) > 0.92) continue;
+      // deterministic jitter so prints never look like a stamped grid
+      const jt = (((k * 53) % 7) - 3) * 0.022, jv = (((k * 29) % 5) - 2) * 0.014;
+      const [x, y] = S.P(clamp(t + jt, -0.9, 0.9), v + jv); motif(g, kind, x, y, sz * (1 + (((k * 17) % 3) - 1) * 0.12), c, c2, ((k++ * 37) % 10) * 0.12 - 0.5);
+    }
+  }
+}
+export function foldShadows(cl, S, color, a = 1) {
+  for (const v of S.valleys) {
+    const tx = lerp(S.cx, v[0], 0.3), ty = S.top + 22;
+    fillP(cl, closed([[v[0] - 6, v[1] + 4], [lerp(tx, v[0], 0.5) - 2.5, (ty + v[1]) / 2], [tx, ty, 1], [lerp(tx, v[0], 0.5) + 1, (ty + v[1]) / 2], [v[0] + 2, v[1] + 4]], 5), color, a);
+  }
+  // right side form shadow
+  const r = S.ww, x0 = S.cx + r, yb = S.hy(x0);
+  fillP(cl, closed([[x0 + 6, yb + 6], [x0 - 9, yb + 6], [S.cx + r * 0.55, S.top + 40], [S.cx + r * 0.35, S.top - 4], [x0 + 10, S.top - 4]], 5), color, a);
+}
+
+export function torsoSide(y, side) {
+  // approx torso half width at y for bodice building
+  const pts = TORSO.filter((p) => Math.sign(p[0]) === side);
+  let best = pts[0];
+  for (const p of pts) if (Math.abs(p[1] - y) < Math.abs(best[1] - y)) best = p;
+  return best[0];
+}
+
+export function bodice(kind) {
+  // closed key points (world). Sides follow the torso + 1.6
+  const R = [[31.6, -303], [28.8, -289], [23.2, -268], [24.5, -258, 1]];
+  const L = [[-24.5, -260, 1], [-23.6, -270], [-29.2, -291], [-32, -305]];
+  let top;
+  if (kind === 'square') top = [[-33, -315], [-17, -318, 1], [-16, -309], [0, -307.5], [15.5, -307], [16, -316, 1], [32, -313]];
+  else if (kind === 'collar') top = [[-44, -318], [-34, -332], [-10, -340], [0, -337], [10, -339], [33, -330], [44, -314]];
+  else if (kind === 'off') top = [[-33.5, -311], [-18, -313], [0, -311], [18, -310], [33.5, -308]];
+  else if (kind === 'sweet') top = [[-29, -305], [-15, -313], [-2, -307, 1], [13, -311], [28, -303]];
+  else top = [[-42, -317], [-36, -330], [-12, -340], [0, -340.5], [12, -339], [35, -328.5], [42, -314]];
+  return closed(R.concat(L, top), 5);
+}
+
+/**
+ * Fabric palette for a dress colour. Near-white fabric (ivory, snow, pearl)
+ * takes its ink and its shade from the partner colour, so a white gown gets a
+ * soft lilac / gold / rose line instead of a neon one and a gentle tinted
+ * shadow instead of a deep saturated one.
+ */
+export function dressPal(c, partner) {
+  const p = clothPal(c);
+  if (lum(c) > 0.9 && partner != null) {
+    const t = clothPal(partner);
+    return { ...p, line: capSat(mix(t.line, p.line, 0.35), 0.5), shade: mix(c, shadeOf(partner, 0.92, 0), 0.42), light: mix(c, 0xffffff, 0.5) };
+  }
+  return p;
+}
+
+/** A container that shears about (px, py) for the skirt swish. */
+function swayBox(parent, px, py) {
+  const c = new PIXI.Container(); c.pivot.set(px, py); c.position.set(px, py); parent.addChild(c);
+  return c;
+}
+
+/** Ribbon bow (two loops, two tails, a knot) at (bx, by); k scales it, tails = tail length. */
+function bow(g, bx, by, pal, k = 1, tails = 20) {
+  const P = (pts) => pts.map((p) => (p.length > 2 ? [bx + p[0] * k, by + p[1] * k, p[2]] : [bx + p[0] * k, by + p[1] * k]));
+  const loopL = closed(P([[0, 0], [-12, -9], [-15, -2], [-10, 4]]), 5);
+  const loopR = closed(P([[0, 0], [12, -8], [15, 0], [9, 4]]), 5);
+  const tl = tails;
+  const tailL = closed(P([[-1, 1], [-8, tl], [-3, tl - 2, 1], [1, tl + 2, 1], [2, 2]]), 4);
+  const tailR = closed(P([[1, 1], [7, tl - 3], [10, tl - 6, 1], [13, tl - 2, 1], [3, 1]]), 4);
+  const knot = closed(P([[-3, -3], [3, -3.5], [3.5, 3], [-3, 3.2]]), 4);
+  ink(g, [tailL, tailR, loopL, loopR, knot], pal.line, 1.1, 0.6);
+  for (const s of [tailL, tailR, loopL, loopR]) fillP(g, s, pal.base);
+  fillP(g, knot, pal.shade);
+  stroke(g, P([[-3, -1], [-10, -3]]), pal.shade, [[0, 1.2], [1, 0.2]]);
+  stroke(g, P([[3, -1], [10, -2]]), pal.shade, [[0, 1.2], [1, 0.2]]);
+}
+function belt(g, pal, y0 = -271, y1 = -262, a = 1) {
+  const b = closed([[-24.5, y0, 1], [0, y0 + 1], [24.5, y0 + 2, 1], [25.5, y1 + 1, 1], [0, y1], [-25, y1 - 1, 1]], 4);
+  ink(g, [b], pal.line, 1.0, 0.5); fillP(g, b, pal.base, a);
+  // one soft shade under the far edge so the band reads round
+  fillP(g, closed([[12, y1 - 2.4], [25, y1 - 1.6], [25.4, y1 + 0.8, 1], [12, y1 + 0.2, 1]], 3), pal.shade, 0.8);
+}
+/** scalloped hem lace (trim colour) with eyelets, clipped to the skirt; depth 16 (gown) or deeper. */
+export function laceHem(g, S, dp, dp2, depth = 16) {
+  // a band of lace in the trim colour: scalloped arches along its top edge, a row of eyelets (the dress colour
+  // showing through), tiny lace flowers between them, a picot stitch line; it follows the hem of the skirt
+  const lcl = clip(g, [S.pts]);
+  const n = Math.max(12, Math.round(S.ww / 4.6)), key = [];
+  const X = (i) => lerp(S.cx - S.ww - 2, S.cx + S.ww + 2, i / n);
+  for (let i = 0; i <= n; i++) {
+    key.push([X(i), S.hy(X(i)) - depth + 1.2, 1]);
+    if (i < n) { const xm = (X(i) + X(i + 1)) / 2; key.push([xm, S.hy(xm) - depth - 2.6]); }
+  }
+  const top = open(key, 4);
+  fillP(lcl, top.concat([[S.cx + S.ww + 30, 20], [S.cx - S.ww - 30, 20]]), dp2.base, 0.96);
+  const det = new PIXI.Graphics(); g.addChild(det);
+  for (let i = 0; i < n; i++) {
+    const xm = (X(i) + X(i + 1)) / 2, y = S.hy(xm);
+    if (Math.abs(xm - S.cx) > S.ww - 3) continue;
+    // eyelet under each arch, a tiny flower between the arches lower down
+    det.beginFill(dp.base, 0.9); det.drawEllipse(xm, y - depth + 4.2, 1.5, 1.8); det.endFill();
+    if (depth > 12 && i < n - 1 && Math.abs(X(i + 1) - S.cx) < S.ww - 4) motif(det, 'petals', X(i + 1), S.hy(X(i + 1)) - depth * 0.42, 2.6, dp2.shade, dp.base, i * 0.7);
+    if (depth > 20) { det.beginFill(dp.base, 0.7); det.drawEllipse(xm, y - depth * 0.18, 1.0, 1.1); det.endFill(); }
+  }
+  const q = []; for (let i = 0; i <= 16; i++) { const x = lerp(S.cx - S.ww + 2, S.cx + S.ww - 2, i / 16); q.push([x, S.hy(x) - depth + 7.4]); }
+  stroke(lcl, q, dp2.shade, [[0, 0.6], [1, 0.6]], 0.8, 2);
+}
+
+export const DRESS_STYLES = ['aline', 'mini', 'highlow', 'gown', 'ball', 'mermaid', 'tutu'];
+/**
+ * The dress into layers { skirtBack, legShade, dress } (world units).
+ * eq.dress = item.p ({ style, c1, c2, deco }) or null (default camisole + shorts).
+ * Returns { sleeves, update(t) }: drawSleeve() reads sleeves on each arm,
+ * update(t) (ms) swishes the skirt.
+ */
+export function drawOutfit(layers, eq, sp, legs) {
+  if (!eq.dress) return drawBasics(layers, sp, legs);
+  const d0 = eq.dress;
+  const d = { ...d0, style: DRESS_STYLES.includes(d0.style) ? d0.style : 'aline', c1: d0.c1 != null ? d0.c1 : 0xff9ec8, c2: d0.c2 != null ? d0.c2 : mix(d0.c1 != null ? d0.c1 : 0xff9ec8, 0xffffff, 0.5) };
+  const dp = dressPal(d.c1, d.c2), dp2 = dressPal(d.c2, d.c1);
+  const out = { sleeves: null };
+  const style = d.style, deco = d.deco || 'none';
+  const L = layers;
+  let S, kindTop, swing = 3; // swing: hem travel (world units) of the idle swish
+  if (style === 'aline' && deco === 'lace') {
+    kindTop = 'round'; out.sleeves = { type: 'puff34', pal: dp, cuff: dp2 };
+    S = skirt({ top: -266, wt: 23, hipY: -232, wh: 35, hem: -118, ww: 56, lobes: 5, belly: 5 });
+  } else if (style === 'aline') {
+    kindTop = 'square'; out.sleeves = { type: 'puff', pal: dp, cuff: dp2 };
+    S = skirt({ top: -266, wt: 23, hipY: -234, wh: 36, hem: -146, ww: 60, lobes: 4, belly: 6 });
+  } else if (style === 'mini') {
+    kindTop = 'collar'; out.sleeves = { type: 'short', pal: dp, stripe: d.c2 };
+    S = skirt({ top: -266, wt: 23, hipY: -232, wh: 35.5, hem: -170, ww: 45, lobes: 3, belly: 4, lobeD: 1.5, valD: 1.2 });
+    swing = 2.6;
+  } else if (style === 'highlow') {
+    kindTop = 'off'; out.sleeves = { type: 'off', pal: dp, bare: true, ruffle: true };
+    S = skirt({ top: -266, wt: 23, hipY: -234, wh: 36, hem: -170, ww: 52, lobes: 4, belly: -26, tilt: -2, lobeD: 2.5 });
+  } else if (style === 'gown') {
+    kindTop = 'sweet'; out.sleeves = { type: 'strap', pal: dp };
+    S = skirt({ top: -266, wt: 23, hipY: -232, wh: 35.5, mid: [-150, 31], ht: 1, hem: -3, ww: 76, lobes: 5, belly: 3, tilt: -3, lobeD: 3, valD: 4 });
+    swing = 3.6;
+  } else if (style === 'ball') {
+    // princess ball gown: off-shoulder bodice, huge bell skirt to the floor, petticoat scallops peeking out
+    kindTop = 'off'; out.sleeves = { type: 'off', pal: dp, bare: true };
+    S = skirt({ top: -266, wt: 23, hipY: -244, wh: 44, mid: [-200, 72], hem: -9, ww: 92, lobes: 6, belly: 6, tilt: -3, lobeD: 3.5, valD: 3.5 });
+    swing = 3.4;
+  } else if (style === 'mermaid') {
+    // fitted through hips + thighs, narrowest just above the knee, then a fishtail flare with soft godet folds
+    kindTop = 'sweet'; out.sleeves = { type: 'strap', pal: dp };
+    S = skirt({ top: -266, wt: 23, hipY: -232, wh: 36, mid: [-112, 25], ht: 1, hem: -3, ww: 64, lobes: 7, belly: 2, tilt: -3, lobeD: 3.5, valD: 3.5 });
+    swing = 2.4;
+  } else {
+    // tutu dress: sleeveless round-neck leotard + three layers of puffed tulle that bell OUT from the hip
+    // (top c1, middle a paler c1, under c2), each peeking a little below and beside the one in front
+    kindTop = 'round'; out.sleeves = null;
+    S = skirt({ top: -268, wt: 23, hipY: -257, wh: 44, mid: [-238, 61], hem: -212, ww: 58, lobes: 9, belly: 2, tilt: 0, lobeD: 2.8, valD: 2.4 });
+    swing = 1.4;
+  }
+  // ---------- back pieces (behind the legs), in their own sway box
+  let bk = null;
+  if (style === 'highlow') {
+    const B = skirt({ top: -238, wt: 34, hipY: -200, wh: 42, hem: -24, ww: 70, lobes: 6, belly: 5, tilt: -3, lobeD: 3, valD: 3 });
+    bk = swayBox(L.skirtBack, B.cx, B.top);
+    // long back tier in c2 with ONE soft shadow tone near the legs (no stripes)
+    const lin = mix(dp2.base, dp.base, 0.18);
+    group(bk, [B.pts], lin, mix(dp.line, dp2.line, 0.3), 1.4, 1.0);
+    const cl = clip(bk, [B.pts]);
+    fillP(cl, closed([[-24, -200], [24, -200], [30, -120], [26, -50], [0, -40], [-26, -50], [-28, -120]], 6), shadeOf(lin, 0.9, 0.04), 0.8);
+    fillP(cl, closed([[-80, -210], [80, -210], [72, -165], [0, -150], [-72, -165]], 5), shadeOf(lin, 0.86, 0.06));
+    for (const t of [-0.5, 0.1, 0.62]) { const a = B.P(t * 0.7, 0.35), b = B.P(t, 0.97); stroke(cl, [a, [lerp(a[0], b[0], 0.5) + 2, lerp(a[1], b[1], 0.5)], b], shadeOf(lin, 0.86, 0.06), [[0, 0.3], [0.6, 3], [1, 1.6]], 0.9); }
+  }
+  if (style === 'ball') {
+    // petticoat in c2: a scalloped ruffle peeking ~6 below the hem
+    const B = skirt({ top: -240, wt: 40, hipY: -200, wh: 68, hem: -5, ww: 96, lobes: 12, belly: 6, tilt: -3, lobeD: 2.6, valD: 2.2 });
+    bk = swayBox(L.skirtBack, B.cx, B.top);
+    group(bk, [B.pts], dp2.base, dp2.line, 1.3, 0.9);
+  }
+  if (style === 'tutu') {
+    // under-layer of tulle in c2: wider, lower, finer points -> the layered "pancake" read
+    const B = skirt({ top: -264, wt: 28, hipY: -256, wh: 50, mid: [-234, 70], hem: -200, ww: 66, lobes: 13, belly: 2, tilt: 0, lobeD: 2.4, valD: 2.2 });
+    bk = swayBox(L.skirtBack, B.cx, B.top);
+    group(bk, [B.pts], dp2.base, mix(dp2.line, dp2.base, 0.25), 1.2, 0.8);
+    const cl = clip(bk, [B.pts]);
+    fillP(cl, closed([[40, -262], [90, -262], [90, -190], [44, -190]], 2), dp2.shade, 0.7);
+  }
+  // ---------- skirt cast shadow on legs
+  const legShapes = legs.map((l) => legShape(l));
+  const lc = clip(L.legShade, legShapes);
+  fillP(lc, move(S.pts, 2, 7), sp.shade);
+  // ---------- bodice (+ tutu leotard: the bodice continues under the tulle with high-cut leg openings)
+  const bod = bodice(kindTop);
+  const bshapes = [bod];
+  if (style === 'tutu') bshapes.unshift(closed([[-28, -262, 1], [28.5, -262, 1], [33, -242], [37, -231, 1], [27, -217], [15, -206.5], [5, -202], [-3, -202], [-13, -206.5], [-24, -217], [-33, -231, 1], [-30, -246]], 5));
+  group(L.dress, bshapes, dp.base, dp.line, 1.4, 1.1);
+  const bcl = clip(L.dress, bshapes);
+  // bodice form shadow on the right + under the bust
+  fillP(bcl, closed([[40, -330], [21, -318], [17, -296], [19, -270], [30, -262], [44, -300]], 5), dp.shade);
+  fillP(bcl, closed([[-22, -300], [-4, -294], [20, -297], [21, -290], [0, -287], [-22, -293]], 4), dp.shade, 0.6);
+  if (style === 'tutu') fillP(bcl, closed([[-40, -236], [40, -236], [40, -196], [-40, -196]], 2), dp.shade, 0.8);
+  // ---------- skirt (sways)
+  const sk = swayBox(L.dress, S.cx, S.top);
+  if (style === 'tutu') {
+    // middle tulle layer between the c2 under-layer and the top layer
+    const M = skirt({ top: -266, wt: 25, hipY: -257, wh: 47, mid: [-236, 66], hem: -206, ww: 62, lobes: 11, belly: 2, tilt: 0, lobeD: 2.6, valD: 2.3 });
+    const mc = mix(d.c1, 0xffffff, 0.38);
+    group(sk, [M.pts], mc, mix(dp.line, mc, 0.3), 1.2, 0.8);
+    const mcl = clip(sk, [M.pts]);
+    fillP(mcl, closed([[38, -262], [90, -262], [90, -190], [42, -190]], 2), shadeOf(mc, 0.86, 0.06), 0.8);
+  }
+  group(sk, [S.pts], dp.base, style === 'tutu' ? mix(dp.line, dp.base, 0.2) : dp.line, 1.4, 1.1);
+  const cl = clip(sk, [S.pts]);
+  if (style === 'tutu') {
+    // stiff tulle: no hanging folds, just the far-side shade and gathers radiating from the waist
+    fillP(cl, closed([[S.cx + 40, S.top - 4], [S.cx + 80, S.top - 4], [S.cx + 80, S.hem + 10], [S.cx + 36, S.hem + 10]], 3), dp.shade);
+    // sheer edge: tulle is thinner (lighter) toward the hem
+    const he = []; for (let i = 0; i <= 12; i++) he.push(S.P(lerp(-1.1, 1.1, i / 12), 0.8));
+    fillP(cl, he.concat([[S.cx + 90, -150], [S.cx - 90, -150]]), dp.light, 0.45);
+    for (let i = 0; i < 9; i++) { const t = lerp(-0.85, 0.85, i / 8); stroke(cl, [S.P(t * 0.55, 0.12), S.P(t * 0.85, 0.55), S.P(t, 0.86)], dp.shade, [[0, 0.3], [0.5, 1.5], [1, 0.2]], 0.8); }
+  } else foldShadows(cl, S, dp.shade);
+  const skd = new PIXI.Graphics(); // skirt details that sway with it
+  const det = new PIXI.Graphics(); // bodice details (belts, bows, collars) - drawn last, never sway
+  // waist seam
+  stroke(det, [[-23.5, -266], [0, -265], [24, -264]], dp.line, [[0, 0.3], [0.5, 1.1], [1, 0.3]], 0.6);
+  if (style === 'aline' && deco !== 'lace') {
+    belt(det, dp2);
+    bow(det, 16, -266, dp2);
+    // frill at the square neckline
+    stroke(det, [[-16, -308.5], [0, -306.5], [15.5, -306]], dp2.base, [[0, 2.2], [1, 2.2]], 1);
+    // hem trim
+    const hemPts = []; for (let i = 0; i <= 24; i++) { const x = lerp(S.cx - S.ww + 3, S.cx + S.ww - 3, i / 24); hemPts.push([x, S.hy(x) - 4]); }
+    stroke(skd, hemPts, dp2.base, [[0, 1.6], [1, 1.6]], 0.9, 2);
+  }
+  if (style === 'aline' && deco === 'lace') {
+    // lace hem band (trim colour scallops with eyelets)
+    const n = 14, band = [];
+    for (let i = 0; i <= n; i++) { const x = lerp(S.cx - S.ww + 1, S.cx + S.ww - 1, i / n); band.push([x, S.hy(x) - 9]); }
+    const sc = [];
+    for (let i = 0; i < n; i++) {
+      const xa = lerp(S.cx - S.ww + 1, S.cx + S.ww - 1, i / n), xb = lerp(S.cx - S.ww + 1, S.cx + S.ww - 1, (i + 1) / n), xm = (xa + xb) / 2;
+      sc.push([xa, S.hy(xa) + 1.5, 1], [xm, S.hy(xm) + 5.5]);
+    }
+    sc.push([S.cx + S.ww - 1, S.hy(S.cx + S.ww) + 1.5, 1]);
+    const lace = closed(band.map((p, i) => (i === 0 || i === n ? [p[0], p[1], 1] : p)).concat(sc.reverse()), 4);
+    ink(skd, [lace], dp2.line, 1.0, 0.6); fillP(skd, lace, dp2.base);
+    for (let i = 0; i < n; i++) { const x = lerp(S.cx - S.ww + 4, S.cx + S.ww - 4, (i + 0.5) / n); skd.beginFill(dp2.shade); skd.drawEllipse(x, S.hy(x) - 2, 1.4, 1.6); skd.endFill(); }
+    // peter pan collar
+    for (const s of [-1, 1]) {
+      const col = closed([[s * 1, -338], [s * 12, -336], [s * 20, -330], [s * 18, -322], [s * 8, -320], [s * 1, -328, 1]], 5);
+      ink(det, [col], dp2.line, 1.1, 0.6); fillP(det, col, dp2.base);
+    }
+    // buttons
+    for (const y of [-314, -300, -286]) { det.beginFill(dp2.base); det.drawCircle(0.8, y, 1.9); det.endFill(); det.beginFill(dp2.line, 0.6); det.drawCircle(1.3, y + 0.5, 0.7); det.endFill(); }
+    // belt in the dress's own deep tone
+    fillP(det, closed([[-24.5, -270, 1], [24.5, -268, 1], [25, -262, 1], [-25, -264, 1]], 2), dp.line, 0.9);
+  }
+  if (style === 'mini') {
+    // white collar + zip + two sporty side stripes running from the bodice down the skirt
+    for (const s of [-1, 1]) {
+      const col = closed([[s * 1, -338], [s * 10, -339], [s * 16, -333], [s * 12, -324, 1], [s * 3, -330]], 5);
+      ink(det, [col], mix(dp.line, 0xcfd8e6, 0.5), 1.0, 0.6); fillP(det, col, 0xffffff);
+    }
+    stroke(det, [[0.5, -331], [1, -300], [1.5, -268]], dp.line, [[0, 1.2], [1, 1.2]], 0.8);
+    det.beginFill(0xf2f2f7); det.drawRoundedRect(-1.2, -312, 4.4, 7, 1.6); det.endFill();
+    const sideL = [[-31.5, -302], [-28, -284], [-23.8, -267]], sideR = [[31.5, -301], [28, -283], [23.5, -265]];
+    const sc = clip(sk, [S.pts]);
+    for (const sdp of [sideL, sideR]) {
+      const s = Math.sign(sdp[0][0]);
+      stroke(det, sdp.map((p) => [p[0] - s * 4.2, p[1]]), 0xffffff, [[0, 2.4], [1, 2.6]], 1, 6);
+      stroke(det, sdp.map((p) => [p[0] - s * 8.6, p[1]]), 0xffffff, [[0, 2.0], [1, 2.2]], 1, 6);
+      for (const [t, w0, w1] of [[0.83, 2.6, 3.4], [0.64, 2.2, 3.0]]) {
+        const q = []; for (let i = 0; i <= 6; i++) q.push(S.P(s * t, (i / 6) * 1.05));
+        stroke(sc, q, 0xffffff, [[0, w0], [1, w1]], 1, 2);
+      }
+    }
+    // waistband
+    fillP(det, closed([[-24, -270, 1], [24, -268, 1], [24.5, -263, 1], [-24.5, -265, 1]], 2), dp.shade, 0.9);
+  }
+  if (style === 'highlow') {
+    // ruffled bardot flounce over the bust: one soft band with a wavy lower edge and gathers
+    const top = [[-34, -317], [-18, -316], [0, -314], [18, -313], [34, -312]];
+    const bandPts = [];
+    const nb = 9;
+    for (let i = 0; i <= nb; i++) { const x = lerp(-34, 34, i / nb); bandPts.push([x, -299 + (i % 2 ? 3 : 0) + Math.abs(x) * 0.05, i % 2 ? 0 : 1]); }
+    const band = closed(top.map((p, i) => (i === 0 || i === top.length - 1 ? [p[0], p[1], 1] : p)).concat(bandPts.reverse()), 4);
+    ink(det, [band], dp.line, 1.1, 0.8); fillP(det, band, mix(dp.light, dp.base, 0.45));
+    const bcl2 = clip(L.dress, [band]);
+    for (let i = 1; i < nb; i += 2) { const x = lerp(-34, 34, i / nb); stroke(bcl2, [[x + 0.5, -314], [x + 1.2, -306], [x + 0.6, -296]], dp.base, [[0, 0.3], [0.7, 3.4], [1, 2.2]], 0.85); }
+    fillP(bcl2, closed([[14, -322], [40, -322], [40, -290], [18, -290]], 2), dp.base, 0.55);
+    // sash
+    belt(det, dp2, -271, -262);
+  }
+  if (style === 'gown') {
+    // lace hem + neckline lace edge + sash with a bow and long tails
+    laceHem(sk, S, dp, dp2, deco === 'lace' ? 28 : 16);
+    stroke(det, [[-29, -304.5], [-15, -312], [-2, -306], [13, -310], [28, -302.5]], dp2.base, [[0, 2.4], [1, 2.4]], 1, 6);
+    if (deco === 'lace') for (let i = 0; i < 7; i++) { const x = lerp(-24, 23, i / 6), y = -306 - Math.abs(Math.sin((x + 2) / 16 * Math.PI)) * 4; det.beginFill(dp2.base); det.drawEllipse(x, y + 2.6, 1.6, 1.5); det.endFill(); }
+    belt(det, dp2, -272, -262);
+    bow(det, -14, -266, dp2, 1, 36);
+  }
+  if (style === 'mermaid') {
+    // flare seam at the knee + godet folds in the fishtail
+    const sy = -118, sv = (sy - S.top) / (S.hem - S.top);
+    stroke(skd, [S.P(-1, sv), [S.cx, sy + 3], S.P(1, sv)], dp.line, [[0, 0.3], [0.5, 1.0], [1, 0.3]], 0.6);
+    for (const t of [-0.55, -0.1, 0.35, 0.75]) { const a = S.P(t * 0.5, 0.62), b = S.P(t, 0.99); fillP(cl, closed([[a[0], a[1], 1], [b[0] - 4, b[1] + 3], [b[0] + 3, b[1] + 3]], 3), dp.shade); }
+  }
+  if (style === 'tutu') {
+    // satin waistband in the trim colour
+    fillP(det, closed([[-24, -272, 1], [24, -270, 1], [24.5, -264, 1], [-24.5, -266, 1]], 2), dp2.base);
+    stroke(det, [[-24, -265.5], [0, -264.6], [24.5, -263.6]], dp2.line, [[0, 0.4], [0.5, 0.8], [1, 0.4]], 0.6);
+  }
+  if (style === 'ball') {
+    // pick-up swags: 3 soft drapes gathered at the hip line
+    for (const t of [-0.55, 0, 0.55]) { const a = S.P(t * 0.6, 0.12), b = S.P(t * 0.9, 0.55); stroke(cl, [a, [lerp(a[0], b[0], 0.5) + 3, lerp(a[1], b[1], 0.5)], b], dp.shade, [[0, 0.4], [0.5, 3.2], [1, 0.3]], 0.9); }
+    belt(det, dp2, -272, -263);
+    if (deco === 'lace') laceHem(sk, S, dp, dp2, 24);
+  }
+  // ---------- surface decos (placed in the skirt's (t, v) space, clipped to the skirt)
+  drawDeco(sk, S, d, dp, dp2, style, deco);
+  sk.addChild(skd);
+  L.dress.addChild(det);
+
+  // ---------- idle swish: the skirt shears about the waist, the back tier follows a beat later
+  const TAU = Math.PI * 2;
+  const k = swing / Math.max(40, S.hem - S.top);
+  const kb = bk ? swing * 0.8 / 200 : 0;
+  out.update = (t) => {
+    const a = Math.sin((t / 2300) * TAU);
+    sk.skew.x = a * k;
+    if (bk) bk.skew.x = Math.sin(((t - 260) / 2300) * TAU) * kb;
+    if (style === 'tutu') sk.scale.x = 1 + Math.sin((t / 1150) * TAU) * 0.007;
+  };
   return out;
 }
-function flower(g, x, y, r, col, centre, a = 0.95, rot = 0) {
-  g.beginFill(col, a);
-  for (let k = 0; k < 5; k++) {
-    const b = rot + (k / 5) * Math.PI * 2 - Math.PI / 2;
-    g.drawPolygon(ell(x + Math.cos(b) * r * 0.62, y + Math.sin(b) * r * 0.62, r * 0.5, r * 0.4, b, 16));
-  }
-  g.endFill();
-  g.beginFill(centre, 1); g.drawCircle(x, y, r * 0.3); g.endFill();
-}
-function snowflake(g, x, y, r, col, a = 0.95) {
-  stroke(g, Math.max(1.6, r * 0.2), col, a);
-  for (let k = 0; k < 6; k++) {
-    const b = (k / 6) * Math.PI * 2 + Math.PI / 6;
-    const ex = x + Math.cos(b) * r, ey = y + Math.sin(b) * r;
-    g.moveTo(x, y); g.lineTo(ex, ey);
-    const mx = x + Math.cos(b) * r * 0.58, my = y + Math.sin(b) * r * 0.58;
-    for (const d of [-0.7, 0.7]) { g.moveTo(mx, my); g.lineTo(mx + Math.cos(b + d) * r * 0.32, my + Math.sin(b + d) * r * 0.32); }
-  }
-  g.lineStyle(0);
-  g.beginFill(col, a); g.drawCircle(x, y, Math.max(1.4, r * 0.18)); g.endFill();
-}
-function moon(g, x, y, r, col, a = 0.95) {
-  // crescent polygon (outer circle minus an offset circle), opening to the upper right
-  const out = [];
-  const ox = r * 0.42, oy = -r * 0.32, rr = r * 0.82;
-  for (let i = 0; i <= 24; i++) {
-    const b = -0.2 + (i / 24) * (Math.PI * 2 - 1.6) + 0.95;
-    out.push(x + Math.cos(b) * r, y + Math.sin(b) * r);
-  }
-  for (let i = 24; i >= 0; i--) {
-    const b = 0.6 + (i / 24) * (Math.PI * 1.55) + 0.55;
-    out.push(x + ox + Math.cos(b) * rr, y + oy + Math.sin(b) * rr);
-  }
-  g.beginFill(col, a); g.drawPolygon(out); g.endFill();
-}
-function lollipop(g, x, y, r, col) {
-  g.beginFill(col, 0.95); g.drawCircle(x, y, r); g.endFill();
-  stroke(g, Math.max(1.6, r * 0.24), WHITE, 0.95);
-  const turns = 2, steps = 22;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, a = t * turns * Math.PI * 2, rr = t * r * 0.82;
-    const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
-    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-  }
-  g.lineStyle(0);
-}
-function bubble(g, x, y, r) {
-  g.beginFill(WHITE, 0.2); g.drawCircle(x, y, r); g.endFill();
-  stroke(g, Math.max(1.4, r * 0.2), WHITE, 0.9); g.drawCircle(x, y, r); g.lineStyle(0);
-  g.beginFill(WHITE, 0.95); g.drawEllipse(x - r * 0.36, y - r * 0.38, r * 0.28, r * 0.2); g.endFill();
-}
 
-/** Draw one tiled motif at (x, y) with size factor s. */
-function motif(g, ctx, x, y, s, i) {
-  if (ctx.inkShadow != null && !ctx._sh && (ctx.deco === 'dots' || ctx.deco === 'hearts' || ctx.deco === 'petals' || ctx.deco === 'sparkle' || ctx.deco === 'ice')) {
-    const sh = { ...ctx, inkA: ctx.inkShadow, inkB: ctx.inkShadow, flowerMid: ctx.inkShadow, _sh: true, rnd: () => 0.5 };
-    motif(g, sh, x + 1.4 * s, y + 1.6 * s, s, i);
-  }
-  const { deco, c1, c2, rnd } = ctx;
-  switch (deco) {
-    case 'dots': {
-      g.beginFill(ctx.inkA, 0.95); g.drawCircle(x, y, 4.6 * s); g.endFill();
-      break;
-    }
-    case 'hearts': heart(g, x, y, 6 * s, ctx.inkA, 0.95); break;
-    case 'stars': {
-      g.beginFill(ctx.starCol, 1); g.drawPolygon(puffyStar(x, y, 7.4 * s, 3.6 * s, (rnd() - 0.5) * 0.5)); g.endFill();
-      g.beginFill(WHITE, 0.8); g.drawCircle(x - 1.8 * s, y - 2 * s, 1.3 * s); g.endFill();
-      break;
-    }
-    case 'sparkle': {
-      const big = i % 3 === 0;
-      sparkle(g, x, y, (big ? 7 : 4.2 + rnd() * 1.8) * s, i % 2 ? ctx.inkA : ctx.inkB, 0.95);
-      if (!big) { g.beginFill(ctx.inkA, 0.85); g.drawCircle(x + 8 * s, y - 6 * s, 1.5 * s); g.endFill(); }
-      break;
-    }
-    case 'galaxy': {
-      if (i % 3 === 0) sparkle(g, x, y, 6 * s, 0xffb3e0, 0.95);
-      else if (i % 3 === 1) { g.beginFill(WHITE, 0.95); g.drawCircle(x, y, 2.4 * s); g.endFill(); }
-      else { g.beginFill(GOLD, 1); g.drawPolygon(puffyStar(x, y, 5 * s, 2.4 * s)); g.endFill(); }
-      g.beginFill(WHITE, 0.75); g.drawCircle(x + 7 * s, y + 5 * s, 1.2 * s); g.endFill();
-      break;
-    }
-    case 'petals': flower(g, x, y, 8.5 * s, ctx.inkA, ctx.flowerMid, 0.95, rnd()); break;
-    case 'ice': snowflake(g, x, y, 7.5 * s, ctx.inkA, 0.95); break;
-    case 'moons': {
-      if (i % 2 === 0) moon(g, x, y, 8 * s, 0xfff1b8, 0.97);
-      else sparkle(g, x, y, 4.6 * s, WHITE, 0.95);
-      break;
-    }
-    case 'bubbles': bubble(g, x, y, (5 + (i % 3) * 2.4) * s); break;
-    case 'swirls': lollipop(g, x, y, 8.5 * s, [0xff5f9e, 0x5fc8f5, 0xa66ae0, 0x46c791, 0xffb347][i % 5]); break;
-    default: break;
-  }
-}
-const TILED = new Set(['dots', 'hearts', 'stars', 'sparkle', 'galaxy', 'petals', 'ice', 'moons', 'bubbles', 'swirls']);
-
-/** Grid of (t, v) motif points (STYLE.md §6.3). */
-function decoGrid(cfg, ctx, v0, v1, rows) {
+/** Bardot band round the upper arm: both edges bow toward the hand (a band wrapped on a cylinder), soft gathers. */
+function offBand(g, A, p, ruffle) {
+  const N = A.sp.length - 1;
+  const frame = (t) => {
+    const i = clamp(Math.round(t * N), 1, N - 1), a = A.sp[i - 1], b = A.sp[i + 1], c = A.sp[i];
+    let tx = b[0] - a[0], ty = b[1] - a[1]; const dd = Math.hypot(tx, ty) || 1; tx /= dd; ty /= dd;
+    return { c, tx, ty, w: ARM_W(t) + 2.4 };
+  };
+  const at = (F, u, along) => [F.c[0] - F.ty * F.w * u + F.tx * along, F.c[1] + F.tx * F.w * u + F.ty * along];
+  const T = frame(0.11), B = frame(0.27);
   const pts = [];
-  for (let r = 0; r < rows; r++) {
-    const v = v0 + ((v1 - v0) * (r + 0.5)) / rows;
-    const cols = Math.round(3 + v * cfg.k);
-    for (let c = 0; c < cols; c++) {
-      const t = ((c + (r % 2 ? 0.72 : 0.28)) / cols) * 0.88 + 0.06 + (ctx.rnd() - 0.5) * 0.02;
-      pts.push([t, v + (ctx.rnd() - 0.5) * 0.04]);
+  for (let k = 0; k <= 4; k++) { const u = lerp(-1, 1, k / 4); pts.push([...at(T, u, 2.2 * (1 - u * u) - 1), k === 0 || k === 4 ? 1 : 0]); }
+  const nb = ruffle ? 6 : 4;
+  for (let k = 0; k <= nb; k++) {
+    const u = lerp(1, -1, k / nb), bump = ruffle && k % 2 ? 1.8 : 0;
+    pts.push([...at(B, u * (1 + (ruffle ? 0.08 : 0)), 3.2 * (1 - u * u) + bump), k === 0 || k === nb ? 1 : (ruffle && k % 2 === 0 ? 1 : 0)]);
+  }
+  const band = closed(pts, 4);
+  ink(g, [band], p.line, 1.2, 0.8); fillP(g, band, ruffle ? mix(p.light, p.base, 0.45) : p.base);
+  // under-side shade + 2 gathers from the top edge
+  const lo = []; for (let k = 0; k <= 4; k++) { const u = lerp(-0.9, 0.9, k / 4); lo.push(at(B, u, 3.2 * (1 - u * u) - 1.8)); }
+  stroke(g, lo, p.shade, [[0, 0.4], [0.5, 2.4], [1, 0.4]], 0.85);
+  for (const u of [-0.35, 0.4]) stroke(g, [at(T, u, 2.2 * (1 - u * u)), at(frame(0.19), u * 1.05, 2.4 * (1 - u * u))], ruffle ? p.base : p.shade, [[0, 1.2], [1, 0.2]], 0.8);
+}
+
+export function drawSleeve(g, A, sl, side) {
+  if (!sl) return;
+  const p = sl.pal;
+  if (sl.type === 'puff' || sl.type === 'puff34') {
+    const sh = A.a.sh, e = spAt(A, 0.28);
+    const dx = e[0] - sh[0], dy = e[1] - sh[1], d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+    const P = (u, v) => [sh[0] + ux * u + nx * v, sh[1] + uy * u + ny * v];
+    // puff: ~1.6x the arm width (smaller when the arm is raised so it never reads as a water-wing)
+    const k = A.a.up ? 0.78 : 0.9;
+    const puff = closed([P(-7, -7 * k), P(2, -14 * k), P(d * 0.6, -15 * k), P(d + 1, -11.5 * k), P(d + 2.5, 0, 0), P(d + 1, 11.5 * k), P(d * 0.6, 14 * k), P(2, 13 * k), P(-6, 8 * k)], 5);
+    const shapes = [puff];
+    let long = null;
+    if (sl.type === 'puff34') long = armShape(A, 0.2, 0.8, 1.6);
+    if (long) shapes.unshift(long);
+    ink(g, shapes, p.line, 1.3, 0.9);
+    for (const s of shapes) fillP(g, s, p.base);
+    stroke(g, [P(d * 0.3, -9), P(d * 0.62, -10.5)], p.shade, [[0, 0.3], [0.5, 1.6], [1, 0.3]], 0.9);
+    stroke(g, [P(d * 0.25, 6), P(d * 0.8, 8)], p.shade, [[0, 0.3], [0.5, 2.6], [1, 0.3]], 0.9);
+    // gathered cuff band
+    const c1 = P(d + 1, -12 * k), c2 = P(d + 1, 12 * k);
+    stroke(g, [c1, P(d + 2.6, 0), c2], sl.cuff ? sl.cuff.base : p.shade, [[0, 2.4], [1, 2.4]], 1, 4);
+    if (long && !A.a.back) {
+      const w = spAt(A, 0.8), w0 = spAt(A, 0.74);
+      const ang = Math.atan2(w[1] - w0[1], w[0] - w0[0]);
+      const cw = ARM_W(0.8) + 2.4; const cuff = xf(closed([[-2.5, -cw], [3.2, -cw - 0.3], [3.8, 0], [3.2, cw + 0.3], [-2.5, cw]], 4), w[0], w[1], ang);
+      ink(g, [cuff], sl.cuff.line, 1.0, 0.6); fillP(g, cuff, sl.cuff.base);
     }
-  }
-  return pts;
-}
-
-// ------------------------------------------------------------------ the dress
-export function buildDress(p) {
-  const st = SKIRTS[p.style] ? p.style : 'aline';
-  const c1 = p.c1;
-  const c2 = p.c2 != null ? p.c2 : lighten(c1, 0.45);
-  const deco = p.deco || 'none';
-  const rnd = rng(hashStr(`${st}|${deco}|${c1}|${c2}`));
-  const ctx = {
-    p, st, c1, c2, deco, rnd,
-    inkA: lum(c1) > 0.74 ? ink(c1, [c2, WHITE], 0.22, -1) : ink(c1, [WHITE, c2]),
-    // light fabrics: white motifs get a soft sticker drop-shadow so they still read
-    inkShadow: null,
-    inkB: ink(c1, [lighten(c2, 0.35), c2, WHITE, GOLD], 0.12),
-    starCol: ink(c1, [lum(c2) > 0.55 && (c2 >> 16) > 0xd0 && ((c2 >> 8) & 255) > 0xb0 && (c2 & 255) < 0xb0 ? c2 : 0xffe08a, 0xffe08a, darken(GOLD, 0.25)], 0.15),
-    flowerMid: 0xffd35c,
-    trim: ink(c1, [c2, WHITE], 0.1),
-  };
-  if (ctx.inkA === -1) { ctx.inkA = WHITE; ctx.inkShadow = mix(shadeOf(shadeOf(c1)), c2, 0.25); }
-  if (deco === 'petals' && Math.abs(lum(ctx.inkA) - lum(0xffd35c)) < 0.05) ctx.flowerMid = 0xff8fb8;
-  const front = new PIXI.Container();
-  let back = null;
-
-  // ---------- skirt ----------
-  const skirt = new PIXI.Container();
-  skirt.pivot.set(0, TOP); skirt.position.set(0, TOP);
-  const sg = new PIXI.Graphics();
-  skirt.addChild(sg);
-  if (st === 'tutu') drawTutu(sg, ctx);
-  else {
-    if (st === 'ball') drawPetticoat(sg, ctx);
-    if (st === 'highlow') { back = new PIXI.Graphics(); drawHighlowBack(back, ctx); }
-    drawSkirt(sg, ctx);
-  }
-  front.addChild(skirt);
-
-  // ---------- bodice, waist, neckline ----------
-  const bg = new PIXI.Graphics();
-  drawBodice(bg, ctx);
-  front.addChild(bg);
-
-  return {
-    front, back,
-    skirt: st === 'ball' || st === 'gown' ? skirt : null,
-    long: st === 'ball' || st === 'gown' || st === 'mermaid',
-    sleeve: (g, s, poseName) => drawSleeve(g, s, poseName, ctx),
-  };
-}
-
-// ---------- generic skirt (mini, aline, ball, gown, mermaid, highlow front)
-function drawSkirt(g, ctx) {
-  const { st, c1, c2, deco } = ctx;
-  const cfg = SKIRTS[st];
-  const Pf = skirtFn(cfg);
-  ctx.Pf = Pf;
-  const sil = region(Pf, 0, 1, 0, 1, 24);
-  const band0 = st === 'ball' || st === 'gown' || st === 'mermaid' ? 11 : 9;
-  shape(g, sil, c1, {
-    band: band0, fx: 0.34, fy: 0.04,
-    inner: (h) => {
-      // gown: princess underskirt panel (c2) opening in an inverted V
-      if (st === 'gown') {
-        const dv = (v) => 0.03 + 0.17 * Math.pow(v, 1.25);
-        const vp = vband(Pf, (v) => 0.5 - dv(v), (v) => 0.5 + dv(v), 0.06, 1, 28);
-        shape(h, vp, c2, { band: 5, fx: 0.3, fy: 0.1, lw: L() * 0.7, ol: outlineOf(c1), inner: (h2) => {
-          // ruffled underskirt tiers
-          stroke(h2, 2.4, shadeOf(c2), 0.8);
-          for (const v of [0.45, 0.68, 0.88]) {
-            const f = scallopTop(v, -0.025, 7), o = [];
-            for (let i = 0; i <= 30; i++) { const t = 0.5 - dv(v) + 0.012 + ((dv(v) - 0.012) * 2 * i) / 30; o.push(...Pf(t, f(t))); }
-            polyline(h2, o);
-          }
-          h2.lineStyle(0);
-        } });
-      }
-      // mermaid: lighter fin flare with fin ribs
-      if (st === 'mermaid') {
-        const fin = band(Pf, (t) => 0.6 + 0.025 * Math.sin(t * Math.PI * 10), () => 1);
-        h.beginFill(mix(c1, c2, 0.4), 0.9); h.drawPolygon(fin); h.endFill();
-        stroke(h, 2.6, shadeOf(c1), 0.75);
-        for (let k = 1; k < 10; k++) { if (k % 2) polyline(h, lineT(Pf, k / 10, 0.66, 0.985, 10)); }
-        h.lineStyle(0);
-        stroke(h, 2.6, outlineOf(c1), 0.55);
-        const edge = []; for (let i = 0; i <= 90; i++) { const t = i / 90; edge.push(...Pf(t, 0.6 + 0.025 * Math.sin(t * Math.PI * 10))); }
-        polyline(h, edge); h.lineStyle(0);
-      }
-      // gathers just under the waist band
-      stroke(h, 2.2, shadeOf(c1), 0.75);
-      for (let k = 1; k < 8; k++) { if (k === 4 && st === 'gown') continue; polyline(h, lineT(Pf, k / 8, 0.02, 0.1, 3)); }
-      h.lineStyle(0);
-      // soft folds (lines of constant t)
-      if (cfg.folds) {
-        stroke(h, 3, shadeOf(c1), 0.9);
-        for (let k = 1; k <= cfg.folds; k++) {
-          const t = k / (cfg.folds + 1) + (k % 2 ? 0.012 : -0.012);
-          if (st === 'gown' && Math.abs(t - 0.5) < 0.25) continue;
-          polyline(h, lineT(Pf, t, st === 'mini' ? 0.12 : 0.3, 0.985, 12));
-        }
-        h.lineStyle(0);
-      }
-      // satin streak down the left (light from the upper left)
-      const tc = st === 'gown' ? 0.2 : 0.24;
-      const w = st === 'mini' ? 0.035 : 0.03;
-      h.beginFill(hiOf(c1), 0.45);
-      h.drawPolygon(vband(Pf, (v) => tc - w * Math.sin(Math.PI * (v - 0.1) / 0.75), (v) => tc + w * Math.sin(Math.PI * (v - 0.1) / 0.75), 0.1, 0.85));
-      h.endFill();
-      h.beginFill(WHITE, 0.45);
-      h.drawPolygon(vband(Pf, (v) => tc - 0.008 * Math.sin(Math.PI * (v - 0.16) / 0.3), (v) => tc + 0.008 * Math.sin(Math.PI * (v - 0.16) / 0.3), 0.16, 0.46));
-      h.endFill();
-      // pattern
-      drawSkirtDeco(h, ctx, cfg, Pf);
-      // hem trims
-      drawHemTrim(h, ctx, cfg, Pf);
-    },
-  });
-  // roses / gems where the ball-gown swags meet
-  if (st === 'ball') {
-    for (let k = 1; k < cfg.panels; k++) {
-      const [x, y] = Pf(k / cfg.panels, 0.985);
-      hemOrnament(g, ctx, x, y - 3, k);
+  } else if (sl.type === 'short') {
+    // set-in short sleeve: one smooth shape from the shoulder seam to the hem (no ball cap)
+    const sh0 = A.a.sh, e1 = spAt(A, 0.36);
+    const dx = e1[0] - sh0[0], dy = e1[1] - sh0[1], d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+    const P = (u, v) => [sh0[0] + ux * u + nx * v, sh0[1] + uy * u + ny * v];
+    const s = closed([P(-9, -6), P(0, -11.5), P(d * 0.5, -11.5), [P(d + 1, -10)[0], P(d + 1, -10)[1], 1], [P(d + 1, 10)[0], P(d + 1, 10)[1], 1], P(d * 0.5, 10.5), P(2, 9.5), P(-5, 4)], 5);
+    ink(g, [s], p.line, 1.3, 0.9); fillP(g, s, p.base);
+    stroke(g, [P(d * 0.25, 5.5), P(d * 0.8, 7)], p.shade, [[0, 0.3], [0.5, 2.4], [1, 0.3]], 0.9);
+    const e = spAt(A, 0.36), e0 = spAt(A, 0.3), ang = Math.atan2(e[1] - e0[1], e[0] - e0[0]);
+    const cuff = xf(closed([[-3, -8.8], [1.6, -9], [1.8, 9], [-3, 8.8]], 2), e[0], e[1], ang);
+    fillP(g, cuff, p.shade);
+    if (sl.stripe != null) {
+      const s1 = spAt(A, 0.02), s2 = spAt(A, 0.34);
+      stroke(g, [[s1[0] + side * 3, s1[1] + 1], [s2[0] + side * 3, s2[1] - 2]], sl.stripe, [[0, 2.2], [1, 2.6]]);
     }
+  } else if (sl.type === 'off') {
+    offBand(g, A, p, !!sl.ruffle);
+  } else if (sl.type === 'strap') {
+    // nothing on the arm (thin straps are drawn with the bodice)
   }
 }
 
-function hemOrnament(g, ctx, x, y, k) {
-  const { deco, c2 } = ctx;
-  const lw = L() * 0.7;
-  if (deco === 'galaxy' || deco === 'zodiac' || deco === 'moons' || deco === 'stars') {
-    const col = deco === 'stars' ? 0xffe08a : mix(c2, GOLD, 0.6);
-    shape(g, puffyStar(x, y, 8.5, 4.4, 0.1 * k), col, { band: 1.5, lw });
-    g.beginFill(WHITE, 0.85); g.drawCircle(x - 2, y - 2.5, 1.6); g.endFill();
-  } else if (deco === 'ice' || deco === 'prism') {
-    const col = deco === 'ice' ? 0xe6f7ff : 0xf4efff;
-    shape(g, [x, y - 9, x + 6.5, y, x, y + 8, x - 6.5, y], col, { band: 1.5, lw, ol: outlineOf(mix(c2, 0x7fb8f0, 0.4)) });
-    g.beginFill(WHITE, 0.95); g.drawPolygon([x - 1, y - 6, x + 2, y - 1, x - 3, y - 1]); g.endFill();
-  } else if (deco === 'swirls') {
-    shape(g, ell(x, y, 7, 7), [0xff5f9e, 0x5fc8f5, 0xa66ae0, 0x46c791, 0xffb347][k % 5], { band: 1.5, lw, inner: (h) => {
-      stroke(h, 1.8, WHITE, 0.95); h.arc(x, y, 3.6, 0, Math.PI * 1.5); h.lineStyle(0);
-    } });
-  } else {
-    const rose = mix(c2, 0xff6fa8, lum(c2) > 0.75 ? 0.55 : 0.3);
-    for (const sd of [-1, 1]) shape(g, ell(x + sd * 8, y + 3, 5.5, 3.2, sd * 0.5), 0x7fd39a, { band: 1.2, lw: lw * 0.9 });
-    shape(g, ell(x, y, 7.2, 7), rose, { band: 2, lw, inner: (h) => {
-      stroke(h, 1.7, darken(rose, 0.25), 0.9); h.arc(x + 0.5, y + 0.5, 3.4, 0.3, Math.PI * 1.7); h.lineStyle(0);
-      h.beginFill(WHITE, 0.6); h.drawEllipse(x - 3, y - 3.4, 2, 1.3); h.endFill();
-    } });
-  }
+// bare feet: part of the ONE skin silhouette with the legs (no seam at the ankle); shoes draw over them
+export function footSkins(legs) {
+  const [R, Lf] = legs[0].side > 0 ? [legs[0], legs[1]] : [legs[1], legs[0]];
+  const at = (a, pts) => pts.map((q) => [a[0] + q[0], a[1] + q[1]]);
+  return [closed(at(R.ankle, [[-5.2, -6], [5.2, -6], [6.4, 8], [5.6, 14], [-5.6, 14], [-6.4, 8]]), 3),
+    closed(at(Lf.ankle, [[-4.8, -6], [4.8, -6], [4.8, 7], [1, 13.5], [-5, 13], [-5.8, 4]]), 3)];
 }
-
-function drawSkirtDeco(h, ctx, cfg, Pf) {
-  const { deco, st, c1, c2 } = ctx;
-  const trimmed = st === 'aline' || st === 'highlow' || deco === 'lace' || deco === 'bowline';
-  const vEnd = trimmed ? 0.8 : st === 'mermaid' ? 0.92 : 0.93;
-  if (TILED.has(deco)) {
-    const sc = st === 'mini' || st === 'tutu' ? 0.85 : st === 'ball' ? 1.05 : 1;
-    if (deco === 'galaxy') {
-      // a soft milky-way band sweeping across the skirt
-      h.beginFill(mix(c1, 0xff8fd0, 0.35), 0.35);
-      h.drawPolygon(band(Pf, (t) => 0.3 + 0.35 * t - 0.09, (t) => 0.3 + 0.35 * t + 0.07, 0.02, 0.98));
-      h.endFill();
-      h.beginFill(mix(c1, 0x9fd8ff, 0.4), 0.3);
-      h.drawPolygon(band(Pf, (t) => 0.62 - 0.25 * t - 0.05, (t) => 0.62 - 0.25 * t + 0.05, 0.1, 0.9));
-      h.endFill();
+export function drawShoes(layer, eq, legs, sp) {
+  const s = eq.shoes; if (!s) return; const p = clothPal(s.c1 != null ? s.c1 : 0xf06fa0);
+  const g = new PIXI.Graphics(); layer.addChild(g);
+  const [R, Lf] = legs[0].side > 0 ? [legs[0], legs[1]] : [legs[1], legs[0]];
+  const ra = R.ankle, la = Lf.ankle;
+  const at = (a, pts) => pts.map((q) => (q.length > 2 ? [a[0] + q[0], a[1] + q[1], q[2]] : [a[0] + q[0], a[1] + q[1]]));
+  // weight foot: faces the viewer (toe toward us, flat on the ground)
+  // free foot: turned out ~20 deg, heel lifted, only the toe touches the ground
+  if (s.style === 'boot') {
+    const shaftR = legShape(R, 0.6, 0.97, 1.8), shaftL = legShape(Lf, 0.6, 0.97, 1.8);
+    const footR = closed(at(ra, [[-8.5, -4], [8.5, -4], [9.4, 7], [9, 13.5], [6.4, 18.6], [0, 20], [-6.4, 18.6], [-9, 13.5], [-9.4, 7]]), 5);
+    const footL = closed(at(la, [[-7.5, -5], [7.5, -4], [7, 8], [4, 16], [-1, 22, 1], [-10, 26, 1], [-14, 23], [-12, 15], [-9, 6]]), 5);
+    const shapes = [shaftL, footL, shaftR, footR];
+    ink(g, shapes, mix(p.line, 0x000000, 0.2), 1.5, 1.2);
+    for (const sh of shapes) fillP(g, sh, p.base);
+    const cl = clip(layer, shapes);
+    // soles + a little block heel showing under the weight foot
+    fillP(cl, closed(at(ra, [[-14, 18, 1], [14, 18, 1], [14, 24, 1], [-14, 24, 1]]), 2), mix(p.base, 0x000000, 0.45));
+    fillP(cl, closed(at(la, [[-18, 21, 1], [6, 14, 1], [8, 30, 1], [-18, 30, 1]]), 2), mix(p.base, 0x000000, 0.45));
+    // form shadow on the far side of each boot + toe-cap gloss
+    for (const [L, a] of [[R, ra], [Lf, la]]) {
+      const lsp = L.sp, i0 = Math.round(0.6 * (lsp.length - 1)), i1 = Math.round(0.97 * (lsp.length - 1));
+      const ln = lsp.slice(i0, i1 + 1).map((q) => [q[0] + 5.5, q[1]]);
+      stroke(cl, ln, p.shade, [[0, 4], [1, 4]], 0.9, 2);
+      const top = legShape(L, 0.6, 0.64, 2.8);
+      fillP(g, top, p.light, 1);
+      const ln2 = lsp.slice(Math.round(0.67 * (lsp.length - 1)), Math.round(0.9 * (lsp.length - 1)) + 1).map((q) => [q[0] - 3.2, q[1]]);
+      stroke(cl, ln2, p.light, [[0, 0.3], [0.4, 1.8], [1, 0.3]], 0.5, 2);
     }
-    decoGrid(cfg, ctx, 0.2, vEnd, cfg.rows).forEach(([t, v], i) => {
-      if (st === 'gown' && Math.abs(t - 0.5) < 0.05 + 0.17 * Math.pow(v, 1.25)) return; // keep the underskirt panel clean
-      if ((deco === 'swirls' || deco === 'bubbles') && i % 2) return;                 // big motifs: half density
-      const [x, y] = Pf(t, v);
-      motif(h, ctx, x, y, (0.6 + 0.6 * v) * sc, i);
-    });
     return;
   }
-  switch (deco) {
-    case 'stripes': {
-      const n = st === 'mini' ? 7 : 9;
-      const col = ink(c1, [c2, WHITE], 0.05);
-      h.beginFill(col, 0.88);
-      for (let k = 0; k < n; k++) {
-        const t0 = (k + 0.25) / n, t1 = (k + 0.62) / n;
-        h.drawPolygon(region(Pf, t0, t1, 0.03, 0.999, 16));
-      }
-      h.endFill();
-      break;
-    }
-    case 'rainbow': {
-      const cols = [0xff7aa2, 0xffb36b, 0xffe27a, 0x86e0ad, 0x86c4f5, 0xb99cf0];
-      const vs = 0.3, dv = 0.105;
-      cols.forEach((col, k) => {
-        const a = vs + k * dv;
-        const wv = (t) => 0.018 * Math.sin(t * Math.PI * 4 + k * 0.6);
-        h.beginFill(col, 0.92);
-        h.drawPolygon(band(Pf, (t) => a + wv(t), (t) => (k === cols.length - 1 ? 1 : a + dv + wv(t) * (k === cols.length - 1 ? 0 : 1)), 0, 1));
-        h.endFill();
-      });
-      h.beginFill(WHITE, 0.9);
-      for (const [t, v] of [[0.2, 0.18], [0.75, 0.22], [0.45, 0.12]]) { const [x, y] = Pf(t, v); sparkle(h, x, y, 6); }
-      h.endFill();
-      break;
-    }
-    case 'dragonscale': {
-      // overlapping scale plates laid in (t, v): crimson at the waist, ember at the hem
-      let row = 0;
-      for (let v = 0.06; v <= 0.99; v += 0.055, row++) {
-        const tt = 1 - v; // 1 at the waist
-        const [, y] = Pf(0.5, v);
-        const halfW = cfg.w(v);
-        const r = 6 + v * 6;
-        const n = Math.max(1, Math.round((halfW * 2) / (r * 1.6)));
-        for (let i = 0; i < n; i++) {
-          const t = (i + (row % 2 ? 0.75 : 0.25)) / n;
-          if (t < 0.03 || t > 0.97) continue;
-          const [x, yy] = Pf(t, v);
-          const col = mix(0xff8c2a, 0x6a0f22, tt * 0.85);
-          h.lineStyle({ width: 1.6, color: darken(col, 0.45), alpha: 0.7 });
-          h.beginFill(col, 0.98);
-          h.moveTo(x, yy - r);
-          h.bezierCurveTo(x + r * 0.98, yy - r * 0.45, x + r * 0.82, yy + r * 0.8, x, yy + r * 0.9);
-          h.bezierCurveTo(x - r * 0.82, yy + r * 0.8, x - r * 0.98, yy - r * 0.45, x, yy - r);
-          h.closePath(); h.endFill(); h.lineStyle(0);
-          h.beginFill(mix(0xffd35c, 0xc42a1e, tt), 0.85); h.drawEllipse(x, yy - r * 0.05, r * 0.48, r * 0.42); h.endFill();
-          h.beginFill(0xfff3b0, 0.75 - tt * 0.4); h.drawEllipse(x - r * 0.18, yy - r * 0.36, r * 0.22, r * 0.16); h.endFill();
-        }
-        if (y > 1) break;
-      }
-      // molten seam
-      const seam = []; for (let i = 0; i <= 12; i++) { const v = 0.04 + (i / 12) * 0.9; seam.push(...Pf(0.5 + (i % 2 ? 0.035 : -0.035), v)); }
-      stroke(h, 6, 0xff5a1a, 0.5); polyline(h, seam);
-      stroke(h, 2.4, 0xfff3b0, 0.95); polyline(h, seam); h.lineStyle(0);
-      for (const [t, v, r] of [[0.2, 0.9, 5], [0.82, 0.86, 4.5], [0.1, 0.97, 4], [0.9, 0.97, 3.5]]) { const [x, y] = Pf(t, v); sparkle(h, x, y, r, 0xffd35c, 0.95); }
-      break;
-    }
-    case 'zodiac': {
-      // star-chart rings drawn in (t, v), so they wrap around the skirt
-      const ring = (tc, vc, rt, rv, col, w, a) => {
-        stroke(h, w, col, a);
-        const o = []; for (let i = 0; i <= 64; i++) { const b = (i / 64) * Math.PI * 2; o.push(...Pf(tc + Math.cos(b) * rt, vc + Math.sin(b) * rv)); }
-        polyline(h, o); h.lineStyle(0);
-      };
-      ring(0.5, 0.55, 0.42, 0.26, 0x9bd7f5, 2.6, 0.6);
-      ring(0.5, 0.52, 0.24, 0.36, 0xc8b8ff, 2.2, 0.5);
-      ring(0.5, 0.55, 0.15, 0.15, 0xffe08a, 2, 0.45);
-      for (let i = 0; i < 12; i++) {
-        const b = (i / 12) * Math.PI * 2;
-        const [x, y] = Pf(0.5 + Math.cos(b) * 0.42, 0.55 + Math.sin(b) * 0.26);
-        const big = i % 3 === 0;
-        h.beginFill(big ? 0xffe08a : WHITE, 0.97);
-        h.drawPolygon(big ? puffyStar(x, y, 7, 3.4) : starPoints(x, y, 4, 4.4, 1.6));
-        h.endFill();
-      }
-      const [sx, sy] = Pf(0.5, 0.55);
-      h.beginFill(0xffe08a, 0.25); h.drawCircle(sx, sy, 20); h.endFill();
-      h.beginFill(0xfff3b0, 0.97); h.drawCircle(sx, sy, 10); h.endFill();
-      h.beginFill(WHITE, 0.9); h.drawCircle(sx - 3, sy - 3, 3); h.endFill();
-      const [mx, my] = Pf(0.66, 0.24);
-      moon(h, mx, my, 8, 0xdff3fb, 0.97);
-      h.beginFill(WHITE, 0.85);
-      for (const [t, v] of [[0.12, 0.25], [0.86, 0.4], [0.3, 0.92], [0.72, 0.93], [0.2, 0.62], [0.4, 0.2]]) { const [x, y] = Pf(t, v); h.drawCircle(x, y, 1.8); }
-      h.endFill();
-      break;
-    }
-    case 'prism': {
-      // rainbow fan of constant-t bands spreading from the gem at the waist
-      const cols = [0xff5f9e, 0xf5a91a, 0xffd35c, 0x46c791, 0x5ba8ec, 0x8a5fc0];
-      const t0 = 0.2, t1 = 0.8, dt = (t1 - t0) / cols.length;
-      cols.forEach((col, k) => {
-        h.beginFill(col, 0.5);
-        h.drawPolygon(vband(Pf, (v) => 0.5 + (t0 + k * dt - 0.5) * smooth(v / 0.35 + 0.15), (v) => 0.5 + (t0 + (k + 1) * dt - 0.5) * smooth(v / 0.35 + 0.15), 0.1, 0.995, 24));
-        h.endFill();
-      });
-      for (const [t, v, r] of [[0.12, 0.5, 6], [0.88, 0.55, 5], [0.3, 0.88, 5], [0.7, 0.9, 6], [0.5, 0.7, 4]]) { const [x, y] = Pf(t, v); sparkle(h, x, y, r, WHITE, 0.95); }
-      break;
-    }
-    case 'sakura': {
-      // a blossom branch across the front panel
-      const br = []; for (let i = 0; i <= 20; i++) { const u = i / 20; br.push(...Pf(0.04 + u * 0.8, 0.78 - u * 0.5 + 0.08 * Math.sin(u * Math.PI))); }
-      stroke(h, 4, 0x7a4f3a, 0.9); polyline(h, br);
-      const tw = (u, du, dv) => { const [x0, y0] = Pf(0.04 + u * 0.8, 0.78 - u * 0.5 + 0.08 * Math.sin(u * Math.PI)); return [x0, y0, x0 + du, y0 + dv]; };
-      for (const [u, du, dv] of [[0.35, -6, -14], [0.6, 10, 10]]) { const [a, b, c, d] = tw(u, du, dv); h.moveTo(a, b); h.lineTo(c, d); }
-      h.lineStyle(0);
-      for (const [u, r] of [[0.05, 8], [0.25, 10], [0.45, 8.5], [0.62, 10], [0.85, 9], [1, 7]]) {
-        const [x, y] = Pf(0.04 + u * 0.8, 0.78 - u * 0.5 + 0.08 * Math.sin(u * Math.PI));
-        flower(h, x, y, r, u * 7 % 2 > 1 ? 0xffe3ef : WHITE, 0xff5f9e, 0.97, u * 3);
-      }
-      h.beginFill(0xffd1dc, 0.95);
-      for (const [t, v] of [[0.2, 0.3], [0.7, 0.75], [0.85, 0.5], [0.4, 0.9]]) { const [x, y] = Pf(t, v); h.drawEllipse(x, y, 4.5, 2.8); }
-      h.endFill();
-      break;
-    }
-    case 'bowline': {
-      // sailor stripes above the hem
-      const col = ink(c1, [WHITE, c2]);
-      for (const [a, b] of [[0.74, 0.78], [0.82, 0.86]]) { h.beginFill(col, 0.95); h.drawPolygon(region(Pf, 0, 1, a, b, 4)); h.endFill(); }
-      break;
-    }
-    default: break;
-  }
-}
-
-function drawHemTrim(h, ctx, cfg, Pf) {
-  const { st, deco, c1, c2 } = ctx;
-  const trimEdge = (v0, hgt, n, col, ol) => {
-    const top = scallopTop(v0, hgt, n);
-    const pts = band(Pf, top, () => 1.002, 0, 1, 140);
-    h.beginFill(col, 1); h.drawPolygon(pts); h.endFill();
-    stroke(h, L() * 0.6, ol, 1);
-    const e = []; for (let i = 0; i <= 140; i++) { const t = i / 140; e.push(...Pf(t, top(t))); }
-    polyline(h, e); h.lineStyle(0);
-  };
-  if (deco === 'lace') {
-    const lc = ink(c1, [c2, WHITE], 0.15);
-    trimEdge(0.88, 0.05, st === 'ball' || st === 'gown' ? 16 : 12, lc, outlineOf(lc));
-    // eyelets + a dotted row above the lace
-    h.beginFill(mix(lc, c1, 0.45), 0.9);
-    const n = st === 'ball' || st === 'gown' ? 16 : 12;
-    for (let k = 0; k < n; k++) { const [x, y] = Pf((k + 0.5) / n, 0.9); h.drawCircle(x, y + 1, 2.2); }
-    for (let k = 0; k < n * 2; k++) { const [x, y] = Pf((k + 0.5) / (n * 2), 0.955); h.drawCircle(x, y, 1.3); }
-    h.endFill();
-    h.beginFill(lc, 0.95);
-    for (let k = 0; k < n; k++) { const [x, y] = Pf((k + 0.5) / n, 0.79); h.drawCircle(x, y, 2); }
-    h.endFill();
+  if (s.style === 'sneaker') {
+    // rounder toe, c1 body, c2 sole band + side stripe, laces as short line ticks (first pass)
+    const c2 = s.c2 != null ? s.c2 : 0xffffff, p2 = clothPal(c2);
+    const footR = closed(at(ra, [[-7.4, -2], [7.4, -2], [9.2, 8], [9, 14], [6.4, 19.4], [0, 20.6], [-6.4, 19.4], [-9, 14], [-9.2, 8]]), 5);
+    const footL = closed(at(la, [[-6.6, -3], [6.6, -2], [6.4, 9], [3, 17], [-2, 23, 1], [-11, 26.6, 1], [-14.6, 23.4], [-12, 15], [-8.4, 6]]), 5);
+    ink(g, [footR, footL], p.line, 1.3, 0.9); fillP(g, footR, p.base); fillP(g, footL, p.base);
+    const cl = clip(layer, [footR, footL]);
+    fillP(cl, move(footR, 3.2, 0), p.shade); fillP(cl, move(footR, -0.6, -1.0), p.base);
+    fillP(cl, closed(at(ra, [[-14, 16, 1], [14, 16, 1], [14, 24, 1], [-14, 24, 1]]), 2), p2.base);
+    fillP(cl, closed(at(la, [[-18, 21.5, 1], [-2, 19.4, 1], [6, 16, 1], [8, 30, 1], [-18, 30, 1]]), 2), p2.base);
+    const g3 = new PIXI.Graphics(); layer.addChild(g3);
+    for (const y of [3.5, 7, 10.5]) stroke(g3, at(ra, [[-3, y], [3, y + 0.4]]), p.line, [[0, 0.9], [1, 0.9]], 0.8);
+    stroke(g3, at(la, [[-6, 12], [-1, 9]]), c2, [[0, 1.6], [1, 1.2]], 0.9);
     return;
   }
-  if (st === 'aline') trimEdge(0.9, 0.04, 9, ctx.trim, outlineOf(ctx.trim));
-  else if (st === 'mini') {
-    const col = ctx.trim;
-    h.beginFill(col, 1); h.drawPolygon(band(Pf, () => 0.9, () => 1.002, 0, 1, 80)); h.endFill();
-    stroke(h, L() * 0.6, outlineOf(col), 1); polyline(h, lineV(Pf, 0.9, 0, 1)); h.lineStyle(0);
-  } else if (st === 'highlow') {
-    // ruffle: a gathered frill of c2 along the hem
-    const col = ctx.trim;
-    trimEdge(0.88, 0.02, 14, col, outlineOf(col));
-    stroke(h, 2, shadeOf(col), 0.9);
-    for (let k = 1; k < 14; k++) polyline(h, lineT(Pf, k / 14, 0.9, 0.985, 3));
-    h.lineStyle(0);
-  } else if (st === 'gown' && deco !== 'lace') {
-    // a thin c2 piping along the hem
-    stroke(h, L() * 0.9, ctx.trim, 0.95); polyline(h, lineV(Pf, 0.975, 0.01, 0.99)); h.lineStyle(0);
+  const heel = s.style === 'heel' || s.style === 'crystal', glass = !!(s.glass || s.style === 'crystal');
+  // flats (Mary Jane ballet pump): skin instep shows above a low vamp, thin strap, tiny bow, thin sole. MATTE: one shade, no gloss.
+
+  // heel: a pointed pump on the same vamp; crystal / glass: the same in a pale tint over the skin (one facet line, no streak)
+  const toeR = heel ? [[4.2, 19.6], [0, 21.4], [-4.2, 19.6]] : [[4.2, 19.2], [0, 19.8], [-4.2, 19.2]];
+  const toeL = heel ? [[-2.6, 22.6], [-8, 25.6], [-12.6, 25.2]] : [[-2.6, 22.2], [-7.4, 24.8], [-11.2, 24.4]];
+  const shoeR = closed(at(ra, [[-6.6, 9.4], [-3, 11.2], [0, 11.6], [3, 11.2], [6.6, 9.4, 1], [7.6, 13.4], [7, 17], ...toeR, [-7, 17], [-7.6, 13.4], [-6.6, 9.4, 1]]), 5);
+  // free foot: turned out ~20 deg, heel lifted, only the toe touches the ground (toe at ankle + (-10, 24))
+  const shoeL = closed(at(la, [[4.6, 8], [4.2, 12.4], [1.6, 17.6], ...toeL, [-12.2, 21], [-9.6, 15], [-6.2, 10.2, 1], [-2.4, 12.6], [1.6, 11.6, 1]]), 5);
+  const base = glass ? mix(s.c1, 0xffffff, 0.45) : p.base, fa = glass ? 0.74 : 1;
+  const g2 = new PIXI.Graphics(); layer.addChild(g2);
+  if (heel) {
+    // stiletto under the lifted heel of the free foot (the weight foot hides its heel)
+    const st = closed(at(la, [[2.4, 11], [5, 11.5], [4.4, 29.5, 1], [3.2, 29.5, 1]]), 2);
+    ink(g2, [st], p.line, 1.0, 0.5); fillP(g2, st, glass ? mix(base, p.line, 0.25) : p.shade, glass ? 0.9 : 1);
+  }
+  ink(g2, [shoeR, shoeL], glass ? mix(p.line, 0xffffff, 0.2) : p.line, 1.3, 0.9);
+  fillP(g2, shoeR, base, fa); fillP(g2, shoeL, base, fa);
+  const cl = clip(layer, [shoeR, shoeL]);
+  // far-side form shadow + thin darker sole edge
+  fillP(cl, move(shoeR, 3.2, 0), p.shade, glass ? 0.45 : 1); fillP(cl, move(shoeR, -0.6, -1.0), base, glass ? 0.5 : 1);
+  fillP(cl, move(shoeL, 2.4, 0.6), p.shade, glass ? 0.45 : 1); fillP(cl, move(shoeL, -0.4, -1.2), base, glass ? 0.5 : 1);
+  fillP(cl, closed(at(ra, [[-12, 18.4, 1], [12, 18.4, 1], [12, 23, 1], [-12, 23, 1]]), 2), p.shade, glass ? 0.6 : 1);
+  fillP(cl, closed(at(la, [[-16, 23.2, 1], [-4, 21.4, 1], [-4, 28, 1], [-16, 28, 1]]), 2), p.shade, glass ? 0.6 : 1);
+  // inner shoe edge (dark sliver inside the vamp opening) sells the opening
+  stroke(cl, at(ra, [[-6, 10], [0, 12.2], [6, 10]]), p.line, [[0, 0.4], [0.5, 1.2], [1, 0.4]], 0.7);
+  const g3 = new PIXI.Graphics(); layer.addChild(g3);
+  if (glass) {
+    // one facet line per shoe (shade, never a white streak)
+    stroke(g3, at(ra, [[-4.6, 13], [-1, 17.4]]), p.shade, [[0, 0.3], [0.5, 1.1], [1, 0.3]], 0.8);
+    stroke(g3, at(la, [[-0.6, 14], [-6, 20.4]]), p.shade, [[0, 0.3], [0.5, 1.1], [1, 0.3]], 0.8);
+    return;
+  }
+  if (heel) return;
+  // ankle straps (shoe colour, follow the ankle curve)
+  stroke(g3, at(ra, [[-6, 0.6], [0, 2.4], [6, 0.6]]), p.base, [[0, 1.9], [1, 1.9]]);
+  stroke(g3, at(la, [[-5.2, 1.2], [0, 2.8], [4.8, 1.0]]), p.base, [[0, 1.9], [1, 1.9]]);
+  // tiny bow at the vamp centre: two little loops in the SHADE colour (never white)
+  for (const [a, dx, dy, k] of [[ra, 0, 11.2, 1], [la, -1.4, 12.4, 0.8]]) {
+    const bx = a[0] + dx, by = a[1] + dy;
+    fillP(g3, closed([[bx, by], [bx - 3.2 * k, by - 1.8 * k], [bx - 3.4 * k, by + 1.4 * k]], 3), p.line, 0.9);
+    fillP(g3, closed([[bx, by], [bx + 3.2 * k, by - 1.8 * k], [bx + 3.4 * k, by + 1.4 * k]], 3), p.line, 0.9);
   }
 }
 
-function drawPetticoat(g, ctx) {
-  const { c2 } = ctx;
-  const cfg = { ...SKIRTS.ball, hem: -13, w: (v) => SKIRTS.ball.w(v) + 3 * v, panels: 14, amp: 7, sag: 8 };
-  const Pp = skirtFn(cfg);
-  const col = mix(c2, WHITE, 0.25);
-  shape(g, region(Pp, 0, 1, 0.5, 1, 10), col, { band: 4, fy: 0.2, lw: L() * 0.85, inner: (h) => {
-    stroke(h, 2, shadeOf(col), 0.8);
-    for (let k = 1; k < 14; k++) polyline(h, lineT(Pp, k / 14, 0.9, 0.99, 3));
-    h.lineStyle(0);
-  } });
-}
-
-function drawHighlowBack(g, ctx) {
-  const { c1, c2, deco } = ctx;
-  const Pb = skirtFn(HIGHLOW_BACK);
-  const col = mix(darken(c1, 0.16), 0x8a1f5c, 0.1);
-  shape(g, region(Pb, 0, 1, 0, 1, 20), col, { band: 8, fx: 0.3, fy: 0.05, inner: (h) => {
-    // lining in c2 peeking at the hem
-    h.beginFill(mix(c2, col, 0.3), 1); h.drawPolygon(band(Pb, scallopTop(0.93, 0.015, 12), () => 1.002)); h.endFill();
-    stroke(h, 3, darken(col, 0.12), 0.8);
-    for (const t of [0.1, 0.22, 0.78, 0.9]) polyline(h, lineT(Pb, t, 0.35, 0.97, 10));
-    h.lineStyle(0);
-    if (deco === 'sakura' || deco === 'petals') {
-      for (const [t, v] of [[0.08, 0.75], [0.92, 0.7], [0.14, 0.92], [0.86, 0.9]]) { const [x, y] = Pb(t, v); flower(h, x, y, 7, 0xffe3ef, 0xff5f9e, 0.95, t * 5); }
-    } else if (deco === 'sparkle') {
-      for (const [t, v, r] of [[0.08, 0.7, 5], [0.92, 0.66, 5], [0.12, 0.9, 4], [0.88, 0.88, 4.5]]) { const [x, y] = Pb(t, v); sparkle(h, x, y, r, WHITE, 0.95); }
-    }
-  } });
-}
-
-// ---------- tutu: three stacked tulle layers, each with a scalloped edge
-function drawTutu(g, ctx) {
-  const { c1, c2, deco } = ctx;
-  const base = SKIRTS.tutu;
-  const layers = [
-    { col: c2 === c1 ? lighten(c1, 0.3) : mix(c2, c1, 0.25), hem: -122, w: 98, sag: 10, panels: 12 },
-    { col: c1, hem: -132, w: 90, sag: 9, panels: 11 },
-    { col: mix(c1, WHITE, 0.3), hem: -146, w: 76, sag: 7, panels: 10 },
-  ];
-  layers.forEach((Ly, li) => {
-    const cfg = { ...base, hem: Ly.hem, w: (v) => 27 + (Ly.w - 27) * (1 - Math.pow(1 - v, 2.4)), sag: Ly.sag, panels: Ly.panels, amp: 6 };
-    const Pf = skirtFn(cfg);
-    shape(g, region(Pf, 0, 1, 0, 1, 16), Ly.col, { band: 5, fx: 0.32, fy: 0.05, lw: L() * (li === 0 ? 1 : 0.85), inner: (h) => {
-      // tulle crinkle lines
-      stroke(h, 2, shadeOf(Ly.col), 0.75);
-      for (let k = 1; k < Ly.panels; k++) polyline(h, lineT(Pf, k / Ly.panels, 0.55, 0.97, 5));
-      h.lineStyle(0);
-      if (li === 2) {
-        h.beginFill(hiOf(Ly.col), 0.5);
-        h.drawPolygon(vband(Pf, (v) => 0.22 - 0.04 * Math.sin(Math.PI * v), (v) => 0.22 + 0.04 * Math.sin(Math.PI * v), 0.15, 0.85, 12));
-        h.endFill();
-      }
-      // pattern on the visible band of each layer
-      if (TILED.has(deco) || deco === 'stripes') {
-        const v0 = li === 2 ? 0.35 : 0.8, v1 = li === 2 ? 0.85 : 0.94;
-        const n = li === 2 ? 6 : 9;
-        for (let k = 0; k < n; k++) {
-          const t = (k + (li % 2 ? 0.3 : 0.7)) / n * 0.9 + 0.05;
-          const v = v0 + (v1 - v0) * ((k * 7 + li * 3) % 5) / 5;
-          const [x, y] = Pf(t, v);
-          motif(h, { ...ctx, deco: deco === 'stripes' ? 'dots' : deco }, x, y, 0.65, k + li);
-        }
-      }
-      // glitter specks
-      h.beginFill(WHITE, 0.8);
-      for (let k = 0; k < 7; k++) { const [x, y] = Pf((k + 0.5) / 7, 0.45 + ((k * 3) % 4) * 0.12); h.drawCircle(x, y, 1.4); }
-      h.endFill();
-    } });
-  });
-}
-
-// ---------- bodice
-function bodicePts(neck) {
-  const right = M(0, neck === 'scoop' ? NECK_Y + 12 : neck === 'straight' ? NECK_Y + 16 : NECK_Y + 22);
-  if (neck === 'scoop') right.Q(12, NECK_Y + 12, 16, NECK_Y - 1).L(26, NECK_Y - 1).C(36, NECK_Y + 1, 39, NECK_Y + 10, 37, NECK_Y + 24);
-  else if (neck === 'straight') right.L(30, NECK_Y + 15).Q(37, NECK_Y + 17, 36, NECK_Y + 26);
-  else if (neck === 'off') right.Q(10, NECK_Y + 16, 24, NECK_Y + 16).Q(36, NECK_Y + 16, 37, NECK_Y + 26);
-  else right.Q(6, NECK_Y + 8, 18, NECK_Y + 10).Q(32, NECK_Y + 12, 35, NECK_Y + 22);
-  right.C(33, WAIST + 30, 28, WAIST + 12, 30, WAIST + 2).Q(0, WAIST + 6, 0, WAIST + 6);
-  return sym(right.pts);
-}
-const NECKS = { aline: 'scoop', mini: 'straight', tutu: 'straight', ball: 'sweet', gown: 'sweet', mermaid: 'sweet', highlow: 'off' };
-/** Points along the neckline (left -> right) for trims. */
-function necklinePts(neck) {
-  const pts = bodicePts(neck);
-  // the neckline is the top part of the polygon: right half starts at index 0
-  const n = pts.length / 2; const right = [], left = [];
-  for (let i = 0; i < n; i++) {
-    const x = pts[i * 2], y = pts[i * 2 + 1];
-    if (y > NECK_Y + 24) continue;
-    if (x >= 0 && i < n / 2) right.push([x, y]);
-    else if (x < 0 && i >= n / 2) left.push([x, y]);
+// ------------------------------------------------------------------ decos
+// Every print is flat and matte (trim colour c2 + an optional centre, one
+// shade, never a white gloss), placed in the skirt's (t, v) space with
+// deterministic jitter, so it follows the flare and never looks stamped.
+//   surface motifs: dots hearts stars sparkle petals moons bubbles sakura swirls
+//   bands / panels: galaxy (night-sky ombre), rainbow (pastel ruffle tiers),
+//                   prism (iridescent pastel gores), dragonscale (scales over a
+//                   flame ombre), ice (frost scallops + glints)
+//   other: stripes (follow the flare; the mini has its own), zodiac
+//          (constellations), bowline (row of bows above the hem), lace (hem lace)
+const SURFACE = { dots: 1, hearts: 1, stars: 1, sparkle: 1, petals: 1, moons: 1, bubbles: 1, sakura: 1, swirls: 1 };
+const BANDS = { galaxy: 1, stripes: 1, ice: 1, rainbow: 1, dragonscale: 1, zodiac: 1, prism: 1 };
+// a band from v (edge following the skirt) down past the hem; wave > 0 cuts the top edge into soft scallops / flames
+function band(dg, S, v, col, wave = 0, n = 14, flame = false) {
+  // ruffle: soft scallops with sharp valleys; flame: soft tongues rising to sharp tips
+  const keys = [];
+  for (let i = 0; i <= n * 2; i++) {
+    const t = lerp(-1.15, 1.15, i / (n * 2)), up = i % 2 === 1;
+    const dv = !wave ? 0 : flame ? (up ? -wave * (1 + ((i * 7) % 3) * 0.3) : wave * 0.3) : (up ? wave : 0);
+    const p = S.P(t, v + dv);
+    keys.push([p[0], p[1], flame ? (up ? 1 : 0) : (up ? 0 : 1)]);
   }
-  return left.concat(right.slice(1));
+  const q = wave ? open(keys, 4) : keys.map((k) => [k[0], k[1]]);
+  fillP(dg, q.concat([[S.cx + 140, 20], [S.cx - 140, 20]]), col);
+  return q;
 }
+// translucent fold shadow laid back over band prints so the skirt keeps its folds and its round form
+function reshade(dg, S, dp) { foldShadows(dg, S, mix(dp.line, 0x3a1850, 0.3), 0.2); }
 
-function drawBodice(g, ctx) {
-  const { st, c1, c2, deco } = ctx;
-  const neck = NECKS[st];
-  const lw = L();
-  // straps (behind the bodice top edge so they tuck in)
-  if (st === 'mini' || st === 'tutu' || st === 'gown') {
-    for (const s of [-1, 1]) {
-      const pts = [s * 21, NECK_Y + 20, s * 24, NECK_Y - 2];
-      stroke(g, 5 + lw, outlineOf(c1)); g.moveTo(pts[0], pts[1]); g.lineTo(pts[2], pts[3]);
-      stroke(g, 5, c1); g.moveTo(pts[0], pts[1]); g.lineTo(pts[2], pts[3]); g.lineStyle(0);
-    }
-  }
-  shape(g, bodicePts(neck), c1, { band: 5, fx: 0.3, fy: 0.15, inner: (h) => {
-    // princess seams + soft highlight
-    stroke(h, 2.2, shadeOf(c1), 0.7);
-    for (const s of [-1, 1]) { h.moveTo(s * 14, NECK_Y + 30); h.quadraticCurveTo(s * 11, WAIST - 20, s * 13, WAIST + 2); }
-    h.lineStyle(0);
-    h.beginFill(hiOf(c1), 0.5); h.drawEllipse(-17, NECK_Y + 30, 4, 7); h.endFill();
-    // bodice motifs
-    if (TILED.has(deco) && deco !== 'swirls' && deco !== 'bubbles') {
-      [[-19, NECK_Y + 44], [17, NECK_Y + 36], [3, NECK_Y + 52]].forEach(([x, y], i) => motif(h, ctx, x, y, 0.62, i + 1));
-    } else if (deco === 'stripes') {
-      h.beginFill(ink(c1, [c2, WHITE], 0.05), 0.88);
-      for (const x of [-20, 0, 20]) h.drawPolygon([x - 3.5, NECK_Y + 22, x + 3.5, NECK_Y + 22, x + 3.5, WAIST + 2, x - 3.5, WAIST + 2]);
-      h.endFill();
-    } else if (deco === 'dragonscale') {
-      for (const [x, y] of [[-12, NECK_Y + 40], [12, NECK_Y + 40], [0, NECK_Y + 52], [-20, NECK_Y + 54], [20, NECK_Y + 54]]) {
-        h.beginFill(0x8a1a2a, 0.9); h.drawEllipse(x, y, 6, 5.5); h.endFill();
-        h.beginFill(0xff7a3a, 0.6); h.drawEllipse(x, y + 1, 3, 2.6); h.endFill();
-      }
-    } else if (deco === 'zodiac') {
-      h.beginFill(0xffe08a, 0.95); h.drawPolygon(puffyStar(0, NECK_Y + 44, 6, 3)); h.endFill();
-      h.beginFill(WHITE, 0.9); for (const [x, y] of [[-14, NECK_Y + 36], [16, NECK_Y + 50], [-18, NECK_Y + 54]]) h.drawCircle(x, y, 1.6); h.endFill();
-    }
-    if (st === 'mini') heart(h, 0, NECK_Y + 34, 6.5, ink(c1, [WHITE, c2]), 0.95);
-  } });
-
-  // neckline trims
-  if (st === 'ball' || deco === 'lace') {
-    // scalloped lace along the neckline
-    const nl = necklinePts(neck);
-    const lc = ink(c1, [c2, WHITE], 0.12);
-    for (let i = 0; i < nl.length; i += 3) {
-      const [x, y] = nl[i];
-      if (Math.abs(x) > 36) continue;
-      g.beginFill(lc, 1); g.drawCircle(x, y + 1.5, 3.4); g.endFill();
-    }
-    stroke(g, lw * 0.5, outlineOf(lc), 0.9);
-    for (let i = 0; i < nl.length; i += 3) { const [x, y] = nl[i]; if (Math.abs(x) <= 36) { g.arc(x, y + 1.5, 3.4, 0.15, Math.PI - 0.15); g.moveTo(nl[Math.min(nl.length - 1, i + 3)][0] + 3.4, nl[Math.min(nl.length - 1, i + 3)][1] + 1.5); } }
-    g.lineStyle(0);
-  }
-  if (st === 'mermaid') {
-    // shell + pearls at the sweetheart point
-    const sx = 0, sy = NECK_Y + 26;
-    const shell = [];
-    for (let i = 0; i <= 20; i++) { const a = Math.PI + (i / 20) * Math.PI; const r = 9 + 1.3 * Math.abs(Math.sin(a * 5)); shell.push(sx + Math.cos(a) * r, sy + Math.sin(a) * r * 0.9); }
-    shell.push(sx + 3, sy + 4, sx - 3, sy + 4);
-    const sc = mix(c2, 0xfff0f5, 0.5);
-    shape(g, shell, sc, { band: 2, lw: lw * 0.75, inner: (h) => {
-      stroke(h, 1.6, shadeOf(sc), 0.9);
-      for (const a of [-2.4, -2.0, -1.57, -1.14, -0.74]) { h.moveTo(sx, sy + 2); h.lineTo(sx + Math.cos(a) * 8, sy + Math.sin(a) * 7.5); }
-      h.lineStyle(0);
-    } });
-    for (const [x, y] of [[-14, NECK_Y + 22], [-24, NECK_Y + 20], [14, NECK_Y + 22], [24, NECK_Y + 20]]) {
-      shape(g, ell(x, y, 3.4, 3.4, 0, 16), 0xfff7fb, { band: 1, lw: lw * 0.55, ol: 0xc9a7c0, inner: (h) => { h.beginFill(WHITE, 1); h.drawCircle(x - 1, y - 1, 1.1); h.endFill(); } });
-    }
-  }
-
-  // waist band + bow
-  {
-    const wb = ctx.trim;
-    const band0 = M(-31, WAIST - 4).Q(0, WAIST, 31, WAIST - 4).L(31, WAIST + 6).Q(0, WAIST + 10, -31, WAIST + 6).pts;
-    shape(g, band0, wb, { band: 2.5, lw: lw * 0.75, ol: outlineOf(st === 'gown' || st === 'mermaid' ? wb : mix(wb, c1, 0.4)) });
-    if (deco === 'bowline') {
-      // anchor button instead of a bow; the sailor bow sits on the collar
-    } else if (st !== 'mini' && st !== 'mermaid') {
-      const bx = st === 'ball' ? 0 : 18, by = WAIST + 2;
-      const k = st === 'ball' ? 1.1 : st === 'tutu' ? 0.8 : 0.9;
-      if (st === 'ball' || st === 'gown') {
-        for (const s of [-1, 1]) {
-          shape(g, M(bx + s * 2, by + 5).Q(bx + s * 12 * k, by + 16 * k, bx + s * 14 * k, by + (st === 'gown' ? 46 : 30) * k)
-            .L(bx + s * 8 * k, by + (st === 'gown' ? 42 : 26) * k).L(bx + s * 3 * k, by + (st === 'gown' ? 47 : 31) * k)
-            .Q(bx + s * 4 * k, by + 16 * k, bx - s * 2, by + 6).pts, wb, { band: 2, lw: lw * 0.75 });
-        }
-      }
-      for (const s of [-1, 1]) {
-        shape(g, M(bx, by).C(bx + s * 20 * k, by - 16 * k, bx + s * 22 * k, by + 12 * k, bx, by + 2).pts, wb, { band: 3, lw: lw * 0.75, inner: (h) => {
-          h.beginFill(WHITE, 0.55); h.drawEllipse(bx + s * 9 * k, by - 4 * k, 3, 1.8); h.endFill();
-        } });
-      }
-      shape(g, ell(bx, by + 1, 5 * k, 5 * k), darken(wb, 0.08), { band: 1.5, lw: lw * 0.7 });
-    }
-  }
-
-  // collars
+export function drawDeco(layer, S, d, dp, dp2, style, deco) {
+  const long = S.hem - S.top > 150, wide = S.ww > 70;
+  const grid = { cols: wide ? 6 : 4, rows: long ? 6 : 4 };
+  if (deco === 'lace') { if (style === 'mini' || style === 'tutu' || style === 'highlow' || style === 'mermaid') laceHem(layer, S, dp, dp2, style === 'mermaid' ? 22 : 14); return; }
   if (deco === 'bowline') {
-    // sailor collar: white flaps meeting in a V, with a stripe, and a red bow
-    const col = ink(c1, [WHITE, c2]);
-    for (const s of [-1, 1]) {
-      const flap = M(0, NECK_Y + 30).L(s * 8, NECK_Y + 30).Q(s * 18, NECK_Y + 14, s * 32, NECK_Y + 6).Q(s * 37, NECK_Y - 1, s * 26, NECK_Y - 3).L(s * 16, NECK_Y - 2).Q(s * 9, NECK_Y + 10, 0, NECK_Y + 22).pts;
-      shape(g, flap, col, { band: 2, lw: lw * 0.8, ol: outlineOf(c1), inner: (h) => {
-        stroke(h, 2.2, c1, 0.95);
-        h.moveTo(s * 6, NECK_Y + 26); h.quadraticCurveTo(s * 17, NECK_Y + 11, s * 29, NECK_Y + 5);
-        h.lineStyle(0);
-      } });
-    }
-    const red = 0xe8435f;
-    for (const s of [-1, 1]) shape(g, M(0, NECK_Y + 30).C(s * 15, NECK_Y + 18, s * 17, NECK_Y + 40, 0, NECK_Y + 32).pts, red, { band: 2, lw: lw * 0.75 });
-    for (const s of [-1, 1]) shape(g, M(s * 1, NECK_Y + 33).Q(s * 6, NECK_Y + 42, s * 8, NECK_Y + 52).L(s * 3, NECK_Y + 50).Q(s * 2, NECK_Y + 42, -s * 1, NECK_Y + 34).pts, red, { band: 1.5, lw: lw * 0.7 });
-    shape(g, ell(0, NECK_Y + 31.5, 3.6, 3.6), darken(red, 0.08), { band: 1, lw: lw * 0.65 });
-  } else if (st === 'aline') {
-    // Peter Pan collar
-    const col = lum(c1) > 0.85 ? ink(c1, [c2], 0.08) : WHITE;
-    for (const s of [-1, 1]) {
-      shape(g, M(0, NECK_Y + 12).Q(s * 8, NECK_Y + 2, s * 16, NECK_Y - 1).Q(s * 24, NECK_Y + 4, s * 22, NECK_Y + 12).Q(s * 16, NECK_Y + 22, 0, NECK_Y + 14).pts,
-        col, { band: 2.5, lw: lw * 0.8, ol: outlineOf(lum(c1) > 0.85 ? col : c1) });
-    }
+    // a row of small bows just above the hem (trim colour, a dot of the dress line for the knot)
+    const g = new PIXI.Graphics(); layer.addChild(g);
+    const n = wide ? 7 : 5;
+    for (let i = 0; i < n; i++) { const [x, y] = S.P(lerp(-0.8, 0.8, i / (n - 1)), 0.84); motif(g, 'bow', x, y, 4.2, d.c2, dp2.line); }
+    return;
   }
-}
-
-// ---------- sleeves
-const DOWN_ANG = Math.atan2(ARM_POSES.down.e[1] - GEO.shoulder[1], ARM_POSES.down.e[0] - GEO.shoulder[0]);
-function drawSleeve(g, s, poseName, ctx) {
-  const { st, c1, c2 } = ctx;
-  const P = ARM_POSES[poseName] || ARM_POSES.down;
-  const [sx, sy] = GEO.shoulder;
-  const ang = Math.atan2(P.e[1] - sy, P.e[0] - sx);
-  const d = ang - DOWN_ANG;
-  // right-side geometry, rotated about the shoulder with the upper arm, then mirrored
-  const at = (x, y) => { const [rx, ry] = rotPts([x, y], sx, sy, d); return [s * rx, ry]; };
-  const lw = L();
-  if (st === 'aline') {
-    const [cx, cy] = at(37, NECK_Y + 14);
-    const rot = s * (0.25 + d);
-    shape(g, ell(cx, cy, 17, 14, rot), c1, { band: 4, inner: (h) => {
-      stroke(h, 2.4, shadeOf(c1), 0.85);
-      const [a1, b1] = at(31, NECK_Y + 4), [a2, b2] = at(41, NECK_Y + 14), [a3, b3] = at(35, NECK_Y + 26);
-      h.moveTo(a1, b1); h.quadraticCurveTo(a2, b2, a3, b3);
-      h.lineStyle(0);
-      const [hx, hy] = at(32, NECK_Y + 7);
-      h.beginFill(WHITE, 0.6); h.drawEllipse(hx, hy, 5, 3); h.endFill();
-    } });
-    // cuff ring around the arm, just below the puff (perpendicular to the upper arm)
-    const ux = Math.cos(ang), uy = Math.sin(ang);
-    const [px, py] = at(37, NECK_Y + 14);
-    shape(g, ell(px + s * ux * 11, py + uy * 11, 12.5, 4.5, s * (ang - Math.PI / 2)), ctx.trim, { band: 1.5, lw: lw * 0.75 });
-  } else if (st === 'ball' || st === 'highlow') {
-    const [cx, cy] = at(41, NECK_Y + 23);
-    const rot = s * (0.25 + d);
-    const col = st === 'ball' ? c1 : c1;
-    shape(g, ell(cx, cy, 16, 12.5, rot), col, { band: 4, inner: (h) => {
-      stroke(h, 2.2, shadeOf(col), 0.85);
-      const [a1, b1] = at(36, NECK_Y + 14), [a2, b2] = at(44, NECK_Y + 22), [a3, b3] = at(40, NECK_Y + 33);
-      h.moveTo(a1, b1); h.quadraticCurveTo(a2, b2, a3, b3);
-      h.lineStyle(0);
-      const [hx, hy] = at(37, NECK_Y + 17);
-      h.beginFill(WHITE, 0.55); h.drawEllipse(hx, hy, 5, 2.8); h.endFill();
-    } });
-    if (st === 'highlow') {
-      // ruffle trim under the puff
-      const tc = ctx.trim;
-      for (let k = -2; k <= 2; k++) {
-        const [fx, fy] = at(41 + k * 5.5, NECK_Y + 35 - Math.abs(k) * 1.2);
-        shape(g, ell(fx, fy, 4, 3.6, rot), tc, { band: 1, lw: lw * 0.6 });
-      }
-    } else {
-      const [kx, ky] = at(41, NECK_Y + 34);
-      shape(g, ell(kx, ky, 12, 3.8, rot), ink(c1, [c2, WHITE], 0.1), { band: 1.2, lw: lw * 0.7 });
+  if (!SURFACE[deco] && !BANDS[deco]) return;
+  const dg = clip(layer, [S.pts]);
+  if (deco === 'galaxy') {
+    // night-sky ombre toward the hem (3 flat bands, no airbrush) + tiny star glints
+    band(dg, S, 0.45, mix(d.c1, 0x1a1040, 0.25)); band(dg, S, 0.65, mix(d.c1, 0x1a1040, 0.5)); band(dg, S, 0.82, mix(d.c1, 0x1a1040, 0.75));
+    reshade(dg, S, dp);
+    decoSurface(dg, S, 'sparkle', mix(d.c2, 0xffffff, 0.55), 0, { rows: 4, cols: 4, r: 2.6, v0: 0.4 });
+  } else if (deco === 'rainbow') {
+    // pastel rainbow ruffle tiers: each tier's top edge is a soft scalloped ruffle with a fine stitch line
+    const hues = [0xffa3c4, 0xffc49a, 0xffeb9a, 0xb5ecc6, 0xa6d8ff, 0xcdb5ff];
+    const v0 = 0.36, dv = (1.0 - v0) / hues.length;
+    const edges = hues.map((h, i) => band(dg, S, v0 + i * dv, mix(h, d.c1, 0.18), 0.014, 12));
+    reshade(dg, S, dp);
+    edges.forEach((q, i) => stroke(dg, q, mix(hues[i], dp.line, 0.5), [[0, 0.8], [1, 0.8]], 0.7, 2));
+  } else if (deco === 'stripes') {
+    if (style === 'mini') return; // the mini has its own sporty side stripes
+    for (const t of [-0.66, -0.22, 0.22, 0.66]) { const q = []; for (let i = 0; i <= 8; i++) q.push(S.P(t, i / 8)); stroke(dg, q, d.c2, [[0, 2.2], [1, 4.4]], 1, 2); }
+    reshade(dg, S, dp);
+  } else if (deco === 'ice') {
+    // frost: a pale band with icicle points rising from the hem + a few crystal glints
+    const n = Math.round(S.ww / 5), q = [];
+    for (let i = 0; i <= n; i++) { const t = lerp(-1.1, 1.1, i / n); q.push(S.P(t, (i % 2 ? 0.86 : 0.93) - ((i * 5) % 3) * 0.015)); }
+    fillP(dg, q.concat([[S.cx + 140, 20], [S.cx - 140, 20]]), mix(d.c2, 0xffffff, 0.35), 0.95);
+    reshade(dg, S, dp);
+    decoSurface(dg, S, 'sparkle', mix(d.c2, 0xffffff, 0.5), 0, { ...grid, r: 3.2, v1: 0.72 });
+  } else if (deco === 'prism') {
+    // iridescent gores: the skirt is cut in panels, each a different pastel tint of the fabric, seams follow the flare
+    const tints = [d.c2, 0xffc6e6, 0xbff0dc, 0xbfe0ff, 0xfff0bc, 0xe0c8ff];
+    const n = wide ? 10 : 7;
+    for (let i = 0; i < n; i++) {
+      const ta = lerp(-1.12, 1.12, i / n), tb = lerp(-1.12, 1.12, (i + 1) / n), q = [];
+      for (let k = 0; k <= 6; k++) q.push(S.P(ta, lerp(0.02, 1.08, k / 6)));
+      for (let k = 6; k >= 0; k--) q.push(S.P(tb, lerp(0.02, 1.08, k / 6)));
+      fillP(dg, q, mix(tints[(i * 5) % tints.length], d.c1, 0.42));
     }
-  }
-}
-
-// ------------------------------------------------------------------ shoes
-function shoeBody(cx, s, w, h, lift = 0) {
-  return rotPts(M(cx - w + 3, -lift).L(cx + w - 3, -lift).Q(cx + w + 2, -lift, cx + w, -9 - lift)
-    .C(cx + w - 1, -h + 4 - lift, cx + 8, -h - lift, cx, -h - lift).C(cx - 8, -h - lift, cx - w + 1, -h + 4 - lift, cx - w, -9 - lift)
-    .Q(cx - w - 2, -lift, cx - w + 3, -lift).pts, cx, -8, s * 0.06);
-}
-
-/** Both shoes. toeCaps: only the toes, peeking in front of a long hem. */
-export function drawShoes(p, toeCaps = false) {
-  const g = new PIXI.Graphics();
-  const c = p.c1;
-  const style = p.style;
-  const glass = !!p.glass || style === 'crystal';
-  const c2 = p.c2 != null ? p.c2 : (lum(c) > 0.8 ? 0xff8fb8 : lighten(c, 0.45));
-  const lw = L();
-  const glassFill = (pts, o = {}) => shape(g, pts, c, { shade: false, alpha: 0.6, ol: outlineOf(darken(c, 0.05)), ...o });
-  for (const [cx, s] of [[GEO.feet[0][0], -1], [GEO.feet[1][0], 1]]) {
-    if (toeCaps) {
-      const x = cx + (s > 0 ? -3 : 2);
-      const big = style === 'sneaker' ? 1.12 : 1;
-      const w = 13 * big;
-      const pts = M(x - w, 3).L(x + w, 3).Q(x + w + 4, 3, x + w + 2, -4).C(x + w - 1, -13 * big, x - w + 1, -13 * big, x - w - 2, -4).Q(x - w - 4, 3, x - w, 3).pts;
-      const inner = (h) => {
-        if (style === 'sneaker') { h.beginFill(lum(c) > 0.9 ? lighten(c2, 0.55) : WHITE, 1); h.drawRoundedRect(x - w - 1, -2, w * 2 + 2, 5, 2.5); h.endFill(); }
-        if (style === 'flat') { h.beginFill(c2, 1); h.drawCircle(x + s * 6, -7, 2.6); h.endFill(); }
-        h.beginFill(WHITE, 0.8); h.drawEllipse(x - 5, -7, 4.5, 2.2); h.endFill();
-        if (glass || style === 'heel') sparkle(h, x + 6, -5, 4);
-      };
-      if (glass) glassFill(pts, { inner });
-      else shape(g, pts, c, { band: 3, inner });
-      continue;
-    }
-    const tilt = s * 0.06;
-    // a thin band across the ankle (Mary Jane strap / heel ankle strap), centred on the leg
-    const ankleStrap = (y, col, o = {}) => {
-      const ax = s < 0 ? -20 : 27;
-      const pts = M(ax - 12.5, y - 2).Q(ax, y + 1.5, ax + 12.5, y - 2).L(ax + 12.5, y + 3).Q(ax, y + 6.5, ax - 12.5, y + 3).L(ax - 12.5, y - 2).pts;
-      shape(g, pts, col, { band: 1.2, lw: lw * 0.7, ...o });
-      return ax;
-    };
-    if (style === 'flat') {
-      const w = 19, h = 21;
-      const btn = p.c2 != null ? p.c2 : 0xfff3dc;
-      shape(g, shoeBody(cx, s, w, h), c, { band: 4, inner: (h2) => {
-        h2.beginFill(darken(c, 0.22)); h2.drawPolygon(rotPts([cx - w + 3, -5, cx + w - 3, -5, cx + w - 2, -1, cx - w + 2, -1], cx, -8, tilt)); h2.endFill();
-        // little toe bow
-        const by = -h + 8;
-        for (const k of [-1, 1]) { h2.beginFill(darken(c, 0.12)); h2.drawPolygon([cx, by, cx + k * 6.5, by - 3.6, cx + k * 6.5, by + 3.6]); h2.endFill(); }
-        h2.beginFill(btn); h2.drawCircle(cx, by, 2.2); h2.endFill();
-        h2.beginFill(WHITE, 0.75); h2.drawEllipse(cx - 9, -h + 11, 4.5, 2.6); h2.endFill();
-      } });
-      const ax = ankleStrap(-h - 3, c);
-      shape(g, ell(ax + s * 8, -h - 1, 2.8, 2.8, 0, 14), btn, { band: 0.8, lw: lw * 0.55 });
-    } else if (style === 'sneaker') {
-      const big = 1.12;
-      const w = 19 * big, h = 25 * big;
-      shape(g, shoeBody(cx, s, w, h), c, { band: 4, inner: (h2) => {
-        {
-          const sole = lum(c) > 0.9 ? lighten(c2, 0.55) : WHITE;
-          h2.beginFill(sole); h2.drawPolygon(rotPts([cx - w, -8, cx + w, -8, cx + w + 1, -1, cx - w - 1, -1], cx, -8, tilt)); h2.endFill();
-          stroke(h2, getLW() * 0.45, outlineOf(c), 0.6); polyline(h2, rotPts([cx - w + 1, -8, cx + w - 1, -8], cx, -8, tilt)); h2.lineStyle(0);
-          stroke(h2, 2.6, c2);
-          h2.moveTo(cx - 6, -21); h2.lineTo(cx + 6, -21); h2.moveTo(cx - 6, -15.5); h2.lineTo(cx + 6, -15.5);
-          h2.lineStyle(0);
-          h2.beginFill(c2); h2.drawCircle(cx + s * 12, -13, 3.6); h2.endFill();
-          h2.beginFill(WHITE, 0.75); h2.drawEllipse(cx - 9, -22, 4.5, 2.6); h2.endFill();
-        }
-      } });
-    } else if (style === 'boot') {
-      // leg x at the boot top (tube interpolation) -> shaft centred on the leg
-      const lx = s < 0 ? -18.5 : 25.5;
-      const cuffC = p.c2 != null ? p.c2 : (lum(c) > 0.8 ? mix(c, 0xffc9e2, 0.55) : lighten(c, 0.38));
-      const shaft = M(lx - 13, -60).L(lx + 13, -60).C(lx + 14, -44, cx + 15, -34, cx + 16, -22).L(cx - 16, -22).C(cx - 15, -34, lx - 14, -44, lx - 13, -60).pts;
-      shape(g, shaft, c, { band: 4, fx: 0.25, inner: (h2) => {
-        h2.beginFill(hiOf(c), 0.5); h2.drawRoundedRect(lx - 8, -52, 4, 22, 2); h2.endFill();
-        // two little buttons on the outer side
-        h2.beginFill(cuffC); h2.drawCircle(lx + s * 8, -44, 2.4); h2.drawCircle(cx + s * 9, -32, 2.4); h2.endFill();
-      } });
-      shape(g, shoeBody(cx, s, 20, 26), c, { band: 4, inner: (h2) => {
-        h2.beginFill(darken(c, 0.22)); h2.drawPolygon(rotPts([cx - 17, -5, cx + 17, -5, cx + 18, -1, cx - 18, -1], cx, -8, tilt)); h2.endFill();
-        h2.beginFill(WHITE, lum(c) < 0.3 ? 0.4 : 0.7); h2.drawEllipse(cx - 7, -14, 5, 3); h2.endFill();
-      } });
-      // fold-down cuff with a scalloped edge
-      const cuff = M(lx - 15, -70).L(lx + 15, -70).Q(lx + 17, -64, lx + 15, -58);
-      for (let k = 4; k >= 0; k--) { const x0 = lx - 15 + k * 6, x1 = x0 + 6; cuff.Q((x0 + x1) / 2 + 3, -53, x0, -58, 6); }
-      cuff.Q(lx - 17, -64, lx - 15, -70);
-      shape(g, cuff.pts, cuffC, { band: 2.5, lw: lw * 0.85, inner: (h2) => { h2.beginFill(WHITE, 0.6); h2.drawEllipse(lx - 7, -66, 4, 1.8); h2.endFill(); } });
-    } else if (style === 'heel' || style === 'crystal') {
-      const lift = 3;
-      // heel peg at the back (outer side)
-      const peg = rotPts([cx + s * 9, -6, cx + s * 14, -6, cx + s * 13, 1, cx + s * 10, 1], cx, -8, tilt);
-      shape(g, peg, glass ? (style === 'crystal' ? c2 : c) : darken(c, 0.15), { band: 1, lw: lw * 0.7 });
-      // ankle strap first (behind the pump's top edge)
-      const ax = ankleStrap(-27, c, glass ? { shade: false, alpha: 0.7, ol: outlineOf(darken(c, 0.05)) } : {});
-      if (!glass) { g.beginFill(GOLD, 1); g.drawCircle(ax + s * 8, -24.5, 2); g.endFill(); }
-      // a low-cut pump with a sweetheart top line: the bare foot (drawn by
-      // character.js under it) shows between the vamp and the ankle strap,
-      // so it reads as a dainty heel rather than a chunky bootie
-      const pump = rotPts(M(cx - 15, -lift).L(cx + 15, -lift).Q(cx + 20, -lift - 1, cx + 18, -lift - 6)
-        .C(cx + 17, -lift - 11, cx + 12, -lift - 12.5, cx + 6, -lift - 9).Q(cx, -lift - 5, cx - 6, -lift - 9)
-        .C(cx - 12, -lift - 12.5, cx - 17, -lift - 11, cx - 18, -lift - 6).Q(cx - 20, -lift - 1, cx - 15, -lift).pts, cx, -8, tilt);
-      const inner = (h2) => {
-        if (glass) { stroke(h2, 1.8, WHITE, 0.9); h2.moveTo(cx - 13, -lift - 7.5); h2.quadraticCurveTo(cx - 10, -lift - 10, cx - 6, -lift - 8.5); h2.lineStyle(0); }
-        h2.beginFill(WHITE, 0.85); h2.drawEllipse(cx - 7, -lift - 4.5, 4, 2); h2.endFill();
-        h2.beginFill(WHITE, 0.8); h2.drawCircle(cx + 10, -lift - 3.5, 1.3); h2.endFill();
-        sparkle(h2, cx + 5, -lift - 5, glass ? 4.4 : 3.6);
-      };
-      if (glass) glassFill(pump, { inner }); else shape(g, pump, c, { band: 3, inner });
-      if (style === 'crystal') {
-        // crystal shards climbing the ankle
-        for (const [dx, dy, hh, w] of [[-3, -20, 14, 4.5], [4, -22, 20, 4], [-10, -19, 10, 3.6]]) {
-          const x0 = cx + s * dx;
-          shape(g, [x0 - w, dy, x0, dy - hh, x0 + w, dy], c2, { shade: false, alpha: 0.75, lw: lw * 0.55, ol: outlineOf(c2), inner: (h2) => {
-            h2.beginFill(WHITE, 0.7); h2.drawPolygon([x0 - w * 0.5, dy - 1, x0, dy - hh + 3, x0 - w * 0.1, dy - 1]); h2.endFill();
-          } });
-        }
-        sparkle(g, cx + s * 9, -38, 4.2);
+    reshade(dg, S, dp);
+    for (let i = 1; i < n; i++) { const t = lerp(-1.12, 1.12, i / n), q = []; for (let k = 0; k <= 6; k++) q.push(S.P(t, lerp(0.04, 1, k / 6))); stroke(dg, q, dp.line, [[0, 0.2], [0.4, 0.7], [1, 0.7]], 0.35, 2); }
+    decoSurface(dg, S, 'sparkle', mix(d.c2, 0xffffff, 0.3), 0, { rows: 4, cols: 4, r: 2.6, v0: 0.3 });
+  } else if (deco === 'dragonscale') {
+    // fire ombre licking up from the hem (flame-edged bands), then overlapping scales in rows over the skirt
+    band(dg, S, 0.52, mix(d.c1, d.c2, 0.22), 0.06, 6, true);
+    band(dg, S, 0.7, mix(d.c1, d.c2, 0.45), 0.05, 7, true);
+    band(dg, S, 0.86, mix(d.c1, d.c2, 0.7), 0.04, 8, true);
+    reshade(dg, S, dp);
+    const sg = new PIXI.Graphics(); layer.addChild(sg);
+    const rows = 9;
+    for (let r = 0; r < rows; r++) {
+      const v = lerp(0.08, 0.56, r / (rows - 1)), n = 7 + (r % 2), w = 1 / n;
+      for (let i = 0; i < n; i++) {
+        const t = lerp(-1, 1, (i + (r % 2 ? 0 : 0.5)) / n);
+        if (Math.abs(t) + w > 1.02) continue;
+        const dv = 0.03;
+        const q = [S.P(t - w, v), S.P(t - w * 0.72, v + dv * 0.8), S.P(t, v + dv), S.P(t + w * 0.72, v + dv * 0.8), S.P(t + w, v)];
+        stroke(sg, q, mix(dp.line, d.c2, 0.35), [[0, 0.2], [0.5, 1.2], [1, 0.2]], 0.75, 3);
       }
     }
+  } else if (deco === 'zodiac') {
+    // tiny constellations: dots joined by fine lines + a few glints
+    const groups = [[-0.6, 0.3], [0.35, 0.38], [-0.2, 0.62], [0.62, 0.7], [-0.68, 0.84], [0.1, 0.9]];
+    const col = mix(d.c2, 0xffffff, 0.35);
+    groups.forEach(([t, v], k) => {
+      const pts = [0, 1, 2, 3].map((j) => S.P(t + Math.cos(k * 1.7 + j * 1.9) * 0.12, v + Math.sin(k * 2.3 + j * 1.3) * 0.06));
+      stroke(dg, pts, col, [[0, 0.6], [1, 0.6]], 0.55, 2);
+      for (const p of pts) fillP(dg, ellipsePts(p[0], p[1], 1.4, 1.4, 8), col);
+    });
+    decoSurface(dg, S, 'sparkle', col, 0, { rows: 3, cols: 3, r: 2.4 });
+  } else if (deco === 'swirls') {
+    // candy swirls: big soft spirals in the trim colour, each sitting on a faint shade spiral so pale-on-pale still reads
+    const g = new PIXI.Graphics(); layer.addChild(g);
+    let k = 0;
+    const rows = long ? 5 : 3;
+    for (let r = 0; r < rows; r++) {
+      const v = lerp(0.24, 0.9, r / Math.max(1, rows - 1)), n = (wide ? 4 : 3) + (r % 2);
+      for (let i = 0; i < n; i++) {
+        const t = lerp(-0.8, 0.8, (i + (r % 2 ? 0 : 0.5)) / (n - (r % 2 ? 1 : 0))) + (((k * 53) % 7) - 3) * 0.02;
+        const [x, y] = S.P(clamp(t, -0.85, 0.85), v), rr = 6.2 * lerp(0.8, 1.1, v), rot = k * 1.3;
+        const sp = []; for (let j = 0; j <= 18; j++) { const a = rot + j * 0.62, ra = rr * (0.12 + j / 18); sp.push([x + Math.cos(a) * ra, y + Math.sin(a) * ra]); }
+        stroke(g, sp.map((p) => [p[0] + 0.5, p[1] + 0.7]), dp.shade, [[0, 0.4], [0.6, 2.2], [1, 1.2]], 0.7, 2);
+        stroke(g, sp, d.c2, [[0, 0.4], [0.6, 2.2], [1, 1.2]], 1, 2);
+        k++;
+      }
+    }
+  } else {
+    const c = deco === 'sparkle' ? mix(d.c2, 0xffffff, 0.45) : deco === 'bubbles' ? mix(d.c2, 0xffffff, 0.2) : d.c2;
+    const r = deco === 'sparkle' ? 3 : deco === 'petals' || deco === 'sakura' ? 4.2 : deco === 'bubbles' ? 3.6 : 3.4;
+    decoSurface(dg, S, deco, c, deco === 'petals' || deco === 'sakura' ? 0xffd35c : dp.line, { r, ...grid });
   }
-  return g;
 }
 
-/** Bare toes peeking in front of a long hem (no shoes equipped). */
-export function drawBareToes(skin) {
-  const g = new PIXI.Graphics();
-  for (const [cx, s] of [[GEO.feet[0][0], -1], [GEO.feet[1][0], 1]]) {
-    const x = cx + (s > 0 ? -3 : 2);
-    const pts = M(x - 12, 3).L(x + 12, 3).Q(x + 15, 3, x + 14, -3).C(x + 11, -11, x - 11, -11, x - 14, -3).Q(x - 15, 3, x - 12, 3).pts;
-    skinShape(g, pts, skin, { band: 2.5, inner: (h) => { h.beginFill(skinHi(skin), 0.8); h.drawEllipse(x - 4, -5, 4, 2); h.endFill(); } });
-  }
-  return g;
+
+// default look when no dress is equipped: a plain camisole + shorts (the base for necklace thumbnails)
+function drawBasics(L, sp, legs) {
+  const top = clothPal(0xfff3f8), sh = clothPal(0xff9ec8);
+  const shorts = closed([[-24.5, -268, 1], [24.5, -267, 1], [32, -240], [36.5, -214], [37, -201, 1], [19, -196, 1], [10, -205], [2, -209, 1], [-6, -205], [-14, -196, 1], [-33, -200, 1], [-33.5, -215], [-31, -240]], 5);
+  const legShapes = legs.map((l) => legShape(l));
+  const lc = clip(L.legShade, legShapes);
+  fillP(lc, move(shorts, 1.5, 5), sp.shade);
+  group(L.dress, [shorts], sh.base, sh.line, 1.4, 1.1);
+  const cs = clip(L.dress, [shorts]);
+  fillP(cs, closed([[40, -270], [22, -262], [25, -215], [40, -196]], 4), sh.shade);
+  const cam = closed([[31.6, -303], [28.8, -289], [23.2, -268], [25, -258, 1], [-25, -260, 1], [-23.6, -270], [-29.2, -291], [-32, -305], [-24, -309], [-12, -303], [0, -301], [12, -302], [24, -307]], 5);
+  group(L.dress, [cam], top.base, mix(top.line, 0xd28aa8, 0.5), 1.3, 1.0);
+  const cc = clip(L.dress, [cam]);
+  fillP(cc, closed([[40, -330], [21, -318], [17, -296], [19, -270], [30, -262], [44, -300]], 5), mix(top.shade, 0xf2c6dc, 0.5));
+  const det = new PIXI.Graphics(); L.dress.addChild(det);
+  motif(det, 'hearts', 0, -284, 6, 0xff8fbe);
+  stroke(det, [[3, -264], [3.5, -230]], sh.line, [[0, 0.3], [0.5, 1.0], [1, 0.3]], 0.6);
+  return { sleeves: { type: 'strap', pal: top } };
 }

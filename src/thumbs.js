@@ -18,16 +18,17 @@ import { save } from './save.js';
 import { createCharacter } from './character.js';
 import { tween } from './tween.js';
 
-// Crop circles in character units (feet at y = 0, head centre near y = -334):
-// [centre x, centre y, radius]. The picture is baked round, ready for a swatch.
+// Crop circles in character units (feet at y = 0, head centre near y = -384,
+// see the anchor table at the top of character.js): [centre x, centre y, radius].
+// The picture is baked round, ready for a swatch.
 const BOX = {
-  hair: [0, -330, 150],
-  hat: [0, -394, 112],
-  dress: [0, -136, 140],
-  shoes: [0, -26, 62],
-  neck: [0, -222, 46],
-  bag: [56, -128, 60],
-  special: [0, -236, 240],
+  hair: [0, -374, 100],
+  hat: [0, -414, 80],
+  dress: [0, -180, 146],
+  shoes: [-10, -36, 46],
+  neck: [0, -306, 34],
+  bag: [44, -186, 46],
+  special: [0, -250, 215],
 };
 const BASE_HAIR = 'hair_waves_choc';
 const BASE_DRESS = 'dress_day_pink';

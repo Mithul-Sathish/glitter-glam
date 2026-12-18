@@ -210,9 +210,10 @@ function faceTexture(key, eq, skin, look, bg) {
   back.beginFill(0xffffff, 0.3); back.drawCircle(R, R * 0.8, R * 0.75); back.endFill();
   wrap.addChild(back);
   const ch = createCharacter({ hair: eq.hair || null, dress: eq.dress || null, shoes: null, hat: eq.hat || null, neck: null, bag: null, special: null }, skin, { look });
-  const k = (R * 2) / 235;
+  // head + shoulders: head centre is at y = -384 in character units (character.js anchors)
+  const k = (R * 2) / 205;
   ch.scale.set(k);
-  ch.position.set(R, R + 360 * k);
+  ch.position.set(R, R + 374 * k);
   const m = new PIXI.Graphics();
   m.beginFill(0xffffff); m.drawCircle(R, R, R - 0.5); m.endFill();
   wrap.addChild(ch, m);

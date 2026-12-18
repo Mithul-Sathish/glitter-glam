@@ -1,84 +1,101 @@
-// Character drawing kit: the shared body geometry and the "sticker" drawing
-// primitives used by src/character.js (and by any module that draws outfit
-// pieces onto the girl). No imports from character.js, so outfit modules can
-// import this file without a circular dependency.
+// Character kit: the WEBTOON figure's geometry (anchors every outfit module
+// attaches to) plus the legacy "sticker" drawing primitives still used by the
+// not-yet-restyled accessories in src/characc.js.
 //
-// STYLE: flat-cute "sticker" (Toca / Avatar World). Every shape is a filled
-// polygon with ONE soft shade crescent (bottom-right; light from the upper
-// left) and a thick tinted outline (a darker shade of its own fill, never
-// black). See the style guide summary at the top of src/character.js.
+// No imports from character.js, so outfit modules can import this file without
+// a circular dependency. The webtoon drawing kit itself is src/charink.js.
 //
-// Units: the girl's own units. Origin (0,0) = ground between the feet,
-// y negative is up. Figure spans x -110..110, y -470..0 (twin tails ±130,
-// bun top -480).
+// Units: ROOT units = the character container's own units. Origin (0,0) =
+// ground between the feet, y negative is up. The whole figure, hair included,
+// fits x -110..110, y -470..0. The body's centre line is x = 0.
+// The body modules draw in WORLD units inside a `fig` container:
+//   root = (0.93 * x, -4.6 + 0.93 * y)        (toRoot below)
+// and the head in HEAD-LOCAL units (face centre = 0,0; about 1 root px):
+//   root = (0.995 * hx, -383.85 + 0.995 * hy)  at zero head tilt (headToRoot)
 
 import { mixColor } from './util.js';
+import { ARMS } from './charbody.js';
 
-// ------------------------------------------------------------------ geometry
-export const HY = -334;            // head centre
-export const HRX = 90, HRY = 82;   // head radii (wide "mochi" head)
-export const NECK_Y = -244;        // shoulder line / neckline base
-export const WAIST = -184;         // natural waist (skirt top = WAIST + 2)
-export const HIP = -150;           // hip line (leg roots)
-export const EY = HY + 18;         // eye centre line (eyes at x ±37)
+// ------------------------------------------------------------------ frame
+export const FIG_SCALE = 0.93, FIG_Y = -4.6;
+export const HEAD_PIVOT_W = [0, -350], HEAD_SCALE = 1.07, HEAD_INNER_Y = -54;
+export const toRoot = (x, y) => [FIG_SCALE * x, FIG_Y + FIG_SCALE * y];
+export const headToRoot = (hx, hy) => toRoot(HEAD_SCALE * hx, HEAD_PIVOT_W[1] + HEAD_SCALE * (hy + HEAD_INNER_Y));
+const r1 = (v) => Math.round(v * 10) / 10;
+const R = (x, y) => toRoot(x, y).map(r1);
+const Hd = (x, y) => headToRoot(x, y).map(r1);
+
+// ------------------------------------------------------------------ geometry (root units)
+export const HY = -384;            // face centre (head-local 0,0)
+export const NECK_Y = -319;        // neck base (the neck is part of the torso skin)
+export const WAIST = -252;         // waist seam = skirt top of every dress
+export const HIP = -221;           // widest hip line = body pivot (breathing)
+export const EY = -377;            // eye centre line (eyes at x -19.4 / +19.4)
 
 /**
- * Named anchor points (x, y) in figure units. Right-side values; mirror x for
- * the left. These are where outfit pieces should attach.
+ * Named anchor points (x, y) in ROOT units. Pairs given as [x, y] are the
+ * viewer-right side; mirror x for the left unless both are listed.
  */
 export const GEO = {
-  HY, HRX, HRY, NECK_Y, WAIST, HIP, EY,
-  headTop: HY - 108,               // hair crown surface at the centre (-442)
-  hatY: HY - 100,                  // where hats/tiaras sit on the hair (-434)
-  hatSide: [52, HY - 82],          // side clips / bows / flowers (mirror x)
-  halo: [0, HY - 132],             // halo centre (ellipse r 50x12)
-  chin: [0, HY + 86],              // bottom of the face (-248)
-  ear: [88, HY + 16],              // ear centre (mirror x)
-  neck: [0, NECK_Y],               // neck base / centre of the neckline
-  neckHalfW: 14,                   // neck half width (mostly hidden by the chin)
-  collar: [18, NECK_Y],            // where a necklace chain starts (mirror x)
-  pendant: [0, NECK_Y + 18],       // necklace pendant centre (-226)
-  shoulder: [35, -222],            // arm root (mirror x)
-  torsoHalfW: { [-222]: 36, [WAIST]: 27, [HIP]: 30 },
-  waistBand: { y: WAIST, halfW: 31 }, // c2 waist band, 62 wide x 10
-  skirtTop: WAIST + 2,             // -182; skirt waist half-width 26
-  handDown: [52, -156],            // relaxed hand (mirror x). Bag strap top = right handDown
-  handHip: [37, -171],             // hand-on-hip (mirror x)
-  knees: -80,                      // knee line
-  feet: [[-21, 0], [28, 0]],       // shoe centres [left, right] (weight on the right leg)
-  legs: {                          // leg tubes [x, y, r]: hip -> knee -> ankle
-    L: [[-16, HIP, 15], [-17, -84, 13], [-20, -18, 11]],
-    R: [[16, HIP, 15], [24, -84, 13], [27, -18, 11]],
-  },
-  wingsAt: [0, -215],              // wings attach point (span stays within ±110)
-  specialsAt: [0, -230],           // aura / orbit / butterflies centre
-  bodyPivot: [0, HIP],             // upper body breathes/leans about this
-  headPivot: [0, NECK_Y + 4],      // head (and back hair) tilt about this
-};
-
-/** Per-style skirt frames (STYLE.md §6.2): waist y top, hem y, hem half-width. */
-export const SKIRT_FRAME_NEW = {
-  mini: { top: -182, bot: -104, hw: 68 },
-  aline: { top: -182, bot: -60, hw: 84 },
-  tutu: { top: -170, bot: -126, hw: 98 },
-  ball: { top: -182, bot: -14, hw: 106 },
-  gown: { top: -182, bot: -6, hw: 80 },
-  mermaid: { top: -182, bot: 0, hw: 86 },
-  highlow: { top: -182, bot: -8, hw: 104, frontBot: -92, frontHw: 70 },
+  HY, NECK_Y, WAIST, HIP, EY,
+  headTop: -450,                   // top of the hair dome (every style; bun top -467)
+  skullTop: Hd(0, -52)[1],         // top of the face shape under the hair (-436)
+  hatY: -424,                      // where a hat brim / band crosses the dome (centre)
+  hatSide: [46, -418],             // side clips / bows / flowers (mirror x)
+  halo: [0, -463],                 // halo centre: keep the ring ry <= 6 (stays above -470)
+  hairline: -415,                  // fringe root at the centre
+  brows: [19.4, -396],
+  eyes: [19.4, -377],
+  ear: [44, -379],                 // ears (shown for pony, bun, twin only)
+  cheek: [24, -360],               // blush centre (mirror x)
+  nose: [1.5, -357],
+  mouth: [0.5, -347],
+  chin: [0, -331],
+  neck: [0, NECK_Y],               // neck base
+  neckTop: -341,
+  neckHalfW: 7,
+  choker: { y: -322, halfW: 9 },   // choker / ribbon band round the neck
+  collar: [11, -309],              // where a necklace chain starts (mirror x)
+  pendant: [0, -300],              // pendant on the neckline (square / off necklines sit at -291..-294)
+  shoulder: [32, -305],            // shoulder joint (outer deltoid edge x 37); left (-31.6, -307)
+  chestY: -292,                    // necklines run along y -291..-294
+  torsoHalfW: { [-294]: 26.5, [WAIST]: 21.4, [HIP]: 34 },
+  waistBand: { y: WAIST, halfW: 23 }, // belt band -257..-248
+  skirtTop: WAIST,
+  crotch: [2, -190],
+  handDown: [45, -196],            // grip point of the relaxed right hand (bag); left grip (-41, -198) = wand
+  handDownL: [-41, -198],
+  handHip: [37, -239],             // hand on hip (right); left (-34, -242)
+  knees: -114,                     // knee line (weight knee (10, -115), free knee (-10, -112))
+  ankles: [[-23, -29], [6.5, -22]], // [free (left), weight (right)]
+  feet: [[-26, -4], [6.5, -4]],    // shoe centres [left free foot (turned out, heel up), right weight foot]
+  wingsAt: [0, -290],              // between the shoulder blades (span within +-110)
+  specialsAt: [0, -236],           // aura / orbit / butterflies centre
+  bodyPivot: [0, HIP],             // upper body breathes about this
+  headPivot: [0, -330],            // head (and back hair) tilt about the chin
 };
 
 /**
- * Arm poses (right side; mirror x for the left). Shoulder is always
- * GEO.shoulder. A hand above y -240 is drawn in the "raised" layer, in front
- * of the head and hair.
+ * Arm poses in ROOT units: ARM_POSES[name] = { L, R } with sh (shoulder),
+ * el (elbow), wr (wrist), hand ('relax'|'grip'|'hip'|'open'|'peace') and up
+ * (raised arms are drawn in front of the head and hair). L = viewer-left arm.
+ * The hand reaches ~20 units past the wrist.
  */
-export const ARM_POSES = {
-  down: { e: [44, -200], h: [52, -156] },
-  hips: { e: [58, -198], h: [37, -171] },  // elbow out and down, mitten on the hip
-  wave: { e: [80, -250], h: [112, -310], open: true },
-  yay: { e: [76, -258], h: [108, -320], open: true },
-  peace: { e: [62, -212], h: [64, -262], v: true },
+export const ARM_POSES = {};
+for (const [k, v] of Object.entries(ARMS)) {
+  ARM_POSES[k] = {};
+  for (const side of ['L', 'R']) {
+    const a = v[side];
+    ARM_POSES[k][side] = { sh: R(...a.sh), el: R(...a.el), wr: R(...a.wr), hand: a.hand, up: !!a.up };
+  }
+}
+
+/** The OLD sticker-style frame (characc.js accessories are still drawn in it, then re-placed). */
+export const LEGACY = {
+  HY: -334, NECK_Y: -244, WAIST: -184, HIP: -150, headTop: -442,
+  halo: [0, -466], handDown: [52, -156], wingsAt: [0, -215], specialsAt: [0, -230],
 };
+
 
 // ------------------------------------------------------------------ colour
 export const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
