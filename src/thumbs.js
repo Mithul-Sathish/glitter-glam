@@ -5,8 +5,8 @@
 //
 //   itemThumb(item, size, fallback?) -> PIXI.Container
 //     A size x size box centred on (0,0). It shows `fallback` (any display
-//     object, e.g. the old category icon) until the thumbnail is ready, then
-//     fades the picture in. Thumbnails are rendered a few per frame from a
+//     object or a function making one) until the thumbnail is ready, then
+//     fades the picture in. Thumbnails are rendered one new picture per frame from a
 //     queue (no hitch when a grid of 40 cards is built) and cached as textures
 //     per item + skin tone, so later visits are instant.
 //
@@ -34,7 +34,32 @@ const BOX = {
 const BASE_HAIR = 'hair_waves_choc';
 const BASE_DRESS = 'dress_day_pink';
 
-const cache = new Map(); // key -> PIXI.Texture
+// Up to ~15 MiB of RGBA pixels at 200x200. Switching skin tones should
+// not leave a full set of textures for every previous look on the GPU.
+const CACHE_LIMIT = 96;
+const cache = new Map(); // oldest first, key -> { tex, users }
+
+function cached(key) {
+  const entry = cache.get(key);
+  if (entry) {
+    cache.delete(key);
+    cache.set(key, entry);
+  }
+  return entry;
+}
+
+function remember(key, tex) {
+  for (const [id, entry] of cache) {
+    if (cache.size < CACHE_LIMIT) break;
+    if (entry.users) continue; // still on a card
+    cache.delete(id);
+    entry.tex.destroy(true);
+  }
+  const entry = { tex, users: 0 };
+  cache.set(key, entry);
+  return entry;
+}
+
 const queue = [];
 let pumping = false;
 let broken = false;
@@ -52,7 +77,8 @@ function outfitFor(it) {
 function render(it) {
   const skin = save.skin || 0;
   const key = `${it.id}|${skin}`;
-  if (cache.has(key)) return cache.get(key);
+  const hit = cached(key);
+  if (hit) return hit;
   const look = { ...(save.look || {}), hairDye: 0 }; // shop pictures show the piece's own colours
   const ch = createCharacter(outfitFor(it), skin, { look });
   const [cx, cy, r] = (it.p && it.p.style === 'wand' && BOX.wand) || BOX[it.cat] || BOX.special;
@@ -65,27 +91,29 @@ function render(it) {
   ch.mask = mask;
   // one texture size per item (about 1.2x the size a card shows it at on this
   // screen): oversampling gives smooth edges without MSAA (several times slower
-  // with the stencil mask), and the whole catalog stays well under 20 MB
+  // with the stencil mask).
   const tex2 = Math.round(Math.min(200, Math.max(128, 62 * (G.app.renderer.resolution || 1) * (G.S || 1) * 1.2)));
   const res = tex2 / (2 * r);
   const opts = { region: new PIXI.Rectangle(cx - r, cy - r, 2 * r, 2 * r), resolution: res };
-  const tex = G.app.renderer.generateTexture(wrap, opts);
-  wrap.destroy({ children: true });
-  cache.set(key, tex);
-  return tex;
+  try {
+    return remember(key, G.app.renderer.generateTexture(wrap, opts));
+  } finally {
+    wrap.destroy({ children: true });
+  }
 }
 
 function pump() {
   if (pumping) return;
   pumping = true;
   const step = () => {
-    const t0 = performance.now();
-    while (queue.length && performance.now() - t0 < 7) {
+    // One character bake can already consume most of a phone's frame.
+    while (queue.length) {
       const job = queue.shift();
       if (job.box.destroyed) continue;
-      let tex = null;
-      try { tex = render(job.it); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; break; }
-      place(job.box, tex, job.size, true);
+      let entry;
+      try { entry = render(job.it); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; break; }
+      place(job.box, entry, job.size, true);
+      break;
     }
     if (queue.length && !broken) requestAnimationFrame(step);
     else pumping = false;
@@ -93,24 +121,38 @@ function pump() {
   requestAnimationFrame(step);
 }
 
-function place(box, tex, size, fade) {
-  if (box.destroyed || !tex) return;
+function place(box, entry, size, fade) {
+  if (box.destroyed) return;
+  const { tex } = entry;
   const sp = new PIXI.Sprite(tex);
+  entry.users++;
+  sp.once('destroyed', () => { entry.users--; });
   sp.anchor.set(0.5);
   const k = size / Math.max(tex.width, tex.height);
   sp.scale.set(k);
   box.addChild(sp);
-  if (box.fallback && !box.fallback.destroyed) box.fallback.visible = false;
+  if (box.fallback) {
+    box.fallback.destroy({ children: true });
+    box.fallback = null;
+  }
   if (fade) { sp.alpha = 0; tween(sp, { alpha: 1 }, 180); }
 }
 
 /** A size x size picture of the item (see header). */
 export function itemThumb(it, size, fallback = null) {
   const box = new PIXI.Container();
-  if (fallback) { box.fallback = fallback; box.addChild(fallback); }
-  if (!it || broken || !G.app || !G.app.renderer || !G.app.renderer.generateTexture) return box;
-  const key = `${it.id}|${save.skin || 0}`;
-  if (cache.has(key)) place(box, cache.get(key), size, false);
-  else { queue.push({ it, size, box }); pump(); }
+  const hit = it && cached(`${it.id}|${save.skin || 0}`);
+  if (hit) {
+    place(box, hit, size, false);
+    return box;
+  }
+  if (fallback) {
+    box.fallback = typeof fallback === 'function' ? fallback() : fallback;
+    box.addChild(box.fallback);
+  }
+  if (it && !broken && G.app?.renderer?.generateTexture) {
+    queue.push({ it, size, box });
+    pump();
+  }
   return box;
 }

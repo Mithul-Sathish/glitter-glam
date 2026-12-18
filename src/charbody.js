@@ -142,14 +142,14 @@ export function spAt(A, t) { const N = A.sp.length - 1, i = clamp(Math.round(t *
 export const EYE_SHAPES = {
   // each shape differs in SILHOUETTE (height, tilt, lid) so the choice still reads at 70-90 px
   // round: tall doe eye, outer corner level/soft, big iris
-  round: { lid: [[-10.8, 1.6], [-8.6, -9.4], [-1.8, -14.6], [6, -14.2], [11.6, -9], [12.6, -1.2]], low: [[12, 5.2], [7.4, 12.6], [0.2, 14.4], [-6.6, 12.4], [-10.2, 6.6]], ir: [10.2, 13.2], iy: 0.6 },
-  almond: { lid: [[-10.6, 1.2], [-7.4, -7.0], [-1.2, -11.2], [5.8, -11], [10.8, -7.8], [13.4, -4.0]], low: [[12.6, 2.4], [7.6, 9.8], [0.4, 11.8], [-6, 10], [-9.8, 5.4]], ir: [9.0, 11.3], iy: 1.2 },
+  round: { lid: [[-11.6, 2.2], [-8.6, -5.9], [-1.8, -10.4], [6, -10.2], [11.6, -6.6], [13, -2.8]], low: [[11.8, 4.9], [6.6, 9.5], [0.2, 10.6], [-6.6, 9.1], [-10.6, 5.6]], ir: [9.0, 11.4], iy: -0.8 },
+  almond: { lid: [[-11, 2.5], [-7.4, -4.2], [-1.2, -7.6], [5.8, -8.4], [10.8, -6.8], [13.4, -4.0]], low: [[11.6, 2.4], [7.6, 7.4], [0.4, 9.4], [-6, 8], [-9.8, 5.4]], ir: [8.5, 10.6], iy: -0.4 },
   // cat: narrower, strongly lifted outer corner + long winged liner
-  cat: { lid: [[-10.2, 3.6], [-7.4, -4.2], [-1.4, -8.6], [5.6, -10.4], [11.6, -10.6], [15.6, -10.4]], low: [[14.2, -4.2], [8.6, 5.6], [0.8, 9.2], [-6, 8.8], [-9.4, 7]], ir: [8.6, 10.2], iy: 1.0, wing: 2.2 },
+  cat: { lid: [[-10.2, 3.6], [-7.4, -4.2], [-1.4, -8.6], [5.6, -10.4], [11.6, -10.6], [15.6, -10.4]], low: [[14.2, -4.2], [8.6, 5.6], [0.8, 9.2], [-6, 8.8], [-9.4, 7]], ir: [8.5, 10.2], iy: -0.5, wing: 1.45 },
   // sleepy: half-lidded (low flat lid with a heavy shadow), outer corner drooping
   sleepy: { lid: [[-10.6, 2.6], [-7.6, -2.4], [-1.2, -4.8], [5.8, -4.6], [10.8, -2.2], [13, 2.4]], low: [[12, 5.6], [7.4, 10.8], [0.4, 12.2], [-6.2, 10.4], [-9.8, 6.4]], ir: [9.2, 11.6], iy: 3.0, heavyLid: true },
   // sparkle: biggest + roundest, twinkle catchlights
-  sparkle: { lid: [[-11.2, 1.4], [-8.8, -9.6], [-1.6, -15], [6.6, -14.6], [12, -9.4], [13.6, -2.4]], low: [[13, 4.6], [8, 12.8], [0.4, 15], [-6.8, 12.8], [-10.6, 6.6]], ir: [10.8, 13.8], iy: 0.6, sparkle: true },
+  sparkle: { lid: [[-11.4, 1.4], [-8.8, -7.5], [-1.6, -11.8], [6.6, -11.6], [12, -7.7], [13.6, -2.4]], low: [[12.5, 4.6], [8, 10.4], [0.4, 12.2], [-6.8, 10.4], [-10.6, 6.6]], ir: [9.6, 13], iy: -0.6, sparkle: true },
 };
 export const EYE_KEYS = ['round', 'almond', 'cat', 'sleepy', 'sparkle'];
 export function drawEye(c, pal, o) {
@@ -174,23 +174,23 @@ export function drawEye(c, pal, o) {
     return;
   }
   const lidK = [[SH.lid[0][0], SH.lid[0][1], 1], ...SH.lid.slice(1, -1), [SH.lid[SH.lid.length - 1][0], SH.lid[SH.lid.length - 1][1], 1]];
-  const white = W(closed(lidK.concat(SH.low), 6));
-  const upper = W(open(SH.lid, 6));
+  const white = W(closed(lidK.concat(SH.low), 4));
+  const upper = W(open(SH.lid, 4));
   fillP(g, white, pal.white);
   // iris: tall oval clipped by the eye shape (lid cuts the top)
   const ip = irisPal(o.iris);
-  const ix = cx + (o.gaze || 0) + side * 1.6 * sx * es, iy = cy + SH.iy * es;
+  const ix = cx + (o.gaze || 0), iy = cy + SH.iy * es;
   const rx = SH.ir[0] * sx * es, ry = SH.ir[1] * es;
-  const iris = clipConvex(ellipsePts(ix, iy, rx, ry, 36), white);
+  const iris = clipConvex(ellipsePts(ix, iy, rx, ry, 26), white);
   fillP(g, iris, ip.base);
-  fillP(g, clipConvex(ellipsePts(ix, iy + ry * 0.56, rx * 0.78, ry * 0.42, 28), iris), ip.light, 0.85);  // glow at the bottom
-  fillP(g, clipConvex(ellipsePts(ix, iy - 0.4, rx * 0.46, ry * 0.52, 24), iris), ip.pupil);              // pupil
-  fillP(g, clipConvex(ellipsePts(ix, iy - ry * 1.28, rx * 1.65, ry * 1.08, 30), iris), ip.dark, 0.62);    // dark top under the lid
+  fillP(g, clipConvex(ellipsePts(ix, iy + ry * 0.64, rx * 0.78, ry * 0.34, 18), iris), ip.light, 0.62);  // glow at the bottom
+  fillP(g, clipConvex(ellipsePts(ix, iy - 0.4, rx * 0.57, ry * 0.57, 18), iris), ip.pupil);              // pupil
+  fillP(g, clipConvex(ellipsePts(ix, iy - ry * 1.28, rx * 1.65, ry * 1.08, 20), iris), ip.dark, 0.62);    // dark top under the lid
   g.lineStyle({ width: 0.7 * getInkLW(), color: ip.rim, alpha: 0.85, join: 'round' }); g.drawPolygon(flat(iris)); g.lineStyle(0);
   // lid shadow on the white + iris (soft band hugging the upper lid)
   stroke(g, upper, pal.lidShade, [[0, 0.4], [0.3, SH.heavyLid ? 3.8 : 2.8], [0.8, SH.heavyLid ? 3.6 : 2.6], [1, 0.4]], 0.3, 1);
   // highlights: ONE big soft oval (upper-left in world space) + ONE tiny dot (lower-right)
-  fillP(g, ellipsePts(ix - 3.3 * es, iy - 4.6 * es, 2.9 * es, 3.9 * es, 20, -0.35), 0xffffff, 0.96);
+  fillP(g, ellipsePts(ix - 3.3 * es, iy - 3.2 * es, 2.45 * es, 2.95 * es, 16, -0.35), 0xffffff, 0.96);
   if (SH.sparkle) {
     // opt-in "Sparkle" eyes: a small 4-point twinkle instead of the dot + a soft second catchlight
     const tx = ix + 3.6 * es, ty = iy + 4.8 * es, r = 2.6 * es, q = 0.55 * es;
@@ -200,7 +200,7 @@ export function drawEye(c, pal, o) {
   // lash line: thin at the inner corner, heaviest at the outer third, ends in a little wing
   const L0 = SH.lid[SH.lid.length - 1];
   const wk = SH.wing || 1;
-  const wing = lashK === 2 ? [[L0[0] + 1.6 * wk, L0[1] - 1.4 * wk]] : [[L0[0] + 2.4 * wk, L0[1] - 1.6 * wk], [L0[0] + 3.8 * wk, L0[1] - 3.2 * wk]];
+  const wing = lashK === 2 ? [[L0[0] + 1.6 * wk, L0[1] - 1.4 * wk]] : [[L0[0] + 2.4 * wk, L0[1] - 1.2 * wk], [L0[0] + 3.8 * wk, L0[1] - 3.2 * wk]];
   stroke(g, W(SH.lid.concat(wing)), lashC, [[0, 0.55 * lw], [0.25, 1.4 * lw], [0.62, 2.6 * lw], [0.84, 2.4 * lw], [1, 0.12]], 1, 6);
   if (lashK !== 2) {
     // one little lash near the end (long lashes: two more, and lower lashes)
@@ -222,7 +222,7 @@ export function drawEye(c, pal, o) {
 }
 // brows: 0 soft, 1 arched, 2 straight, 3 bold. (x,y) = brow centre, side = -1 viewer-left / +1 viewer-right
 export const BROWS = [
-  { k: [[-8.5, 0.6], [-1, -2.6], [7, -2.4], [12, 0.4]], w: [[0, 1.1], [0.3, 1.5], [0.7, 1.05], [1, 0.25]] },
+  { k: [[-8.5, 3.6], [-1, 0.8], [7, 0.9], [12, 3.5]], w: [[0, 1.1], [0.3, 1.5], [0.7, 1.05], [1, 0.25]] },
   { k: [[-8.5, 1.2], [-1.5, -2.2], [5.5, -4.2], [12, 0.8]], w: [[0, 1.1], [0.35, 1.6], [0.7, 1.1], [1, 0.2]] },
   { k: [[-8.5, -0.4], [-1, -1.4], [7, -1.6], [12, -0.6]], w: [[0, 1.5], [0.4, 1.7], [0.8, 1.3], [1, 0.4]] },
   { k: [[-8.5, 0.4], [-1, -2.8], [7, -2.6], [12, 0.2]], w: [[0, 2.2], [0.3, 2.6], [0.7, 1.9], [1, 0.5]] },
@@ -237,8 +237,8 @@ export function drawBrow(g, x, y, side, lift, tilt, color, kind = 0, alpha = 0.9
 export function drawMouth(g, kind, mx, my, pal) {
   const line = pal.mouthLine, inC = pal.mouthIn, tongue = pal.tongue;
   if (kind === 'smile') {
-    stroke(g, [[mx - 7.2, my - 1.4], [mx - 3.2, my + 1.6], [mx + 1.6, my + 2.0], [mx + 5.6, my + 0.2], [mx + 8, my - 2.6]], line, [[0, 0.5], [0.3, 1.4], [0.7, 1.4], [1, 0.4]]);
-    stroke(g, [[mx - 2.2, my + 5.0], [mx + 0.4, my + 5.8], [mx + 2.8, my + 5.0]], pal.lip, [[0, 0.3], [0.5, 1.6], [1, 0.3]], pal.lipA);
+    stroke(g, [[mx - 8.6, my - 2.4], [mx - 4.2, my + 1.1], [mx + 0.6, my + 2.1], [mx + 5.6, my + 0.6], [mx + 8.6, my - 2.9]], line, [[0, 0.5], [0.3, 1.4], [0.7, 1.4], [1, 0.4]]);
+    stroke(g, [[mx - 4.6, my + 2], [mx + 0.4, my + 3.3], [mx + 4.6, my + 2]], pal.lip, [[0, 0.3], [0.5, 1.6], [1, 0.3]], pal.lipA);
     return;
   }
   if (kind === 'smirk') {
@@ -319,13 +319,12 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
     for (const s of [1, -1]) stroke(g, [[s * 41.5, 2], [s * 45, 1], [s * 45.2, 8], [s * 42, 11]], sp.soft, [[0, 0.3], [0.5, 1.1], [1, 0.3]], 0.8);
   }
   const ex = EXPR[o.expr] || EXPR.smile;
-  // blush: one soft radial sprite per cheek, rose-coral on every skin (screen-lightened on deep skin)
-  const bk = o.blush ?? 0, by = 24;
+  // blush: one soft radial sprite per cheek, rose-coral on every skin without a bright screen-blend hotspot
+  const bk = o.blush ?? 0, by = 22;
   if (bk !== 3) {
     const bc = BLUSH[bk % 3][sp.dark ? 1 : 0];
     for (const [x, k] of [[-24 + fx * 0.8, 1], [24 + fx * 1.2, 1 - 0.1 * t]]) {
-      const s = blush(root, x, by, 11.5 * k, 6.2, bc, sp.dark ? 0.42 : 0.5);
-      if (sp.dark) { s.blendMode = PIXI.BLEND_MODES.SCREEN; const s2 = blush(root, x, by, 9 * k, 5, bc, 0.3); s2.blendMode = PIXI.BLEND_MODES.NORMAL; }
+      blush(root, x, by, 13 * k, 7.8, bc, sp.dark ? 0.35 : 0.43);
     }
   }
   // deep skin: a soft warm cheekbone glow on the light side (keeps the face luminous, never grey)
@@ -334,7 +333,7 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
   // deep skin: closed-eye lines get a warm lid-light under them (dark lash on the deepest tones vanished
   // during blinks / happy eyes, leaving an eyeless face)
   const pal = { lash: o.lash, white: sp.dark ? 0xfff6f0 : 0xfffbf8, lidShade: sp.dark ? sp.line : mix(sp.line, 0xb08aa8, 0.25), crease: sp.line, lidLight: sp.dark ? mix(sp.base, 0xffd9c4, 0.42) : null };
-  const ey = 7, exs = 19.5;
+  const ey = 8, exs = 18.8;
   const eyes = new PIXI.Container(); root.addChild(eyes);
   const shape = typeof o.eyeShape === 'number' ? EYE_KEYS[o.eyeShape % 5] : (o.eyeShape || 'almond');
   const state = (i) => (o.blink ? 'blink' : ex.eyes[i]);
@@ -352,9 +351,9 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
   }
   // nose: a tiny tick on the shadow side (+ a tiny light dot on light skin)
   const fn = new PIXI.Graphics(); root.addChild(fn);
-  stroke(fn, [[2.2 + fx * 1.3, 24.5], [3.6 + fx * 1.3, 28.2], [1.4 + fx * 1.3, 29.6]], sp.soft, [[0, 0.2], [0.5, 1.2], [1, 0.3]], 0.85);
+  stroke(fn, [[2.2 + fx * 1.3, 22.5], [3.6 + fx * 1.3, 25.2], [1.4 + fx * 1.3, 26.6]], sp.soft, [[0, 0.2], [0.5, 1.2], [1, 0.3]], 0.85);
   // nose-tip light: white on light skin, a warm skin highlight on deep skin
-  fn.beginFill(sp.dark ? sp.hi : 0xffffff, sp.dark ? 0.8 : 0.5); fn.drawEllipse(-0.6 + fx * 1.3, 26.5, 1.1, 1.3); fn.endFill();
+  fn.beginFill(sp.dark ? sp.hi : 0xffffff, sp.dark ? 0.8 : 0.5); fn.drawEllipse(-0.6 + fx * 1.3, 24, 1, 1.2); fn.endFill();
   // marks: 0 none, 1 freckles, 2 beauty mark, 3 dimples, 4 heart, 5 star
   const mk = o.marks || 0;
   if (mk === 1) {
@@ -377,7 +376,7 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
   };
   const mg = new PIXI.Graphics(); root.addChild(mg);
   const mouth = o.mouth != null && ['smile', 'open'].includes(ex.mouth) ? (typeof o.mouth === 'number' ? MOUTH_KEYS[o.mouth % 5] : o.mouth) : ex.mouth;
-  drawMouth(mg, mouth, fx * 1.4 + 0.5, 37, mp);
-  if (mk === 3) for (const s of [-1, 1]) stroke(mg, [[fx * 1.4 + 0.5 + s * 11, 36.5], [fx * 1.4 + 0.5 + s * 12, 39]], sp.soft, [[0, 0.3], [1, 1.0]], 0.75);
+  drawMouth(mg, mouth, fx * 1.4 + 0.5, 34, mp);
+  if (mk === 3) for (const s of [-1, 1]) stroke(mg, [[fx * 1.4 + 0.5 + s * 11, 33.5], [fx * 1.4 + 0.5 + s * 12, 36]], sp.soft, [[0, 0.3], [1, 1.0]], 0.75);
   return { ex, fx, ey, exs, t, eyesOpen: eyes, eyesClosed };
 }
