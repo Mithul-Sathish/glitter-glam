@@ -77,7 +77,7 @@ mode cards underneath (`src/scenes/menu.js`):
 ## The loop
 
 1. **Minigames** (6 of them) earn coins:
-   - ⭐ **Star Catch** — tap falling stars, complete linked constellations for
+   - ⭐ **Star Catch** — tap or swipe through falling stars and trace constellations for
      a bonus, grab shooting stars, dodge storm clouds
    - 🃏 **Memory Match** — find 8 fashion pairs, speed bonus for fast clears
    - 🫧 **Bubble Pop** — the banner names a target colour; that colour scores
@@ -509,9 +509,10 @@ New players skip the menu and get a quick, skippable guided start
 (`src/scenes/onboarding.js`, state in `src/onboarding.js`):
 
 1. **"Hi! I'm you!"** — pick a skin tone and a hairstyle (2 taps).
-2. **Welcome gift** — open a present and pick a free dress (shown on
-   mini versions of your character), then wear it.
-3. **Runway debut** — tap the sparkles to fill the WOW meter (the crowd warms
+2. **Welcome gift** — mix three dresses with three hair accessories.
+   Each dress suggests a matching accessory. Pick your own to keep it selected
+   as you try on the other dresses. Wear both pieces for free.
+3. **Runway debut** — tap or swipe through sparkles to fill the WOW meter (the crowd warms
    up on its own too, so nobody can lose), the judges hold up 9+ cards,
    *YOU WIN!*, +250 coins and the first level-up.
 4. **Go shopping!** — opens the Wardrobe directly on an affordable

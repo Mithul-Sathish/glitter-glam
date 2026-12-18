@@ -87,3 +87,11 @@ export function colorFamily(c) {
   if (h < 292) return 'purple';
   return 'pink';
 }
+
+// Circle contact anywhere along a pointer segment, including either endpoint.
+export function sweepHit(ax, ay, bx, by, x, y, radius) {
+  const dx = bx - ax, dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length2)) : 0;
+  return (ax + dx*t - x) ** 2 + (ay + dy*t - y) ** 2 <= radius ** 2;
+}

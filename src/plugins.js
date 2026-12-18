@@ -11,3 +11,4 @@ import './viral/plugin.js'; // Friends & Sharing: FRIENDS side button (look code
 import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-reward ribbon on the home Minigames card
 import './music.js'; // background music: synthesised pop loop (Settings -> Music), paused in background tabs and during ads
 import './covers/plugin.js'; // Cover Star magazine studio and album
+import './sweep.js'; // drag through sparkles on the debut runway and in Star Catch

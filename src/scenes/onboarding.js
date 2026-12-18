@@ -1,17 +1,20 @@
 // First-session flow (see src/onboarding.js for the state machine):
 //   intro  - "Hi! I'm you!": pick a skin tone and a hairstyle (2 taps)
-//   gift   - open a present, pick a free dress and wear it
+//   gift   - open a present, mix a free dress and hair accessory
 //   runway - your runway debut: tap the sparkles to fill the WOW meter, the
 //            judges love it, you win, big coin payout (and the first level-up)
 // then straight to the wardrobe, where a finger guides the first purchase.
 
 import { G } from '../game.js';
+import { previewLook } from '../lookpreview.js';
+import { itemThumb } from '../thumbs.js';
+import { sweepHit } from '../sweep.js';
 import { save, persist, earnCoins, ownItem, isOwned, level } from '../save.js';
 import { SKINS, byId } from '../items.js';
 import { onboard, setStep, finishOnboarding, makeGuide } from '../onboarding.js';
 import { on } from '../events.js';
-import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, textStyle, rarityStars, PALETTE } from '../ui.js';
-import { createCharacter, characterAtHeight } from '../character.js';
+import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, textStyle, staticBackdrop, PALETTE } from '../ui.js';
+import { createCharacter } from '../character.js';
 import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -28,6 +31,7 @@ const HAIRS = [
   { id: 'hair_twin_honey', dye: 6 },
 ];
 const GIFTS = ['dress_tutu_mint', 'dress_candy', 'dress_sail'];
+const EXTRAS = ['hat_flower', 'hat_bow_pink', 'hat_beret'];
 const RIVALS = ['Bella', 'Coco', 'Ruby'];
 const JUDGES = [
   { name: 'Miss Prim', color: 0xff5f9e },
@@ -138,7 +142,7 @@ export class OnboardingScene {
       };
     }
     const feetY = H - 22;
-    const h = Math.min(520, (feetY - 100) / 0.84);
+    const h = Math.min(520, (feetY - 130) / 0.84);
     const px0 = W * 0.47;
     return {
       char: { x: W * 0.25, feetY, h },
@@ -182,6 +186,7 @@ export class OnboardingScene {
     const hp = HAIRS[this.params.pick.hair] || HAIRS[0];
     eq.hair = hp.id;
     if (this.tryDress) eq.dress = this.tryDress;
+    if (this.params.extra) eq.hat = this.params.extra;
     return eq;
   }
 
@@ -192,10 +197,8 @@ export class OnboardingScene {
 
   renderChar(intro = false) {
     const c = this.L.char;
-    if (this.char && !this.char.destroyed) this.char.destroy({ children: true });
-    const ch = characterAtHeight(this.previewEq(), this.params.pick.skin, c.h, { look: this.previewLook() });
+    const ch = previewLook(this.charLayer, this.previewEq(), this.params.pick.skin, c.h, this.previewLook());
     ch.position.set(c.x, c.feetY);
-    this.charLayer.addChild(ch);
     this.char = ch;
     this.charScale = c.h / 560;
     if (intro) {
@@ -259,6 +262,7 @@ export class OnboardingScene {
   newPanel(pw, ph, border = PALETTE.pink) {
     const old = this.box;
     if (old && !old.destroyed) {
+      old.eventMode = 'none';
       killTweensOf(old.scale);
       tween(old.scale, { x: 0.01, y: 0.01 }, 180, { ease: Ease.quadIn, onDone: () => !old.destroyed && old.destroy({ children: true }) });
     }
@@ -577,100 +581,100 @@ export class OnboardingScene {
     sparkleBurst(gp.x, gp.y - 30, { n: 34, power: 1.8 });
     confetti(this.W, 60);
     delay(140, () => Sfx.perfect());
-    delay(520, () => { if (this.alive) this.showDressPick(); });
+    delay(330, () => { if (this.alive && !this.leaving) this.showDressPick(); });
   }
 
   showDressPick() {
-    this.say('Ooh! Which one?', 'Tap a dress to try it on');
-    const pw = 392, ph = 318;
-    const box = this.newPanel(pw, ph, PALETTE.gold);
-    const top = -ph / 2;
-    const t = new PIXI.Text('Pick your first dress!', textStyle(22, PALETTE.gold, 0xffffff, 0));
-    t.anchor.set(0.5);
-    t.position.set(0, top + 28);
-    box.addChild(t);
-    const cards = new PIXI.Container();
-    box.addChild(cards);
-    const cw = 112, chh = 178;
-    let chosen = this.tryDress;
-    let btn = null;
-    const backgrounds = [];
-    GIFTS.forEach((id, i) => {
-      const it = byId[id];
-      const c = new PIXI.Container();
-      const g = new PIXI.Graphics();
-      const paint = () => {
-        const sel = chosen === id;
-        g.clear();
-        g.beginFill(darken(PALETTE.pink, 0.3), 0.22); g.drawRoundedRect(-cw / 2 + 3, -chh / 2 + 6, cw, chh, 18); g.endFill();
-        g.beginFill(sel ? 0xfff0b8 : lighten(it.p.c1, 0.75)); g.drawRoundedRect(-cw / 2, -chh / 2, cw, chh, 18); g.endFill();
-        g.lineStyle({ width: sel ? 4 : 3, color: sel ? PALETTE.gold : 0xf3c8e2 }); g.drawRoundedRect(-cw / 2, -chh / 2, cw, chh, 18); g.lineStyle(0);
-      };
-      paint();
-      backgrounds.push(paint);
-      c.addChild(g);
-      const mini = characterAtHeight({ ...save.eq, dress: id }, save.skin, 124, { look: save.look });
-      mini.position.set(0, chh / 2 - 46);
-      c.addChild(mini);
-      // Only the full-size model needs to move on the Canvas fallback.
-      if (G.app.renderer.type === PIXI.RENDERER_TYPE.CANVAS) {
-        mini.cacheAsBitmapResolution = 0.65;
-        mini.cacheAsBitmap = true;
-      } else c.mini = mini;
-      const stars = rarityStars(it.rar, 10);
-      stars.position.set(0, chh / 2 - 34);
-      c.addChild(stars);
-      const nm = new PIXI.Text(it.name, { ...textStyle(13, PALETTE.text, 0xffffff, 0), fontWeight: '900' });
-      nm.anchor.set(0.5);
-      nm.position.set(0, chh / 2 - 15);
-      if (nm.width > cw - 10) nm.scale.set((cw - 10) / nm.width);
-      c.addChild(nm);
-      c.position.set((i - 1) * (cw + 12), top + 54 + chh / 2);
-      c.eventMode = 'static';
-      c.cursor = 'pointer';
-      c.on('pointertap', () => {
-        if (this.leaving) return;
-        this.poke();
-        if (chosen === id) return;
-        chosen = id;
-        this.params.tryDress = this.tryDress = id;
-        Sfx.equip();
-        const m = this.charMid();
-        sparkleBurst(m.x, m.y, { n: 18, power: 1.2 });
-        this.renderChar();
-        this.say(choice(['So cute!!', 'Gorgeous!', 'I love it!', 'Twirl-worthy!']), 'Wear it, or try another');
-        backgrounds.forEach(paint => paint());
-        showBtn();
-      });
-      cards.addChild(c);
-      if (!chosen) {
-        c.scale.set(0.01);
-        tween(c.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut, delay: 300 + i * 110 });
+    const box = this.newPanel(392, 330, PALETTE.gold);
+    const title = new PIXI.Text('Your free outfit', textStyle(23, PALETTE.pinkDark, 0xffffff, 0));
+    title.anchor.set(0.5);
+    title.y = -139;
+    box.addChild(title);
+    const rings = [];
+    const cards = [];
+    let wear;
+    const refresh = () => {
+      const dress = this.tryDress;
+      for (const [ring, id] of rings) ring.visible = id === dress || id === this.params.extra;
+      if (!dress) {
+        this.say('Mix and match!', 'Pick a dress and a hair accessory');
+        this.nudge(cards[1], 'Try it on!', 3200);
+        return;
       }
-    });
-    const showBtn = () => {
-      if (btn) return;
-      btn = makeButton('Wear it!', {
-        w: 220, h: 54, color: PALETTE.mint, fontSize: 23,
-        onTap: () => this.wearGift(chosen),
-      });
-      btn.position.set(0, top + ph - 40);
-      box.addChild(btn);
-      btn.scale.set(0.01);
-      tween(btn.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut });
-      delay(400, () => { if (!btn.destroyed) tween(btn.scale, { x: 1.07, y: 1.07 }, 700, { ease: Ease.sineInOut, yoyo: true, repeat: -1 }); });
-      this.nudge(btn, 'Wear it!', 3000);
+      this.say('Ready for the runway?', 'Keep both or try another mix');
+      if (!wear) {
+        wear = makeButton('Wear both!', {
+          w: 226, h: 52, color: PALETTE.mint, fontSize: 22,
+          onTap: () => this.wearGift(this.tryDress),
+        });
+        wear.position.set(0, 122);
+        box.addChild(wear);
+        wear.scale.set(0.8);
+        tween(wear.scale, { x: 1, y: 1 }, 200, { ease: Ease.backOut });
+      }
+      this.nudge(wear, 'Wear both!', 3000);
     };
-    if (chosen) showBtn();
-    else this.nudge(cards.children[1], 'Try it on!', 3200);
+    // Each dress suggests a matching extra. Once the player picks an extra
+    // explicitly, keep that choice through dress changes and rotation.
+    [GIFTS, EXTRAS].forEach((row, rowIndex) => {
+      const extra = rowIndex === 1, h = extra ? 86 : 104;
+      row.forEach((id, i) => {
+        const it = byId[id];
+        const card = new PIXI.Container();
+        card.position.set((i - 1) * 122, extra ? 41 : -61);
+        const plate = new PIXI.Graphics();
+        plate.lineStyle(2, 0xf3c8e2).beginFill(lighten(it.p.c1, 0.8));
+        plate.drawRoundedRect(-56, -h/2, 112, h, 16).endFill();
+        const ring = new PIXI.Graphics();
+        ring.lineStyle(4, PALETTE.pink).beginFill(0xffefba);
+        ring.drawRoundedRect(-56, -h/2, 112, h, 16).endFill();
+        const check = makeIcon('check', 22, 0x198463);
+        check.position.set(42, -h/2 + 13);
+        ring.addChild(check);
+        rings.push([ring, id]);
+        // Draw at most one new thumbnail per frame, just like the wardrobe.
+        const icon = itemThumb(it, h - 24, () => makeIcon(extra ? 'bow' : 'dress', 36, it.p.c1));
+        icon.y = -10;
+        const name = new PIXI.Text(it.name, textStyle(14, PALETTE.text, 0xffffff, 0));
+        name.anchor.set(0.5);
+        name.y = h/2 - 13;
+        if (name.width > 102) name.scale.set(102 / name.width);
+        card.addChild(plate, ring, icon, name);
+        card.eventMode = 'static';
+        card.interactiveChildren = false;
+        card.hitArea = new PIXI.Rectangle(-59, -h/2-2, 118, h+4);
+        card.cursor = 'pointer';
+        card.on('pointertap', () => {
+          if (this.leaving) return;
+          this.poke();
+          if (extra) {
+            this.params.extra = id;
+            this.params.pinned = true;
+          } else {
+            this.tryDress = this.params.tryDress = id;
+            if (!this.params.pinned) this.params.extra = EXTRAS[i];
+          }
+          this.renderChar();
+          refresh();
+          Sfx.equip();
+          const m = this.charMid();
+          sparkleBurst(m.x, m.y - (extra ? this.L.char.h * 0.25 : 0), { n: 12 });
+        });
+        box.addChild(card);
+        cards.push(card);
+      });
+    });
+    refresh();
   }
 
   wearGift(id) {
-    if (!id || this.leaving) return;
+    if (!GIFTS.includes(id) || !EXTRAS.includes(this.params.extra) || this.leaving) return;
     this.leaving = true;
     this.clearGuide();
     ownItem(id, 'onboard');
+    ownItem(this.params.extra, 'onboard');
     save.eq.dress = id;
+    save.eq.hat = this.params.extra;
     persist();
     Sfx.buy();
     confetti(this.W, 70);
@@ -679,7 +683,7 @@ export class OnboardingScene {
     floatText(m.x, m.y - 40, byId[id].name + ' ♥', { size: 26, fill: 0xffe08a });
     this.say("Now let's show it off!", 'Runway time!');
     setStep('runway');
-    delay(1300, () => { if (this.alive) G.go(OnboardingScene, this.params); });
+    delay(740, () => { if (this.alive) G.go(OnboardingScene, this.params); });
   }
 
   // ------------------------------ step 3: runway debut ------------------------------
@@ -698,7 +702,7 @@ export class OnboardingScene {
       bg.drawCircle(rand(0, W), rand(0, H * 0.55), rand(1, 3));
       bg.endFill();
     }
-    r.addChild(bg);
+    r.addChild(staticBackdrop(bg, W, H));
     const cones = new PIXI.Graphics();
     for (const x of [W * 0.2, W * 0.5, W * 0.8]) {
       cones.beginFill(0xfff3c0, 0.09);
@@ -813,7 +817,7 @@ export class OnboardingScene {
     this.clapping = true;
 
     // tagline, then walk in
-    const tag = new PIXI.Text('Tap the sparkles\nto wow the judges!', { ...textStyle(portrait ? 28 : 26, 0xffffff, 0xc2447c, 6), lineHeight: portrait ? 34 : 30 });
+    const tag = new PIXI.Text('Tap or swipe through\nthe sparkles!', { ...textStyle(portrait ? 28 : 26, 0xffffff, 0xc2447c, 6), lineHeight: portrait ? 34 : 30 });
     tag.anchor.set(0.5);
     // portrait: under the meter; landscape: beside the runway, clear of her
     tag.position.set(portrait ? W / 2 : W * 0.2, portrait ? meter.y + 92 : H * 0.48);
@@ -855,7 +859,7 @@ export class OnboardingScene {
     gameplayStart();
     // first sparkle comes with a finger, so nobody wonders what to do
     const first = this.spawnSparkle(true);
-    this.showGuide(first, 'Tap it!');
+    this.showGuide(first, 'Tap or swipe!');
   }
 
   spawnSparkle(first = false) {
@@ -896,6 +900,12 @@ export class OnboardingScene {
     this.sparkLayer.addChild(sp);
     this.sparks.push(sp);
     return sp;
+  }
+
+  sweep(ax, ay, bx, by) {
+    for (const sp of this.sparks) {
+      if (!sp.hit && sweepHit(ax, ay, bx, by, sp.x, sp.y, 38)) this.collect(sp);
+    }
   }
 
   collect(sp) {
@@ -1138,12 +1148,6 @@ export class OnboardingScene {
   update(ms) {
     this.t += ms;
     if (this.char && !this.char.destroyed && this.char.charUpdate) this.char.charUpdate(ms);
-    if (this.box && !this.box.destroyed && this.box.children) {
-      // mini characters on the gift cards
-      for (const c of this.box.children) {
-        if (c.children) for (const k of c.children) if (k.mini && !k.mini.destroyed) k.mini.charUpdate(ms);
-      }
-    }
     if (this.present && !this.present.destroyed && this.present.lid.alpha > 0.99) {
       this.present.rotation = Math.sin(this.t / 120) * 0.05 * (Math.sin(this.t / 900) > 0.3 ? 1 : 0.2);
     }
@@ -1186,7 +1190,7 @@ export class OnboardingScene {
       this.spawnT -= ms;
       if (this.spawnT <= 0 && this.taps > 0 && this.sparks.length < 3) {
         this.spawnSparkle();
-        this.spawnT = rand(380, 620);
+        this.spawnT = rand(280, 440);
       }
       for (const sp of [...this.sparks]) {
         if (sp.destroyed || sp.hit) continue;

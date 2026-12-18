@@ -1,10 +1,11 @@
-// Star Catch: stars rain down — tap them before they hit the floor.
+// Star Catch: stars rain down — tap or swipe before they hit the floor.
 // Pink gems are worth 5x, storm clouds cost you points. Constellations
 // (4-5 linked stars) pay a big bonus when you catch every star in them, and
 // shooting stars streak across for extra points.
 
 import { MinigameScene } from '../minigame.js';
 import { G } from '../../game.js';
+import { sweepHit } from '../../sweep.js';
 import { sparkleBurst, floatText, shake } from '../../effects.js';
 import { tween, Ease } from '../../tween.js';
 import { Sfx } from '../../sound.js';
@@ -16,7 +17,7 @@ export class StarCatchScene extends MinigameScene {
     this.id = 'starcatch';
     this.title = 'Star Catch';
     this.icon = 'star';
-    this.howTo = 'Tap the falling stars! Pink gems are worth 5×. Catch EVERY star in a linked constellation for a big bonus, and grab shooting stars as they zoom by. Avoid the storm clouds!';
+    this.howTo = 'Tap or swipe through stars and pink gems (5×). Trace every star in a constellation for a bonus. Catch shooting stars too, but dodge storm clouds!';
     this.duration = 45000;
     this.coinRate = 0.28;
     this.bgTop = 0x2d2350;
@@ -109,7 +110,7 @@ export class StarCatchScene extends MinigameScene {
     c.eventMode = 'static';
     c.cursor = 'pointer';
     const item = {
-      c, kind,
+      c, kind, r,
       vy: (rand(1.6, 2.6) + (45000 - this.timeLeft) / 22000) * (this.easy ? 0.72 : 1), // speeds up over the round
       vr: rand(-0.03, 0.03),
       sway: kind === 'cloud' ? 0 : rand(0.3, 1),
@@ -119,6 +120,40 @@ export class StarCatchScene extends MinigameScene {
     c.on('pointerdown', (e) => this.hit(item, G.ev(e)));
     this.items.push(item);
     this.playLayer.addChild(c);
+  }
+
+  sweep(x0, y0, x1, y1) {
+    // A fast swipe can cross a cloud and several stars in one event. Apply
+    // hits in travel order so the cloud resets the combo at the right point.
+    const hits = [];
+    for (const item of this.items) {
+      const { c, r } = item;
+      if (!item.dead && sweepHit(x0, y0, x1, y1, c.x, c.y, r)) {
+        hits.push({ x: c.x, y: c.y, item });
+      }
+    }
+    for (const sh of this.shooters) {
+      const { c } = sh;
+      if (!sh.dead && sweepHit(x0, y0, x1, y1, c.x, c.y, c.hitArea.radius)) {
+        hits.push({ x: c.x, y: c.y, sh });
+      }
+    }
+    for (const group of this.groups) {
+      if (group.dead) continue;
+      for (const star of group.stars) {
+        const x = group.c.x + star.x, y = group.c.y + star.y;
+        if (!star.caught && sweepHit(x0, y0, x1, y1, x, y, star.g.hitArea.radius)) {
+          hits.push({ x, y, group, star });
+        }
+      }
+    }
+    hits.sort((a, b) => (a.x - b.x) * (x1 - x0) + (a.y - b.y) * (y1 - y0));
+    for (const hit of hits) {
+      const gp = G.pt(this.playLayer.toGlobal(hit));
+      if (hit.item) this.hit(hit.item, gp);
+      else if (hit.sh) this.hitShooter(hit.sh, gp);
+      else this.hitConst(hit.group, hit.star, gp);
+    }
   }
 
   hit(item, gp) {
@@ -267,19 +302,21 @@ export class StarCatchScene extends MinigameScene {
     c.cursor = 'pointer';
     c.hitArea = new PIXI.Circle(0, 0, 46); // generous: it moves fast
     const sh = { c, vx, vy, dead: false };
-    c.on('pointerdown', (e) => {
-      if (sh.dead || !this.running) return;
-      sh.dead = true;
-      const gp = G.ev(e);
-      Sfx.perfect(); Sfx.sparkle();
-      sparkleBurst(gp.x, gp.y, { n: 22, colors: [0xffffff, 0xffe08a, 0xfff3b0], power: 1.4 });
-      this.addScore(75, gp.x, gp.y);
-      floatText(gp.x, gp.y - 46, 'SHOOTING STAR!', { size: 20, fill: 0xffe08a, stroke: 0x2d2350 });
-      tween(c, { alpha: 0 }, 150, { onDone: () => !c.destroyed && c.destroy({ children: true }) });
-    });
+    c.on('pointerdown', (e) => this.hitShooter(sh, G.ev(e)));
     this.shooters.push(sh);
     this.playLayer.addChild(c);
     Sfx.whoosh();
+  }
+
+  hitShooter(sh, gp) {
+    if (sh.dead || !this.running) return;
+    sh.dead = true;
+    const { c } = sh;
+    Sfx.perfect(); Sfx.sparkle();
+    sparkleBurst(gp.x, gp.y, { n: 22, colors: [0xffffff, 0xffe08a, 0xfff3b0], power: 1.4 });
+    this.addScore(75, gp.x, gp.y);
+    floatText(gp.x, gp.y - 46, 'SHOOTING STAR!', { size: 20, fill: 0xffe08a, stroke: 0x2d2350 });
+    tween(c, { alpha: 0 }, 150, { onDone: () => !c.destroyed && c.destroy({ children: true }) });
   }
 
   tick(ms) {

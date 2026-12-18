@@ -1,8 +1,8 @@
 // First-session flow ("the first 60 seconds"), state + home/wardrobe guides.
 //
 //   intro   -> "Hi! I'm you!" quick picker (skin tone + hair)   } OnboardingScene
-//   gift    -> pick a free welcome dress, wear it                } (scenes/onboarding.js)
-//   runway  -> a short tap-the-sparkles runway debut: a sure win + big payout
+//   gift    -> mix a free dress and hair accessory                } (scenes/onboarding.js)
+//   runway  -> a short tap-or-swipe runway debut: a sure win + big payout
 //   shop    -> Wardrobe (or home guide if the player backs out), where an
 //              affordable piece is highlighted until the first purchase
 //   done
