@@ -1221,7 +1221,29 @@ export function makeBackground(W, H, topColor = 0xffd9ec, botColor = 0xffb1d8, b
     for (let x = -40; x < W + 60; x += rr * 1.25) g.drawCircle(x + rand(-10, 10), yy + rand(-8, 8), rr * rand(0.8, 1.1));
     g.endFill();
   }
-  return g;
+  return staticBackdrop(g, W, H);
+}
+
+// Canvas replays every gradient band, cloud and sparkle on every frame.
+// Keep one screen-sized image for this scene, released with the backdrop.
+export function staticBackdrop(art, W, H) {
+  art.eventMode = 'none';
+  const renderer = G.app?.renderer;
+  if (renderer?.type !== PIXI.RENDERER_TYPE.CANVAS) return art;
+  let texture;
+  try {
+    texture = renderer.generateTexture(art, {
+      region: new PIXI.Rectangle(0, 0, W, H),
+      resolution: Math.min(1, Math.sqrt(1200000 / (W * H))),
+    });
+  } catch { return art; }
+  art.destroy({ children: true });
+  const sprite = new PIXI.Sprite(texture);
+  sprite.width = W;
+  sprite.height = H;
+  sprite.eventMode = 'none';
+  sprite.once('destroyed', () => texture.destroy(true));
+  return sprite;
 }
 
 function mixHex(c1, c2, t) {

@@ -38,13 +38,17 @@ function preferWebGL() {
 // Limit high-DPI fill cost independently of the logical UI and hit areas.
 const accelerated = preferWebGL();
 const pixelBudget = accelerated ? 2304000 : 1300000;
-const density = Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight));
+let densityLimit = accelerated ? 2 : 1.5;
+function renderDensity() {
+  const budget = Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight));
+  return Math.min(window.devicePixelRatio || 1, densityLimit, Math.max(1, budget));
+}
 const app = new PIXI.Application({
   resizeTo: window,
   forceCanvas: !accelerated,
   antialias: true,
   backgroundColor: 0xffd9ec,
-  resolution: Math.min(window.devicePixelRatio || 1, accelerated ? 2 : 1.5, Math.max(1, density)),
+  resolution: renderDensity(),
   autoDensity: true,
 });
 document.getElementById('game').appendChild(app.view);
@@ -107,17 +111,16 @@ G.go = (SceneClass, params) => {
   switching = true;
   const cover = new PIXI.Graphics();
   cover.beginFill(isNight() ? 0x4a2c66 : 0xff8fc7); // plum after dark, so night mode never flashes pink
-  cover.drawRect(0, 0, 4000, 4000);
+  cover.drawRect(0, 0, app.screen.width, app.screen.height);
   cover.endFill();
   cover.alpha = 0;
   app.stage.addChild(cover);
-  tween(cover, { alpha: 1 }, 220, {
+  tween(cover, { alpha: 1 }, 115, {
     ease: Ease.quadIn,
     onDone: () => {
       mount(SceneClass, params);
-      tween(cover, { alpha: 0 }, 300, {
+      tween(cover, { alpha: 0 }, 155, {
         ease: Ease.quadOut,
-        delay: 60,
         onDone: () => { cover.destroy(); switching = false; },
       });
     },
@@ -165,10 +168,33 @@ if (isPortal()) {
   fontsReady.then(startGame);
 }
 
+// Keep UI coordinates and hit targets in CSS pixels. Only drop extra retina
+// pixels after sustained slow rendering, never for a single loading hitch.
+let frameCount = 0, frameTime = 0, slowFrames = 0;
+function monitorFrames(ms) {
+  if (!current || app.renderer.resolution <= 1) return;
+  if (document.hidden || switching || ms > 250) {
+    frameCount = frameTime = slowFrames = 0;
+    return;
+  }
+  frameTime += ms;
+  frameCount++;
+  if (ms > 26) slowFrames++;
+  if (frameTime < 2200) return;
+  if (slowFrames > frameCount * 0.7) {
+    densityLimit = Math.max(1, app.renderer.resolution - 0.5);
+    app.renderer.resolution = renderDensity();
+    app.renderer.resize(innerWidth, innerHeight);
+    applyScale();
+  }
+  frameCount = frameTime = slowFrames = 0;
+}
+
 // ---------- main loop ----------
 app.ticker.add(() => {
   // Cap the step so background-tab returns don't teleport everything, but keep
   // it generous enough that slow devices stay real-time instead of slow-motion.
+  monitorFrames(app.ticker.elapsedMS);
   const ms = Math.min(100, app.ticker.deltaMS);
   updateTweens(ms);
   updateEffects(ms);
@@ -183,6 +209,7 @@ let resizeTimer = null;
 function onResize() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
+    app.renderer.resolution = renderDensity();
     app.resize();
     applyScale();
     if (!current) return;

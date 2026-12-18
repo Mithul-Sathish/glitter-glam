@@ -344,8 +344,12 @@ export class StyleBattleScene {
     strip.mask = mask;
     box.addChild(strip);
     const others = shuffle(THEMES.filter((t) => t.id !== theme.id));
+    // Reserve time to read the hint and count down. A shorter offline spin
+    // needs fewer rows to keep the same animation speed and ticking sound.
+    const spinMs = Math.min(2900, revealMs * 0.47, Math.max(1000, revealMs - 2800));
+    const rows = Math.max(1, Math.round(spinMs / 112));
     const seq = [];
-    for (let i = 0; i < 26; i++) seq.push(others[i % others.length]);
+    for (let i = 0; i < rows; i++) seq.push(others[i % others.length]);
     seq.push(theme);
     seq.push(others[0]);
     seq.forEach((th, i) => {
@@ -384,7 +388,6 @@ export class StyleBattleScene {
     hint.y = ph / 2 - 52;
     box.addChild(hint);
 
-    const spinMs = Math.min(2900, revealMs * 0.47);
     const target = (seq.length - 2) * rh;
     let lastIdx = -1;
     const st = { p: 0 };

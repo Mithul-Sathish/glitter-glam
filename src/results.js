@@ -247,10 +247,11 @@ export function showResults(scene, d) {
   }
 
   // ---- PLAY AGAIN ----
-  const again = () => {
+  const again = async () => {
     if (leaving) return;
     leaving = true;
-    midgameAd().then(() => G.go(scene.constructor));
+    await midgameAd();
+    if (G.scene === scene) G.go(scene.constructor, { replay: true });
   };
   const bh = 72;
   const wrap = new PIXI.Container();
@@ -353,7 +354,9 @@ export function showResults(scene, d) {
   });
 
   // toasts held back by MinigameScene.finish() slide in once the stars are shown
-  delay(1100 + stars.length * 260, () => holdToasts(false));
+  delay(1100 + stars.length * 260, () => {
+    if (!ov.destroyed) holdToasts(false);
+  });
 
   // celebration
   if (d.isRecord || m.newStars > 0 || (d.rewards && d.rewards.length)) { confetti(W, 50); Sfx.fanfare(); }
@@ -363,7 +366,7 @@ export function showResults(scene, d) {
 
   // keyboard: Enter / Space plays again
   scene.resultKeys = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); again(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) again(); }
   };
   window.addEventListener('keydown', scene.resultKeys);
   return ov;

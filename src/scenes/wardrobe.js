@@ -13,6 +13,7 @@ import { passItemInfo } from '../pass.js';
 import { trialReport, trialsMet } from '../mythic.js';
 import { isNight } from '../theme.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
+import { previewLook } from '../lookpreview.js';
 import { characterAtHeight, playerOpts } from '../character.js';
 import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
@@ -211,7 +212,6 @@ export class WardrobeScene {
   }
 
   renderChar() {
-    if (this.char && !this.char.destroyed) this.char.destroy({ children: true });
     // portrait: while trying something on she steps up and shrinks a little,
     // so the try-on bar sits under her feet instead of over her shoes
     if (this.portrait) {
@@ -219,9 +219,8 @@ export class WardrobeScene {
       this.charSpot.h = this.charBase.h * (trying ? 0.76 : 1);
       this.charSpot.feetY = trying ? this.area.y + this.area.h - 72 : this.charBase.feetY;
     }
-    this.char = characterAtHeight(this.effEq(), save.skin, this.charSpot.h, playerOpts());
+    this.char = previewLook(this.charLayer, this.effEq(), save.skin, this.charSpot.h, save.look);
     this.char.position.set(this.charSpot.x, this.charSpot.feetY);
-    this.charLayer.addChild(this.char);
     const s = this.charSpot.h / 560;
     this.char.scale.set(s * 0.92);
     tween(this.char.scale, { x: s, y: s }, 350, { ease: Ease.backOut });

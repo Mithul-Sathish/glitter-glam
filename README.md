@@ -73,9 +73,13 @@ mode cards underneath (`src/scenes/menu.js`):
    - 🫧 **Bubble Pop** — the banner names a target colour; that colour scores
      big, other colours are safe but worth less
    - 🎵 **Runway Rhythm** — 3-lane tap-to-the-beat (keys 1·2·3) that speeds up
-     through 7 speed levels
+     through 7 speed levels, with a drum beat and a visual pulse at the hit line
    - 👀 **Style Rush** — "find the Ruby Heels!" reaction rounds
    - 💎 **Encore** — repeat ever-longer gem sequences, 3 lives
+
+   **Play Again** starts a replay with one short Ready cue. The first round
+   still shows instructions and a full countdown.
+
 2. **Coins** buy outfits in the **Wardrobe** (hair, dresses, shoes, hair deco,
    necklaces, bags and magic extras — fairy wings, heart halos, snow shimmer,
    glitter auras — all drawn procedurally in Pixi). Any item can be **tried

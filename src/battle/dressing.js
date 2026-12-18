@@ -6,7 +6,7 @@ import { G } from '../game.js';
 import { save } from '../save.js';
 import { CATS, byId, isMythic } from '../items.js';
 import { makeButton, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
-import { characterAtHeight } from '../character.js';
+import { previewLook } from '../lookpreview.js';
 import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, floatHearts } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
@@ -146,13 +146,10 @@ export class DressingUI {
 
   renderChar(pop = true) {
     const ca = this.charArea;
-    const old = this.ch;
-    const ch = characterAtHeight(this.eq, this.skin, ca.h, { look: this.look });
+    const ch = previewLook(this.charLayer, this.eq, this.skin, ca.h, this.look);
     ch.position.set(ca.x, ca.feet);
-    this.charLayer.addChild(ch);
     this.ch = ch;
     this.chScale = ch.scale.x;
-    if (old && !old.destroyed) old.destroy({ children: true });
     if (pop) {
       ch.scale.set(this.chScale * 1.07, this.chScale * 0.94);
       tween(ch.scale, { x: this.chScale, y: this.chScale }, 380, { ease: Ease.elasticOut });
@@ -387,9 +384,8 @@ export class DressingUI {
     });
   }
 
-  buildGrid(keepScroll = false) {
+  buildGrid() {
     const a = this.area, p = this.panel;
-    const prev = keepScroll && this.scroll ? this.scroll.pos() : 0;
     this.gridBox.removeAllListeners();
     this.gridBox.removeChildren().forEach((c) => c.destroy({ children: true }));
     const sc = makeScroller(this.gridBox, a, p.axis, this);
@@ -397,28 +393,42 @@ export class DressingUI {
     const items = this.itemsFor(this.cat);
     const entries = CORE.includes(this.cat) ? items : [null, ...items];
     const cw = p.cardW, chh = p.cardH, gap = 8;
-    let extent, hinted = null;
-    if (p.axis === 'x') {
-      const rows = p.rows;
-      entries.forEach((it, i) => {
-        const col = Math.floor(i / rows), row = i % rows;
-        const card = this.makeCard(it, cw, chh);
-        card.position.set(a.x + col * (cw + gap) + cw / 2 + 2, a.y + row * (chh + gap) + chh / 2 + 2);
+    // Only create cards near the viewport. The same indexing works for
+    // horizontal columns on phones and vertical rows on wider screens.
+    const horizontal = p.axis === 'x';
+    const count = horizontal ? p.rows : Math.max(2, Math.floor((a.w + gap) / (cw + gap)));
+    const width = horizontal ? cw : (a.w - (count - 1) * gap) / count;
+    const stride = (horizontal ? cw : chh) + gap;
+    const span = horizontal ? a.w : a.h;
+    const extent = Math.ceil(entries.length / count) * stride + 4;
+    const hinted = entries.findIndex(it => it && it.id === this.hintId);
+    const cards = new Map();
+    let first = -1, last = -1;
+    sc.refresh = (changed = false) => {
+      const pos = sc.pos();
+      const start = Math.max(0, Math.floor(pos / stride) - 1) * count;
+      const end = Math.min(entries.length, (Math.ceil((pos + span) / stride) + 1) * count);
+      if (!changed && first === start && last === end) return;
+      first = start;
+      last = end;
+      for (const [i, card] of cards) {
+        const equipped = entries[i] ? this.eq[this.cat] === entries[i].id : !this.eq[this.cat];
+        if (i < start || i >= end || card.equipped !== equipped) {
+          card.destroy({ children: true });
+          cards.delete(i);
+        }
+      }
+      for (let i = start; i < end; i++) {
+        if (cards.has(i)) continue;
+        const col = horizontal ? Math.floor(i / count) : i % count;
+        const row = horizontal ? i % count : Math.floor(i / count);
+        const card = this.makeCard(entries[i], width, chh);
+        card.position.set(a.x + col * (width + gap) + width / 2 + (horizontal ? 2 : 0),
+          a.y + row * (chh + gap) + chh / 2 + 2);
+        cards.set(i, card);
         sc.content.addChild(card);
-        if (it && it.id === this.hintId) hinted = col * (cw + gap);
-      });
-      extent = Math.ceil(entries.length / rows) * (cw + gap) + 4;
-    } else {
-      const cols = Math.max(2, Math.floor((a.w + gap) / (cw + gap)));
-      const cw2 = (a.w - (cols - 1) * gap) / cols;
-      entries.forEach((it, i) => {
-        const card = this.makeCard(it, cw2, chh);
-        card.position.set(a.x + (i % cols) * (cw2 + gap) + cw2 / 2, a.y + Math.floor(i / cols) * (chh + gap) + chh / 2 + 2);
-        sc.content.addChild(card);
-        if (it && it.id === this.hintId) hinted = Math.floor(i / cols) * (chh + gap);
-      });
-      extent = Math.ceil(entries.length / cols) * (chh + gap) + 4;
-    }
+      }
+    };
     if (!items.length) {
       const t = new PIXI.Text('Nothing here yet — buy some in the Wardrobe!', { ...textStyle(14, PALETTE.purple, 0xffffff, 0), fontWeight: '700' });
       t.anchor.set(0.5);
@@ -427,13 +437,16 @@ export class DressingUI {
       sc.content.addChild(t);
     }
     sc.setExtent(extent);
-    if (keepScroll) sc.jump(prev);
-    else if (hinted != null) sc.jump(hinted - 20);
+    if (hinted >= 0) sc.jump(Math.floor(hinted / count) * stride - 20);
+    sc.refresh();
   }
 
   makeCard(it, w, h) {
     const c = new PIXI.Container();
     const equipped = it ? this.eq[it.cat] === it.id : !this.eq[this.cat];
+    c.equipped = equipped;
+    c.interactiveChildren = false;
+    c.hitArea = new PIXI.Rectangle(-w / 2, -h / 2, w, h);
     const loan = it && this.rack.has(it.id);
     const mythic = it && isMythic(it);
     const g = new PIXI.Graphics();
@@ -466,7 +479,7 @@ export class DressingUI {
       c.addChild(sw);
       const meta = CATS.find((cc) => cc.id === it.cat);
       const pale = ((main >> 16) & 255) + ((main >> 8) & 255) + (main & 255) > 700;
-      const ic = makeIcon(meta.icon, Math.min(34, w * 0.36), mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
+      const ic = () => makeIcon(meta.icon, Math.min(34, w * 0.36), mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
       // the real piece (src/thumbs.js); the icon shows until the picture is drawn
       const pic = itemThumb(it, Math.min(26, w * 0.28) * 2, ic);
       pic.position.set(0, -h / 2 + 34);
@@ -539,8 +552,8 @@ export class DressingUI {
     }
     this.setMeter(matchStars(this.score));
     this.room.updateLook(this.avatar());
-    this.buildTabs();
-    this.buildGrid(true);
+    // The selected tab stays white until another category is selected.
+    this.scroll.refresh(true);
     if (at && it && itemMatch(it, this.theme) > 0.6) sparkleBurst(at.x, at.y, { n: 8, colors: [0xffe08a, 0xffffff] });
   }
 
@@ -583,6 +596,7 @@ export class DressingUI {
   }
 
   update(ms) {
+    this.scroll.refresh();
     if (this.ch && !this.ch.destroyed) this.ch.charUpdate(ms);
     const left = this.room.phase === 'dress' ? this.room.timeLeft() : 0;
     const sec = this.timer.set(left, this.total);
@@ -632,8 +646,9 @@ function makeScroller(box, area, axis, owner) {
     else bar.drawRoundedRect(x + w - 3, y + off, 4, len, 2);
     bar.endFill();
   };
+  let fling;
   const coord = (e) => (horiz ? e.global.x : e.global.y) / G.S;
-  box.on('pointerdown', (e) => { dragging = true; moved = 0; start = coord(e); last = start; startPos = pos; vel = 0; });
+  box.on('pointerdown', (e) => { fling?.cancel(); dragging = true; moved = 0; start = coord(e); last = start; startPos = pos; vel = 0; });
   box.on('globalpointermove', (e) => {
     if (!dragging) return;
     const c = coord(e);
@@ -651,16 +666,20 @@ function makeScroller(box, area, axis, owner) {
     if (!dragging) return;
     dragging = false;
     setTimeout(() => { owner.scrollCapture = false; }, 0);
-    const target = clamp(Math.abs(vel) > 3 ? pos - vel * 12 : pos, 0, max);
+    const fast = moved > 8 && Math.abs(vel) > 3;
+    const target = clamp(fast ? pos - vel * 12 : pos, 0, max);
+    if (target === pos) return;
     const o = { v: pos };
-    pos = target;
-    tween(o, { v: target }, 380, { ease: Ease.cubicOut, onUpdate: () => { if (!content.destroyed) { if (horiz) content.x = -o.v; else content.y = -o.v; } } });
-    apply();
-    if (horiz) content.x = -o.v; else content.y = -o.v;
+    fling = tween(o, { v: target }, 380, { ease: Ease.cubicOut, onUpdate: () => {
+      if (content.destroyed) return;
+      pos = o.v;
+      apply();
+    } });
   };
   box.on('pointerup', end);
   box.on('pointerupoutside', end);
   box.on('wheel', (e) => {
+    fling?.cancel();
     pos = clamp(pos + (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * 0.6, 0, max);
     apply();
   });

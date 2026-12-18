@@ -89,6 +89,7 @@ export function evenVotes(tally) {
   }
 }
 
+// Also used by OnlineRoom for server synchronization and disconnect recovery.
 export const LOCAL_TIMING = {
   joinMs: 380,       // per stylist entering the lobby
   revealMs: 6200,    // theme slot machine + 3-2-1
@@ -98,6 +99,15 @@ export const LOCAL_TIMING = {
   walkAfterVoteMs: 1500,
   voteMs: 15000,
   tallyMs: 2200,
+};
+
+// A solo match can fill the booths immediately and spend less time on the
+// reel. Keep the full dressing, judging and unskipped runway timers.
+const SOLO_TIMING = {
+  ...LOCAL_TIMING,
+  joinMs: 160,
+  revealMs: 4000,
+  walkAfterVoteMs: 1000, // five stars take 880 ms to fly to the runway
 };
 
 /**
@@ -115,7 +125,7 @@ class LocalRoom extends Emitter {
   constructor(opts) {
     super();
     this.opts = opts;
-    this.T = { ...LOCAL_TIMING, ...(opts.timing || {}) };
+    this.T = { ...SOLO_TIMING, ...(opts.timing || {}) };
     this.t = 0;
     this.phase = 'lobby';
     this.meId = 'me';
@@ -257,6 +267,7 @@ class LocalRoom extends Emitter {
     const me = this.players.find((p) => p.isMe);
     if (me.ready) return;
     this.draft = structuredClone(avatar);
+    this.draftSubmitted = true;
     me.ready = true;
     this.emit('ready', { playerId: me.id, count: this.players.filter((p) => p.ready).length });
     // the rest of the squad hurries up, then the show starts
@@ -294,6 +305,7 @@ class LocalRoom extends Emitter {
       return;
     }
     this.walker = this.order[this.walkIdx];
+    this.walkStartedAt = this.t;
     this.endsAt = this.t + this.T.walkMs;
     this.emit('walk', { playerId: this.walker, index: this.walkIdx, endsIn: this.T.walkMs });
   }
@@ -308,7 +320,11 @@ class LocalRoom extends Emitter {
     this.myVotes[playerId] = Math.max(1, Math.min(5, Math.round(stars)));
     this.emit('voted', { from: this.meId, to: playerId, stars: this.myVotes[playerId] });
     if (this.phase === 'runway' && playerId === this.walker) {
-      this.endsAt = Math.min(this.endsAt, this.t + this.T.walkAfterVoteMs);
+      // Even an instant tap should let the stylist reach the front and pose.
+      // The first walk waits for the dressing screen to fade (see onPhase).
+      const transition = this.walkIdx === 0 ? (this.draftSubmitted ? 200 : 900) : 0;
+      const firstPose = this.walkStartedAt + transition + 2400;
+      this.endsAt = Math.min(this.endsAt, Math.max(firstPose, this.t + this.T.walkAfterVoteMs));
     }
     if (this.phase === 'vote' && this.bots.every((b) => this.myVotes[b.id])) this.doneVoting();
     return true;

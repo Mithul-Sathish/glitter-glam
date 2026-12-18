@@ -369,6 +369,7 @@ export class RunwayUI {
     ch.charUpdate(ms);
     w.t += ms;
     if (w.exiting) {
+      ch.scale.set(w.base); // A vote can end a spin while the model is edge-on.
       w.exitT += ms;
       const e = Math.min(1, w.exitT / EXIT_MS);
       ch.x = this.cx + w.dir * e * e * this.scene.W * 0.6;

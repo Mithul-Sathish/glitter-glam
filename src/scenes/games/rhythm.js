@@ -6,13 +6,18 @@ import { makeIcon } from '../../ui.js';
 import { sparkleBurst, floatText } from '../../effects.js';
 import { tween, Ease } from '../../tween.js';
 import { Sfx } from '../../sound.js';
-import { rand, randi } from '../../util.js';
+import { randi } from '../../util.js';
 
 const LANES = [
   { icon: 'heart', color: 0xff5f9e },
   { icon: 'star', color: 0xf5a91a },
   { icon: 'gem', color: 0x5ba8ec },
 ];
+
+// Fit whole beats into each seven-second level. The final level lasts
+// eight seconds. Targets, animation and audio all share one clock.
+const BEATS = [8, 9, 10, 12, 14, 16, 18];
+const WARMUP = [7, 8, 9, 10, 11, 12, 14];
 
 export class RhythmScene extends MinigameScene {
   constructor(p) {
@@ -29,10 +34,9 @@ export class RhythmScene extends MinigameScene {
 
   setup(W, H) {
     this.notes = [];
-    this.spawnT = 0;
     this.combo = 0;
     this.hitY = H - 150;
-    this.travelMs = 1800;
+    this.hitWindow = this.easy ? 225 : 180;
     const laneW = Math.min(110, (W - 40) / 3);
     this.laneX = [W / 2 - laneW - 8, W / 2, W / 2 + laneW + 8].map((x) => x);
     this.laneW = laneW;
@@ -52,6 +56,14 @@ export class RhythmScene extends MinigameScene {
     g.drawRoundedRect(this.laneX[0] - laneW / 2 - 4, this.hitY - 12, this.laneX[2] + laneW / 2 + 4 - (this.laneX[0] - laneW / 2 - 4), 24, 12);
     g.lineStyle(0);
     this.playLayer.addChild(g);
+
+    // Pulse the same bar even when sound is disabled.
+    const pulse = this.pulse = new PIXI.Graphics();
+    pulse.beginFill(0xffe08a);
+    pulse.drawRoundedRect(this.laneX[0] - laneW / 2, this.hitY - 8, laneW * 3 + 16, 16, 8);
+    pulse.endFill();
+    pulse.alpha = 0;
+    this.playLayer.addChild(pulse);
 
     // lane pads
     this.pads = LANES.map((lane, i) => {
@@ -126,9 +138,26 @@ export class RhythmScene extends MinigameScene {
     this.playLayer.addChild(keyHint);
   }
 
-  begin() { this.spawnT = 500; }
+  begin() {
+    this.chart = [];
+    this.nextAudio = this.nextPulse = 0;
+    const counts = this.easy ? WARMUP : BEATS;
+    for (let level = 0; level < counts.length; level++) {
+      const interval = 7000 / counts[level];
+      const travel = (this.easy ? 2150 : 1900) - level * (this.easy ? 125 : 165);
+      const start = level * 7000;
+      const end = level === counts.length - 1 ? this.duration - this.hitWindow : start + 7000;
+      for (let beat = 0; start + beat * interval < end; beat++) {
+        const at = start + beat * interval;
+        this.chart.push({ at, travel });
+      }
+    }
+    // Three count-in beats before the first playable charm.
+    this.nextNote = 3;
+    this.lastFrame = performance.now();
+  }
 
-  spawn() {
+  spawn({ at, travel }) {
     const lane = randi(0, 2);
     const c = new PIXI.Container();
     const glow = new PIXI.Graphics();
@@ -140,21 +169,22 @@ export class RhythmScene extends MinigameScene {
     c.addChild(ic);
     c.position.set(this.laneX[lane], 60);
     this.playLayer.addChild(c);
-    this.notes.push({ c, lane, t: 0, judged: false, travel: this.travelMs });
+    this.notes.push({ c, lane, at, travel, judged: false });
   }
 
   tapLane(i) {
     if (!this.running) return;
     const pad = this.pads[i];
     tween(pad.scale, { x: 0.85, y: 0.85 }, 60, { onDone: () => tween(pad.scale, { x: 1, y: 1 }, 160, { ease: Ease.backOut }) });
-    // nearest unjudged note in lane
+    // Match the clock between rendered frames, capped like main.js.
+    const elapsed = this.duration - this.timeLeft + Math.min(100, performance.now() - this.lastFrame);
     let bestNote = null, bestDist = 1e9;
     for (const n of this.notes) {
       if (n.judged || n.lane !== i) continue;
-      const d = Math.abs(n.c.y - this.hitY);
+      const d = Math.abs(n.at - elapsed);
       if (d < bestDist) { bestDist = d; bestNote = n; }
     }
-    if (!bestNote || bestDist > 90) {
+    if (!bestNote || bestDist > this.hitWindow) {
       Sfx.miss();
       this.combo = 0;
       this.comboText.text = '';
@@ -165,12 +195,12 @@ export class RhythmScene extends MinigameScene {
     const gp = { x: this.laneX[i], y: this.hitY };
     let pts, label, color;
     // first round (warm-up): wider timing windows
-    const perfectWin = this.easy ? 34 : 26, goodWin = this.easy ? 64 : 55;
+    const perfectWin = this.easy ? 105 : 75, goodWin = this.easy ? 170 : 135;
     if (bestDist < perfectWin) {
       this.combo++;
       pts = 30; label = 'PERFECT'; color = 0xffe08a;
       // rising-pitch streak note; every 10 a big "×20 COMBO!" + shake
-      if (!this.hitStreak(this.combo, { every: 10, word: 'COMBO', shakePower: 4 })) Sfx.sparkle();
+      this.hitStreak(this.combo, { every: 10, word: 'COMBO', shakePower: 4 });
       sparkleBurst(gp.x, gp.y, { n: 14, colors: [0xffe08a, 0xffffff, LANES[i].color] });
     } else if (bestDist < goodWin) {
       this.combo++;
@@ -190,8 +220,8 @@ export class RhythmScene extends MinigameScene {
     tween(bestNote.c, { alpha: 0 }, 140, { onDone: () => !bestNote.c.destroyed && bestNote.c.destroy() });
   }
 
-  tick(ms) {
-    this.spawnT -= ms;
+  tick() {
+    this.lastFrame = performance.now();
     // The show speeds up in clear steps: a new speed level every 7 seconds.
     const elapsed = this.duration - this.timeLeft;
     const lvl = Math.min(7, 1 + Math.floor(elapsed / 7000));
@@ -202,18 +232,28 @@ export class RhythmScene extends MinigameScene {
       floatText(this.W / 2, this.H * 0.4, lvl >= 7 ? 'MAX SPEED!' : 'Speed up!', { size: 34, fill: 0xffe08a, stroke: 0x5a1f3c, dur: 1000 });
       tween(this.speedText.scale, { x: 1.5, y: 1.5 }, 160, { onDone: () => tween(this.speedText.scale, { x: 1, y: 1 }, 260) });
     }
-    const u = (lvl - 1) / 6 * (this.easy ? 0.75 : 1); // 0..1 (warm-up round tops out gentler)
-    this.travelMs = 1900 - u * 1000 + (this.easy ? 250 : 0); // charms fall almost twice as fast by the end
-    if (this.spawnT <= 0) {
-      this.spawn();
-      this.spawnT = (920 - u * 560) * rand(0.8, 1.2) * (this.easy ? 1.15 : 1); // and arrive more than twice as often
+    // Look ahead by one capped frame so the sound lands between frames.
+    const chart = this.chart;
+    const audio = chart[this.nextAudio];
+    if (audio && audio.at <= elapsed + 100) {
+      this.beatSource = Sfx.runwayBeat(this.nextAudio++, audio.at - elapsed);
+    }
+    if (chart[this.nextPulse]?.at <= elapsed) this.nextPulse++;
+    const lastBeat = chart[this.nextPulse - 1];
+    this.pulse.alpha = lastBeat ? Math.max(0, 0.65 * (1 - (elapsed - lastBeat.at) / 180)) : 0;
+    const next = chart[this.nextNote];
+    if (next && elapsed >= next.at - next.travel) {
+      this.spawn(next);
+      this.nextNote++;
     }
     for (let i = this.notes.length - 1; i >= 0; i--) {
       const n = this.notes[i];
       if (n.c.destroyed) { this.notes.splice(i, 1); continue; }
-      n.t += ms;
-      n.c.y = 60 + (this.hitY - 60) * (n.t / n.travel);
-      if (!n.judged && n.c.y > this.hitY + 70) {
+      if (n.judged) continue;
+      const offset = elapsed - n.at;
+      // Limit overshoot so late charms never obscure the buttons.
+      n.c.y = this.hitY + (offset < 0 ? (this.hitY - 60) * offset / n.travel : 20 * offset / this.hitWindow);
+      if (offset > this.hitWindow) {
         n.judged = true;
         this.combo = 0;
         this.comboText.text = '';
@@ -221,14 +261,17 @@ export class RhythmScene extends MinigameScene {
         floatText(n.c.x, this.hitY, 'miss', { size: 20, fill: 0xffb0b0, stroke: 0x5a1f3c });
         tween(n.c, { alpha: 0 }, 200, { onDone: () => !n.c.destroyed && n.c.destroy() });
       }
-      if (n.t > n.travel + 600) {
-        if (!n.c.destroyed) n.c.destroy();
-        this.notes.splice(i, 1);
-      }
     }
   }
 
+  dispose() {
+    super.dispose();
+    this.cleanup();
+  }
+
   cleanup() {
+    this.beatSource?.stop();
+    this.beatSource = null;
     for (const n of this.notes) if (!n.c.destroyed) n.c.destroy();
     this.notes = [];
   }

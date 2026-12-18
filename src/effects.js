@@ -7,6 +7,7 @@ import { Sfx } from './sound.js';
 import { G } from './game.js';
 
 export const fxLayer = new PIXI.Container(); // always on top, added by main.js
+fxLayer.eventMode = 'none'; // decorative bursts never receive pointer events
 const parts = [];
 
 const SPARKLE_COLORS = [0xffffff, 0xffe08a, 0xffb3d3, 0xc4e4fb, 0xe6d4fa];

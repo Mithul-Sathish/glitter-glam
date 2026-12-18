@@ -2,7 +2,7 @@
 
 import { G } from '../game.js';
 import { characterAtHeight } from '../character.js';
-import { makeIcon, textStyle, PALETTE } from '../ui.js';
+import { makeIcon, textStyle, PALETTE, staticBackdrop } from '../ui.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { sparkleBurst } from '../effects.js';
@@ -67,7 +67,7 @@ export function drawStageBg(W, H, theme, { dark = 0.35, cones = true } = {}) {
     }
     c.addChild(k);
   }
-  return c;
+  return staticBackdrop(c, W, H);
 }
 
 /** A row of 5 stars showing value 0..5 (partial stars fill left to right). */
@@ -166,7 +166,7 @@ export function timerBubble(r = 30) {
   const t = new PIXI.Text('', textStyle(r * 0.86, 0xffffff, 0x5a1f3c, 4));
   t.anchor.set(0.5);
   c.addChild(t);
-  let last = -1, urgent = null;
+  let last = -1, urgent = null, lastArc = -1;
   c.set = (ms, total) => {
     const sec = Math.ceil(ms / 1000);
     const u = sec <= 10;
@@ -184,6 +184,10 @@ export function timerBubble(r = 30) {
       base.endFill();
     }
     const f = Math.max(0, Math.min(1, ms / total));
+    // Rebuild only when the arc has moved by a visible amount.
+    const arc = Math.round(f * 360);
+    if (arc === lastArc && sec === last) return sec;
+    lastArc = arc;
     ring.clear();
     ring.lineStyle({ width: 5, color: 0xffffff, alpha: 0.25 });
     ring.drawCircle(0, 0, r - 2);

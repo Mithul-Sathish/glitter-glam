@@ -7,11 +7,12 @@
 import { emit } from '../events.js';
 import { G } from '../game.js';
 import { save, earnCoins, recordScore, level, useBoost } from '../save.js';
-import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime } from '../portal.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { sparkleBurst, coinFly, confetti, floatText } from '../effects.js';
 import { isWarmup, isFeatured, recordRound, claimStarRewards, STAR_SCORES } from '../mastery.js';
 import { showResults } from '../results.js';
+import { GameHubScene } from './gamehub.js';
 import { streakHit } from '../juice.js';
 import { tween, Ease, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -63,15 +64,25 @@ export class MinigameScene {
     this.headerSlot = { x: px + pw2 * 0.28, y: 34 };
     r.addChild(head);
 
+    // G.go ignores navigation during its entrance wipe. Queue even a very
+    // early close tap until the wipe clears, but cancel the countdown now.
+    const entered = new Promise(resolve => delay(400, resolve));
     const back = iconButton('close', 48, PALETTE.pink, async () => {
-      const { GameHubScene } = await import('./gamehub.js');
-      G.go(GameHubScene);
+      if (this.leaving) return;
+      this.leaving = true;
+      await entered;
+      if (!this.root.destroyed) G.go(GameHubScene);
     });
     back.position.set(W - 38, 34);
     r.addChild(back);
 
     this.setup(W, H); // subclass builds its board (paused state)
-    this.showIntro();
+    if (this.params?.replay) {
+      // Previous results can otherwise cover Ready! and the board in landscape.
+      // Release queued notices on the next results panel or on exit.
+      holdToasts(true, 120000);
+      this.countdown(true);
+    } else this.showIntro();
   }
 
   showIntro() {
@@ -119,7 +130,12 @@ export class MinigameScene {
     const go = makeButton("Let's go!", {
       w: 200, h: 62, color: PALETTE.mint,
       onTap: () => {
-        tween(ov, { alpha: 0 }, 200, { onDone: () => { ov.destroy({ children: true }); this.countdown(); } });
+        go.eventMode = 'none';
+        tween(ov, { alpha: 0 }, 200, { onDone: () => {
+          if (ov.destroyed) return;
+          ov.destroy({ children: true });
+          this.countdown();
+        } });
       },
     });
     go.position.set(W / 2, H / 2 + 140);
@@ -146,10 +162,11 @@ export class MinigameScene {
     dim.position.set(W / 2 - W / 2 / k, H / 2 - H / 2 / k);
   }
 
-  countdown() {
+  countdown(replay = false) {
     const { W, H } = this;
-    let n = 3;
+    let n = replay ? 1 : 3;
     const show = () => {
+      if (this.leaving || this.root.destroyed || this.running || this.finished) return;
       if (n === 0) {
         const t = new PIXI.Text('GO!', textStyle(90, 0xffe08a, 0xc2447c, 10));
         t.anchor.set(0.5);
@@ -164,7 +181,8 @@ export class MinigameScene {
         this.begin();
         return;
       }
-      const t = new PIXI.Text(String(n), textStyle(110, 0xffffff, 0xc2447c, 12));
+      const t = new PIXI.Text(replay ? 'Ready!' : String(n),
+        textStyle(replay ? Math.min(72, W / 4.5) : 110, 0xffffff, 0xc2447c, 12));
       t.anchor.set(0.5);
       t.position.set(W / 2, H / 2);
       t.scale.set(0.3);
@@ -268,6 +286,9 @@ export class MinigameScene {
   }
 
   dispose() {
+    this.leaving = true;
+    this.running = false;
+    if (this.params?.replay || this.finished) holdToasts(false);
     if (this.keyHandler) window.removeEventListener('keydown', this.keyHandler);
     if (this.resultKeys) window.removeEventListener('keydown', this.resultKeys);
   }

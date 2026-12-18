@@ -128,7 +128,34 @@ function comboFreq(n) {
   return 293.66 * Math.pow(2, (Math.floor(k / 7) * 12 + SCALE[k % 7]) / 12);
 }
 
+// Two short, reusable downbeat/backbeat samples for Runway Rhythm. The
+// descending kick gives body, while a pitched rim and brush cut through on phones.
+let runwayKit;
+function runwayHit(backbeat) {
+  const b = ctx.createBuffer(1, 3200, 16000);
+  const data = b.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / 16000;
+    const kick = Math.sin(2 * Math.PI * (72 * t + 2.4 * (1 - Math.exp(-58 * t))));
+    const rim = Math.sin(2 * Math.PI * (backbeat ? 440 : 294) * t);
+    const brush = (Math.random() - 0.5) * (backbeat ? 0.23 : 0.06);
+    data[i] = Math.min(1, i / 16) * (kick * Math.exp(-26 * t) * (backbeat ? 0.13 : 0.24)
+      + (rim * 0.11 + brush) * Math.exp(-45 * t));
+  }
+  return b;
+}
+
 export const Sfx = {
+  runwayBeat(index, delayMs) {
+    const out = effectsOutput();
+    if (!out) return null;
+    if (!runwayKit) runwayKit = [runwayHit(false), runwayHit(true)];
+    const src = ctx.createBufferSource();
+    src.buffer = runwayKit[index % 2];
+    src.connect(out);
+    src.start(ctx.currentTime + Math.max(0, delayMs) / 1000);
+    return src;
+  },
   tap() { tone(660, 0.06, 'sine', 0.1); },
   pop() { tone(520, 0.09, 'triangle', 0.18, 0, 400); noise(0.06, 0.05); },
   sparkle() { tone(1320, 0.1, 'sine', 0.09); tone(1760, 0.12, 'sine', 0.07, 0.05); },
