@@ -92,6 +92,8 @@ export function portalInit() {
       await s.init();
       if (s.environment === 'disabled') return false;
       ready = true;
+      // Boot can time out before init completes. Report only a still-active round.
+      if (inGameplay) call('game.gameplayStart');
       try { applySettings(s.game && s.game.settings); } catch (e) { /* ignore */ }
       try { if (s.game && s.game.addSettingsChangeListener) s.game.addSettingsChangeListener(applySettings); } catch (e) { /* ignore */ }
       try {
@@ -126,7 +128,7 @@ export function loadingStop() { if (loading) { loading = false; call('game.loadi
 let inGameplay = false;
 
 /** A play session (minigame round / fashion show) begins. */
-export function gameplayStart() { if (!inGameplay && ready) { inGameplay = true; call('game.gameplayStart'); } }
+export function gameplayStart() { if (!inGameplay) { inGameplay = true; call('game.gameplayStart'); } }
 
 /** The play session ended (results screen, back to menus). */
 export function gameplayStop() { if (inGameplay) { inGameplay = false; call('game.gameplayStop'); } }
@@ -162,11 +164,13 @@ function playAd(kind) {
     };
     try {
       adPlaying = true;
-      sdk().ad.requestAd(kind, {
-        adStarted: () => { setMuted('ad', true); emit('ad:start', { kind }); },
+      const request = sdk().ad.requestAd(kind, {
+        adStarted: () => { if (!settled) { setMuted('ad', true); emit('ad:start', { kind }); } },
         adFinished: () => finish(true),
         adError: () => finish(false),
       });
+      // Some SDK failures reject the request before an ad callback fires.
+      Promise.resolve(request).catch(() => finish(false));
     } catch (e) { finish(false); }
   });
   return adPromise;
@@ -232,10 +236,10 @@ export function getInviteParam(name) {
 
 // ------------------------------ cloud data ------------------------------
 
-/** Read from the CrazyGames data module (null when unavailable). */
+/** null means an empty slot. An unavailable read must not trigger a write. */
 export function cloudGet(key) {
-  if (!ready) return null;
-  try { const d = sdk().data; return d && typeof d.getItem === 'function' ? d.getItem(key) : null; } catch (e) { return null; }
+  if (!ready) return undefined;
+  try { return sdk().data.getItem(key); } catch (e) { return undefined; }
 }
 
 /** Write to the CrazyGames data module. Returns true when it was accepted. */

@@ -48,8 +48,8 @@ mode cards underneath (`src/scenes/menu.js`):
   45-69), then longer goals (saving up, next level, theme crowns, mythics).
   Tapping it goes straight there. During the first-session guide it says the
   same thing as the guide ("Spend your 570 coins!").
-- **Popups on arrival** (`registerMenuPopup`): the daily greeting first, then
-  at most 3 popups per visit in priority order (boutique earnings, league
+- **Popups on arrival** (`registerMenuPopup`): at most one per visit, with the daily
+  greeting first and other notices in priority order (boutique earnings, league
   results, last season's leftovers, the new season, "X overtook you!",
   feature intros, new pets, the capsule machine's weekly set); the rest wait
   for the next visit. Toasts wait while a popup is open. Nothing pops over the
@@ -474,6 +474,9 @@ never shows an "online players" count.
 - Invites: `inviteLink(params)` / `getInviteParam(name)` use CrazyGames invite
   links on the portal and plain URL query parameters elsewhere.
 
+Run `node --test tests/portal.test.mjs` with Node 22.7+ to check delayed SDK
+startup, cloud saves and rewarded ads against a local SDK mock.
+
 **CrazyGames release checklist**
 
 - Upload the folder as an HTML5 game; `index.html` is the entry point. Keep
@@ -497,13 +500,14 @@ New players skip the menu and get a quick, skippable guided start
 3. **Runway debut** — tap the sparkles to fill the WOW meter (the crowd warms
    up on its own too, so nobody can lose), the judges hold up 9+ cards,
    *YOU WIN!*, +250 coins and the first level-up.
-4. **Home screen** — a pulsing finger and "coins to spend!" sticker lead to
-   the Wardrobe, which opens on an affordable accessory with a glow and a
-   finger: try it on, buy it, confetti. That first purchase lands within
-   about two minutes.
+4. **Go shopping!** — opens the Wardrobe directly on an affordable
+   accessory. A pointing hand guides the player through trying it on and
+   buying it. Confetti celebrates the first purchase.
 
 The daily reward and every other home-screen popup wait until the guided
-start is finished (`registerPopupHold` in `src/features.js`). Saves that
+start is finished. After Skip or a first purchase, automatic popups wait for
+the first completed round or a new session. Daily gifts remain available from
+the home screen (`registerPopupHold` in `src/features.js`). Saves that
 already have progress never see it.
 
 ## For developers: plugging in a feature

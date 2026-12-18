@@ -58,7 +58,7 @@ export function allGoals() {
 
 /** The ONE goal the home screen shows (null while the first-session guide runs). */
 export function nextGoal() {
-  if (popupsHeld()) {
+  if (popupsHeld() && !save.onboard?.done) {
     // the first-session guide is pointing at the Wardrobe: the banner says the same thing
     const o = save.onboard;
     if (o && !o.done && o.step === 'shop') {

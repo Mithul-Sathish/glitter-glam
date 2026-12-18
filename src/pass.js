@@ -802,11 +802,12 @@ registerFeatureInit(() => {
     const d = localDay();
     // (G.scene is still the previous scene while the menu builds; the first-session
     // guide holds popups until the first purchase, so the visit XP waits for that too)
-    if (st.login !== d && !popupsHeld()) {
+    if (st.login !== d && (save.onboard?.done || !popupsHeld())) {
       st.login = d;
       persist();
       bump('days', 1);
-      addXp(50, 'Daily visit', { delayMs: 900 });
+      // A visit toast would cover the next-goal button on landscape phones.
+      addXp(50, 'Daily visit', { delayMs: 900, quiet: G.W > G.H && G.H < 536 });
     }
     import('./passui.js').then((m) => m.addMenuNameplate(scene)).catch((e) => console.warn('[pass]', e));
   });

@@ -31,7 +31,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 - **Plug-in features.** Each feature is its own module, imported once in `src/plugins.js`. Features hook in through:
   - `src/features.js`:
     - `registerSideButton`
-    - `registerMenuPopup`: a queue that shows at most 3 popups per menu visit
+    - `registerMenuPopup`: a queue that shows at most one automatic popup per menu visit
     - `registerFeatureInit`
     - `registerPopupHold`
   - `src/events.js`: an `on`/`off`/`emit` bus. Events include `coins:earned`, `item:got`, `game:end`, `show:end`, `battle:start`, `battle:end`, `scene:mounted`, `menu:built`, `save:restored`, and others.

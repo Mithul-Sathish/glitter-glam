@@ -13,6 +13,7 @@ import { save, onPersist, loadSaveData, persist } from './save.js';
 import { byId } from './items.js';
 import { portalReady, cloudGet, cloudSet } from './portal.js';
 import { emit } from './events.js';
+import { setSoundEnabled } from './sound.js';
 
 const CLOUD_KEY = 'glitterglam_save';
 let synced = false;   // reconcile ran; mirroring is on from here
@@ -55,19 +56,27 @@ function unionOwned(ids) {
  */
 export function reconcileCloudSave() {
   if (synced || !portalReady()) return false;
-  synced = true;
   let restored = false;
   try {
     const raw = cloudGet(CLOUD_KEY);
-    const data = raw ? JSON.parse(raw) : null;
-    const localOwned = Array.isArray(save.owned) ? save.owned.slice() : [];
-    if (data && typeof data === 'object' && (Number(data.earned) || 0) > (save.earned || 0)) {
-      restored = loadSaveData(data);
-      if (restored) unionOwned(localOwned);
-    } else if (data && typeof data === 'object' && Array.isArray(data.owned)) {
-      unionOwned(data.owned);
+    // A failed read or malformed payload may be recoverable on the next boot.
+    // Keep local saves working without overwriting that slot on pagehide.
+    if (raw === undefined) return false;
+    if (raw !== null) {
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.owned) || !Number.isFinite(data.coins) || !Number.isFinite(data.earned)) return false;
+      if (data.earned > (save.earned || 0)) {
+        const localOwned = Array.isArray(save.owned) ? save.owned.slice() : [];
+        if (!loadSaveData(data)) return false;
+        restored = true;
+        unionOwned(localOwned);
+        setSoundEnabled(save.sound !== false);
+      } else {
+        unionOwned(data.owned);
+      }
     }
-  } catch (e) { restored = false; }
+  } catch (e) { return false; }
+  synced = true;
   if (restored) emit('save:restored', { from: 'cloud' });
   pushNow();
   return restored;

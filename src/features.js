@@ -65,7 +65,7 @@ let popupBusy = false, busyScene = null, chain = 0;
 // At most this many popups per visit to the home screen (the daily greeting
 // counts): the rest stay ready() and show on a later visit, so a returning
 // player is never buried in a stack of popups. Highest priority goes first.
-export const MAX_POPUPS_PER_VISIT = 3;
+export const MAX_POPUPS_PER_VISIT = 1;
 /** Show the queued menu popups one after another (called by MenuScene).
  *  opts.shown: popups this visit already showed (e.g. 1 after the daily greeting). */
 export function runMenuPopups(scene, { shown: already = 0 } = {}) {

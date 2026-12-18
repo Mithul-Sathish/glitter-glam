@@ -3,7 +3,7 @@
 //   intro   -> "Hi! I'm you!" quick picker (skin tone + hair)   } OnboardingScene
 //   gift    -> pick a free welcome dress, wear it                } (scenes/onboarding.js)
 //   runway  -> a short tap-the-sparkles runway debut: a sure win + big payout
-//   shop    -> home screen: a finger guides to the Wardrobe, where an
+//   shop    -> Wardrobe (or home guide if the player backs out), where an
 //              affordable piece is highlighted until the first purchase
 //   done
 //
@@ -16,8 +16,8 @@
 import { G } from './game.js';
 import { save, ext, persist, level, isOwned } from './save.js';
 import { on, emit } from './events.js';
-import { registerFeatureInit, registerMenuPopup, registerPopupHold } from './features.js';
-import { ITEMS, byId, isMythic, isCapsule } from './items.js';
+import { registerFeatureInit, registerPopupHold } from './features.js';
+import { ITEMS, byId, isMythic, isCapsule, isPassItem } from './items.js';
 import { textStyle, PALETTE } from './ui.js';
 import { confetti, floatText, sparkleBurst } from './effects.js';
 import { tween } from './tween.js';
@@ -75,7 +75,7 @@ export function finishOnboarding(skipped = false) {
 /** The first thing to buy: a cute accessory the player can afford right now. */
 export function pickTarget() {
   const lv = level();
-  const ok = (it) => it && !isMythic(it) && !isCapsule(it) && !isOwned(it.id) && it.lvl <= lv && it.price > 0 && it.price <= save.coins;
+  const ok = (it) => it && !isMythic(it) && !isCapsule(it) && !isPassItem(it) && !isOwned(it.id) && it.lvl <= lv && it.price > 0 && it.price <= save.coins;
   const prefs = ['neck_heart', 'bag_purse_pink', 'hat_beret', 'hat_flower', 'neck_ribbon', 'hat_bow_pink', 'bag_tote_mint', 'shoes_sneaker'];
   for (const id of prefs) if (ok(byId[id])) return id;
   const pool = ITEMS.filter(ok).sort((a, b) => b.price - a.price);
@@ -345,7 +345,8 @@ function guideWardrobe(scene) {
     glow.position.set(p.x, p.y);
     glow.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 240);
     const tb = target.getLocalBounds();
-    dir = m === 'buy' && p.y + 150 > G.H ? 'down' : 'up';
+    // Allow room for the hand and caption below the card on short phones.
+    dir = p.y + tb.y + tb.height * 0.75 + 128 > G.H ? 'down' : 'up';
     const tipY = dir === 'up' ? p.y + tb.y + tb.height * 0.75 : p.y + tb.y + tb.height * 0.2;
     guide.pointAt(p.x + tb.width * 0.18, tipY, dir);
     if (scene.root.children[scene.root.children.length - 1] !== layer) scene.root.addChild(layer);
@@ -368,7 +369,16 @@ function celebrateFirstBuy(id) {
 
 // ------------------------------ wiring ------------------------------
 
+// Skip and the first purchase should lead straight to a playable menu.
+// Session-only so returning tomorrow still brings up the daily greeting.
+let beforeFirstRound = false;
+on('onboard:done', () => { beforeFirstRound = !save.plays && !save.shows; });
+on('game:end', () => { beforeFirstRound = false; });
+on('show:end', () => { beforeFirstRound = false; });
+on('save:restored', () => { beforeFirstRound = false; });
+
 registerPopupHold(() => {
+  if (beforeFirstRound) return true;
   const o = save.onboard;
   if (!o || o.done) return false;
   return !(landedAt && Date.now() - landedAt > HOLD_MAX_MS);
@@ -380,6 +390,11 @@ registerFeatureInit(() => {
   if (o0 && !o0.done && o0.step === 'shop' && o0.t0 && Date.now() - o0.t0 > 24 * 3600 * 1000) finishOnboarding(true);
   on('menu:built', ({ scene }) => {
     const o = save.onboard;
+    if (beforeFirstRound && o && !o.skipped && !o.gamesHint) {
+      o.gamesHint = true;
+      persist();
+      guideCard(scene, 'Minigames', 'Earn more coins!', null);
+    }
     if (!o || o.done || o.step !== 'shop') return;
     if (!landedAt) landedAt = Date.now();
     if (!o.target || isOwned(o.target)) { o.target = pickTarget(); persist(); }
@@ -401,21 +416,4 @@ registerFeatureInit(() => {
   on('save:restored', () => {
     if (!isFreshSave() && !(save.onboard && save.onboard.done)) finishOnboarding(true);
   });
-});
-
-// After the first purchase, once: point at Minigames ("earn more coins").
-registerMenuPopup({
-  id: 'onboard-games',
-  priority: 0,
-  ready: () => {
-    const o = save.onboard;
-    return !!(o && o.done && !o.skipped && !o.gamesHint && (save.plays || 0) === 0);
-  },
-  open: (scene, done) => {
-    const o = onboard();
-    o.gamesHint = true;
-    persist();
-    guideCard(scene, 'Minigames', 'Earn more coins!', null);
-    done();
-  },
 });

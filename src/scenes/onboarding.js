@@ -3,7 +3,7 @@
 //   gift   - open a present, pick a free dress and wear it
 //   runway - your runway debut: tap the sparkles to fill the WOW meter, the
 //            judges love it, you win, big coin payout (and the first level-up)
-// then the home screen, where a finger guides to the first purchase.
+// then straight to the wardrobe, where a finger guides the first purchase.
 
 import { G } from '../game.js';
 import { save, persist, earnCoins, ownItem, isOwned, level } from '../save.js';
@@ -77,6 +77,8 @@ export class OnboardingScene {
     }
     if (step === 'runway') { this.resizeMode = 'scale'; this.buildRunway(); }
     else {
+      // A phone rotation rebuilds the studio with the same scene params.
+      this.tryDress = this.params.tryDress;
       this.buildStudio();
       if (step === 'gift') { if (this.params.giftOpened) this.showDressPick(); else this.showGift(); } else this.showIntro();
     }
@@ -539,7 +541,7 @@ export class OnboardingScene {
     const cards = new PIXI.Container();
     box.addChild(cards);
     const cw = 112, chh = 178;
-    let chosen = null;
+    let chosen = this.tryDress;
     let btn = null;
     const drawCards = () => {
       cards.removeChildren().forEach((ch) => ch.destroy({ children: true }));
@@ -568,10 +570,11 @@ export class OnboardingScene {
         c.eventMode = 'static';
         c.cursor = 'pointer';
         c.on('pointertap', () => {
+          if (this.leaving) return;
           this.poke();
           if (chosen === id) return;
           chosen = id;
-          this.tryDress = id;
+          this.params.tryDress = this.tryDress = id;
           Sfx.equip();
           const m = this.charMid();
           sparkleBurst(m.x, m.y, { n: 18, power: 1.2 });
@@ -601,7 +604,8 @@ export class OnboardingScene {
       this.nudge(btn, 'Wear it!', 3000);
     };
     drawCards();
-    this.nudge(cards.children[1], 'Try it on!', 3200);
+    if (chosen) showBtn();
+    else this.nudge(cards.children[1], 'Try it on!', 3200);
   }
 
   wearGift(id) {
@@ -1030,11 +1034,17 @@ export class OnboardingScene {
     }
     const go = makeButton('Go shopping!', {
       w: 250, h: 58, color: PALETTE.pink, fontSize: 24, icon: 'dress',
-      onTap: () => {
+      onTap: async () => {
         if (this.leaving) return;
         this.leaving = true;
         setStep('shop');
-        goMenu();
+        const target = byId[onboard().target];
+        if (!target) return goMenu();
+        // Open the right tab without buying or equipping anything for the player.
+        const { WardrobeScene } = await import('./wardrobe.js').catch(() => ({}));
+        if (!this.alive) return;
+        if (!WardrobeScene || onboard().done) return goMenu();
+        G.go(WardrobeScene, { cat: target.cat });
       },
     });
     go.position.set(0, top + ph - 42);
