@@ -5,6 +5,7 @@
 //   'coins:earned'  { n, source }               any coins added through earnCoins()
 //   'coins:spent'   { n }
 //   'item:got'      { id, source }              'shop' | 'daily' | 'capsule' | 'pass' | ...
+//   'cover:saved'  { id, first }                magazine issue saved or restyled
 //   'game:end'      { gameId, score, coins, isRecord }   a minigame round finished
 //   'show:end'      { rating, place, won, field, theme }  a fashion show finished
 //   'scene:mounted' { scene }                   any scene was built (scene.constructor.name)

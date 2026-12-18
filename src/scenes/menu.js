@@ -43,7 +43,7 @@ function battleCardSub() {
 // Which rail each button lives on (portrait: either side of the character;
 // landscape: far left / far right). Unknown plug-ins join the shorter rail.
 const LEFT_RAIL = ['daily', 'pass', 'league', 'ranks', 'friends'];
-const RIGHT_RAIL = ['capsule', 'boutique', 'pets', 'settings'];
+const RIGHT_RAIL = ['capsule', 'boutique', 'pets', 'covers', 'settings'];
 
 const BTN = 50;        // rail button size (>= 44 px tap target)
 const BTN_SMALL = 46;  // when rows are tight

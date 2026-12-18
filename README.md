@@ -56,6 +56,11 @@ mode cards underneath (`src/scenes/menu.js`):
   first-session guide. Toasts can be tapped (to open the pass or league) only
   on the home screen and the game hub; everywhere else taps go straight
   through them to the buttons underneath.
+- **Cover Star** (COVERS camera button) lets you borrow studio looks for
+  six illustrated magazine issues. Pick a dress, hairstyle and accessory,
+  then tap the cover to switch poses. Saving an issue for the first time
+  earns 35 coins. You can revisit or restyle any saved cover for free.
+  The album stores your portrait and choices separately from your wardrobe.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
 - **Music** (`src/music.js`): an original 48-bar disco track with syncopated

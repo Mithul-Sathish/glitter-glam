@@ -35,6 +35,7 @@ export class WardrobeScene {
     this.portrait = portrait;
     this.cat = this.params.cat || 'dress';
     this.preview = null; // item being tried on (not yet owned)
+    this.tryBars = new Map();
 
     // ---- character preview area ----
     const charAreaW = portrait ? W : W * 0.42;
@@ -524,13 +525,12 @@ export class WardrobeScene {
 
   clearPreview(rerender = true) {
     this.preview = null;
-    if (this.tryBar && !this.tryBar.destroyed) this.tryBar.destroy({ children: true });
+    if (this.tryBar) this.tryBar.visible = false;
     this.tryBar = null;
     if (rerender) this.renderChar();
   }
 
   buildTryBar() {
-    if (this.tryBar && !this.tryBar.destroyed) this.tryBar.destroy({ children: true });
     const it = this.preview;
     if (!it) return;
     const lv = level();
@@ -540,7 +540,6 @@ export class WardrobeScene {
     const afford = save.coins >= it.price;
     const mythic = isMythic(it);
     const trial = mythic && !trialsMet(it);
-    const bar = new PIXI.Container();
 
     // The buy button uses the SAME coin icon as the HUD and the cards.
     let label, icon, color;
@@ -550,18 +549,53 @@ export class WardrobeScene {
     else if (locked) { label = 'Lv ' + it.lvl; icon = 'lock'; color = 0x9a8aa8; }
     else if (it.price === 0) { label = 'Free!'; icon = null; color = PALETTE.mint; }
     else { label = fmt(it.price); icon = 'coin'; color = afford ? PALETTE.mint : PALETTE.pink; }
-    const buy = makeButton(label, {
-      w: Math.max(112, label.length * 11 + 66), h: 44, color, fontSize: 18, icon,
-      onTap: () => (mythic ? this.openTrials(it) : capsule ? this.goCapsules(it) : pass ? this.openPass() : this.tryBuy(it)),
-    });
-    const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
-    const maxW = Math.min(this.area.w - 8, 340);
-    const textW = maxW - buy.width - 38 - 44;
     const capNote = capsule && (isInMachine(it) ? 'Capsule only · in the machine now!'
       : `Capsule only · back in ${weeksUntil(it.set)} week${weeksUntil(it.set) === 1 ? '' : 's'}`);
     const pi = pass && passItemInfo(it.id);
     const passNote = pass && (pi && pi.current ? `Glam Pass reward · ${pi.row === 'gold' ? 'Golden' : 'Free'} Tier ${pi.tier}` : 'Glam Pass reward');
-    const small = new PIXI.Text(capNote || passNote || (locked ? 'Trying on (locked)' : trial ? 'Trying on (Mythic)' : 'Trying on'), { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
+    const note = capNote || passNote || (locked ? 'Trying on (locked)' : trial ? 'Trying on (Mythic)' : 'Trying on');
+
+    // Switching back and forth between recent looks should reuse the text
+    // textures and button graphics too. Include changing prices/availability.
+    const key = `${it.id}|${label}|${color}|${note}`;
+    const opening = !this.tryBar;
+    if (this.tryBar) this.tryBar.visible = false;
+    let bar = this.tryBars.get(key);
+    if (bar) this.tryBars.delete(key);
+    else {
+      if (this.tryBars.size >= 4) {
+        const [oldKey, oldBar] = this.tryBars.entries().next().value;
+        this.tryBars.delete(oldKey);
+        oldBar.destroy({ children: true });
+      }
+      bar = this.makeTryBar(it, label, icon, color, note);
+      this.root.addChild(bar);
+      if (this.hud) this.root.addChild(this.hud);
+    }
+    this.tryBars.set(key, bar);
+    this.tryBar = bar;
+    bar.visible = true;
+    killTweensOf(bar.scale);
+    bar.scale.set(opening ? 0.7 : 1);
+    if (opening) tween(bar.scale, { x: 1, y: 1 }, 320, { ease: Ease.backOut });
+  }
+
+  makeTryBar(it, label, icon, color, note) {
+    const bar = new PIXI.Container();
+    const buy = makeButton(label, {
+      w: Math.max(112, label.length * 11 + 66), h: 44, color, fontSize: 18, icon,
+      onTap: () => {
+        if (this.tryBar !== bar) return;
+        if (isMythic(it)) this.openTrials(it);
+        else if (isCapsule(it)) this.goCapsules(it);
+        else if (isPassItem(it)) this.openPass();
+        else this.tryBuy(it);
+      },
+    });
+    const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
+    const maxW = Math.min(this.area.w - 8, 340);
+    const textW = maxW - buy.width - 38 - 44;
+    const small = new PIXI.Text(note, { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
     small.anchor.set(0, 0.5);
     if (small.width > textW) small.scale.set(textW / small.width);
     const name = new PIXI.Text(it.name, { ...textStyle(15, 0xffffff, 0x5a1f3c, 0), fontWeight: '900' });
@@ -584,11 +618,7 @@ export class WardrobeScene {
     bar.addChild(buy, close);
 
     bar.position.set(this.charSpot.x, Math.min(this.charSpot.feetY + 44, this.area.y + this.area.h - 34));
-    bar.scale.set(0.7);
-    tween(bar.scale, { x: 1, y: 1 }, 320, { ease: Ease.backOut });
-    this.root.addChild(bar);
-    this.tryBar = bar;
-    if (this.hud) this.root.addChild(this.hud);
+    return bar;
   }
 
   tryBuy(it) {

@@ -10,3 +10,4 @@ import './boutique.js'; // My Boutique (idle coins, welcome-back popup) + Pets (
 import './viral/plugin.js'; // Friends & Sharing: FRIENDS side button (look codes, challenge links, Photo Booth)
 import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-reward ribbon on the home Minigames card
 import './music.js'; // background music: synthesised pop loop (Settings -> Music), paused in background tabs and during ads
+import './covers/plugin.js'; // Cover Star magazine studio and album
