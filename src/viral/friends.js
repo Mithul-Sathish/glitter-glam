@@ -102,7 +102,7 @@ export function openFriends(scene, onClose) {
     frameBg.endFill();
     box.addChildAt(frameBg, box.children.indexOf(mask));
     const me = characterAtHeight(save.eq, save.skin, 210, { look: save.look, pose: 'wave' });
-    me.position.set(L0 + 66, top + 238);
+    me.position.set(L0 + 66, top + 248); // crown / bun top (-470) stays inside the frame
     me.mask = mask;
     box.addChild(me);
     chars.push(me);
@@ -232,7 +232,7 @@ export function openFriends(scene, onClose) {
       c.addChild(m);
       const av = friendAvatar(f);
       const ch = characterAtHeight(av.eq, av.skin, 190, { look: av.look });
-      ch.position.set(0, -chh / 2 + 4 + (wide ? 150 : 140));
+      ch.position.set(0, -chh / 2 + 4 + (wide ? 168 : 164)); // hair top (y -450, crown -470) just inside the window: head-to-waist bust
       ch.mask = m;
       c.addChild(ch);
       chars.push(ch);

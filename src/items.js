@@ -82,7 +82,7 @@ export const ITEMS = [
   { id: 'hair_bob_berry', cat: 'hair', name: 'Strawberry Bob', price: 180, lvl: 2, rar: 2, p: { style: 'bob', c1: 0xe8607a, c2: 0xf5899e } },
   { id: 'hair_pony_rosegold', cat: 'hair', name: 'Rose-Gold Pony', price: 820, lvl: 5, rar: 3, p: { style: 'pony', c1: 0xe0927e, c2: 0xf5b8a5 } },
   { id: 'hair_curls_fire', cat: 'hair', name: 'Sunset Curls', price: 1250, lvl: 7, rar: 4, p: { style: 'curls', c1: 0xe06a3c, c2: 0xf59a5e } },
-  { id: 'hair_twin_rainbow', cat: 'hair', name: 'Prism Twintails', price: 2500, lvl: 9, rar: 5, p: { style: 'twin', c1: 0x8fd4e8, c2: 0xffb8d9 } },
+  { id: 'hair_twin_rainbow', cat: 'hair', name: 'Prism Twintails', price: 2500, lvl: 9, rar: 5, p: { style: 'twin', c1: 0x8fd4e8, c2: 0xffb8d9, tips: 0xffb8d9, tipsFrom: 46 } },
 
   // ------ DRESSES (style, c1 body, c2 trim, deco) ------
   { id: 'dress_day_pink', cat: 'dress', name: 'Sunny Day Dress', price: 0, lvl: 1, rar: 1, p: { style: 'aline', c1: 0xff9ec8, c2: 0xffc9e2, deco: 'none' } },

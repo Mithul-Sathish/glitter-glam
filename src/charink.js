@@ -77,10 +77,13 @@ export function clothPal(c) {
 }
 export function hairPal(c1, c2) {
   const L = lum(c1);
+  // near-white hair (platinum, frost, lunar silver): HSL saturation of a pastel is ~1, so a plain
+  // darker tone came out as a royal-blue / purple felt-tip outline; cap it to a soft slate tone
+  const pale = L > 0.8 && (() => { const r = (c1 >> 16) & 255, g = (c1 >> 8) & 255, b = c1 & 255; return (Math.max(r, g, b) - Math.min(r, g, b)) / 255 < 0.22; })();
   return {
     base: c1,
-    shade: shadeOf(c1, L < 0.25 ? 0.7 : 0.82, 0.04, 8),
-    line: shadeOf(c1, L < 0.25 ? 0.5 : 0.5, 0.12, 12),
+    shade: pale ? capSat(shadeOf(c1, 0.86, 0, 8), 0.5) : shadeOf(c1, L < 0.25 ? 0.7 : 0.82, 0.04, 8),
+    line: pale ? capSat(shadeOf(c1, 0.56, 0, 12), 0.34) : shadeOf(c1, 0.5, 0.12, 12),
     shine: L < 0.25 ? mix(c2, 0x8c7fb0, 0.4) : mix(c2, 0xffffff, 0.3),
     c2,
   };

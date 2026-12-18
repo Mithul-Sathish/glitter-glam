@@ -286,7 +286,7 @@ function boots({ layer, s, art, R, Lf, ra, la, at }) {
     ? [[-7, -5], [7, -4], [6.6, 6], [4, 12], [-1.4, 16.8], [-8, 19.8], [-13, 19.4], [-14, 16.2], [-11, 9.6], [-8.6, 4]]
     : [[-7, -5], [7, -4], [6.6, 8], [4, 15.4], [-1.4, 21.4], [-8, 25.2], [-13, 25], [-14.2, 21.8], [-11, 15], [-8.6, 6]]), 5);
   // block heel under the lifted free heel; platform: a chunky light sole under both feet
-  const soleC = plat ? 0xfbf2f8 : mix(P.base, 0x2a1426, lum(P.base) > 0.6 ? 0.35 : 0.42), PS = pal(soleC);
+  const soleC = plat ? 0xfbf2f8 : mix(P.base, P.line, lum(P.base) > 0.6 ? 0.42 : 0.55), PS = pal(soleC);
   const heelL = closed(at(la, plat ? [[0.6, 12], [6.6, 12], [6.8, 30, 1], [1.2, 30, 1]] : [[0.4, 16], [5.4, 15], [5.6, 29.6, 1], [1.4, 29.6, 1]]), 2);
   const parts = [heelL];
   if (plat) {
@@ -325,7 +325,16 @@ function boots({ layer, s, art, R, Lf, ra, la, at }) {
   if (art === 'stars') for (const [L, t] of [[R, 0.78], [Lf, 0.8], [R, 0.9]]) { const q = L.sp[Math.round(t * (L.sp.length - 1))]; motif(g2, 'stars', q[0] - 1, q[1], 2.6, 0xf3c04f, null, 0.2); }
   if (plat) {
     // front lacing on the shafts: short crossed ticks
-    for (const L of [R, Lf]) for (let t = top + 0.07; t < 0.93; t += 0.075) { const q = L.sp[Math.round(t * (L.sp.length - 1))]; stroke(g2, [[q[0] - 2.2, q[1] - 1], [q[0] + 2.2, q[1] + 1]], P.line, [[0, 1], [1, 1]], 0.8); }
+    // front lacing: criss-cross laces in a pale lace colour between the cuff and the ankle
+    const lace = mix(P.base, 0xffffff, 0.72);
+    for (const L of [R, Lf]) {
+      const at2 = (t) => L.sp[Math.round(t * (L.sp.length - 1))];
+      for (let t = top + 0.08; t < 0.9; t += 0.07) {
+        const a = at2(t), b = at2(t + 0.07);
+        stroke(g2, [[a[0] - 2.6, a[1]], [b[0] + 2.6, b[1]]], lace, [[0, 1.05], [1, 1.05]], 0.95);
+        stroke(g2, [[a[0] + 2.6, a[1]], [b[0] - 2.6, b[1]]], lace, [[0, 1.05], [1, 1.05]], 0.95);
+      }
+    }
   }
 }
 function furCuff(L, t0) {
@@ -401,13 +410,15 @@ export function drawHat(front, back, p, st, id) {
       // ears: right one upright leaning out, left one folding over at the tip
       const earR = closed([[13, bandY(13) + 1], [12, -74], [20, tip + 1], [27, tip], [31, -76], [28, -66], [25, bandY(25) + 1]], 5);
       const innR = closed([[17, bandY(17) - 2], [17, -73], [22, tip + 4.4], [26, -76], [24, -67], [22, bandY(22) - 2]], 5);
-      const earL = closed([[-13, bandY(-13) + 1], [-14, -74], [-20, -84], [-30, tip + 0.5], [-44, -80], [-50, -73], [-42, -74], [-31, -76], [-26, -68], [-25, bandY(-25) + 1]], 5);
-      const innL = closed([[-17, bandY(-17) - 2], [-18, -73], [-23, -80.6], [-31, -81.6], [-27, -74], [-22, bandY(-22) - 2]], 5);
+      // left ear: same upright ear, its tip bent softly outward + down (a gentle flop, not a hook)
+      const earL = closed([[-13, bandY(-13) + 1], [-12.6, -73], [-16.6, -81.4], [-23, tip + 0.6], [-30.4, tip + 1.4], [-35.6, -81.6], [-37, -76.8], [-33.6, -77.6], [-29.4, -77.4], [-26.4, -68], [-25, bandY(-25) + 1]], 5);
+      const innL = closed([[-17, bandY(-17) - 2], [-16.8, -72.6], [-20, -79.4], [-25, -81.6], [-30, -80.6], [-27, -76.6], [-23.4, -69], [-22, bandY(-22) - 2]], 5);
       for (const [E, I] of [[earL, innL], [earR, innR]]) {
         cel(g, E, P, { w: 1.1, u: 0.55, f: 0.86 });
         fillP(g, I, PI.base, 0.95);
         softLine(g, I.slice(0, Math.floor(I.length / 2)), PI.shade, 1.2, 0.7);
       }
+      softLine(g, [[-27.6, -80.4], [-30.6, -78.6], [-33.6, -77.6]], P.shade, 1.2, 0.9); // the fold crease
       const bpts = []; for (let i = 0; i <= 12; i++) { const x = lerp(-39, 39, i / 12); bpts.push([x, bandY(x)]); }
       strap(g, bpts, P, 3.8, 1, 4);
       if (art === 'gem') gemAt(g, 'heart', 0, bandY(0) + 0.5, 3.4, c2 != null ? c2 : 0xb58fe8);
@@ -516,9 +527,19 @@ function crown(g, st, p, art) {
   const base = (x) => b0 + (x / w) * (x / w) * 3.4;
   if (art === 'masque') {
     // tall plume from the side of the crown
-    const plume = closed([[14, b0 - 4], [18, -76], [26, -86, 1], [27, -74], [22, b0 - 3]], 4);
-    cel(g, plume, pal(gc), { w: 0.9, u: 0.4, f: 0.85 });
-    softLine(g, [[17, b0 - 5], [21, -74], [25, -83]], shadeOf(gc, 0.7), 0.9, 0.8);
+    // a soft curled feather: spine is a quadratic curve, vane widest past the middle
+    const q = (t) => { const u = 1 - t; return [u * u * 15 + 2 * u * t * 17 + t * t * 31, u * u * (b0 - 3) + 2 * u * t * -79 + t * t * -86]; };
+    const L = [], R = [], N = 12;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, [x, y] = q(t), [x2, y2] = q(Math.min(1, t + 0.02)), [x1, y1] = q(Math.max(0, t - 0.02));
+      const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      const wv = 0.8 + 6.2 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 0.8) * (t < 0.12 ? t / 0.12 : 1);
+      L.push([x + nx * wv, y + ny * wv]); R.push([x - nx * wv * 0.8, y - ny * wv * 0.8]);
+    }
+    cel(g, closed(L.concat(R.reverse()), 3), pal(gc), { w: 0.9, u: 0.4, f: 0.85 });
+    const spine = []; for (let i = 0; i <= 8; i++) spine.push(q(i / 8 * 0.92));
+    softLine(g, spine, shadeOf(gc, 0.65), 1.0, 0.85);
+    for (const t of [0.35, 0.55, 0.75]) { const [x, y] = q(t); softLine(g, [[x, y], [x - 4.5, y + 3.5]], shadeOf(gc, 0.7), 0.7, 0.6); softLine(g, [[x, y], [x + 4, y + 4.5]], shadeOf(gc, 0.7), 0.7, 0.6); }
   }
   const H = Math.min(19, b0 + 85);
   const tips = art === 'sun' ? [-20, -15, -10, -5, 0, 5, 10, 15, 20] : [-20, -10, 0, 10, 20];
@@ -658,11 +679,22 @@ export function drawNecklace(p, id) {
       strap(g, chainCP(), M, 0.55, 1, 4);
       cel(g, ellipsePts(0, NECK.pend + 0.4, 1.3, 1.3, 8), M, { w: 0.6, u: 0.3, flat: true });
       const HP = pal(hc);
+      if (art === 'mic') {
+        // Mic Drop: a tiny pop-star microphone - silver mesh ball on a candy handle with a gold collar
+        const y0 = NECK.pend, MS = metalPal(SILVER);
+        cel(g, closed([[-1.9, y0 + 6], [1.9, y0 + 6], [1.15, y0 + 13.2], [0, y0 + 14], [-1.15, y0 + 13.2]], 3), HP, { w: 0.85, u: 0.4, f: 0.8 });
+        cel(g, closed([[-2.3, y0 + 5.4, 1], [2.3, y0 + 5.4, 1], [2.1, y0 + 7.4, 1], [-2.1, y0 + 7.4, 1]], 2), M, { w: 0.6, u: 0.3, flat: true });
+        cel(g, ellipsePts(0, y0 + 3.2, 3.3, 3.1, 16), MS, { w: 0.8, u: 0.4, f: 0.78 });
+        for (const k of [-1, 1]) softLine(g, [[-2.4, y0 + 3.2 + k * 1.3], [0, y0 + 3.6 + k * 1.3], [2.4, y0 + 3.2 + k * 1.3]], MS.shade, 0.7, 0.9);
+        softLine(g, [[0, y0 + 0.4], [0.4, y0 + 3.4], [0, y0 + 6]], MS.shade, 0.7, 0.9);
+        gemAt(g, 'heart', 0, y0 + 10, 1.5, mix(hc, 0xffffff, 0.55));
+        break;
+      }
       const h = heartPts(0, NECK.pend + 5.8, 5);
       cel(g, h, { ...HP, line: M.line }, { w: 0.9, u: 0.45, f: 0.8 });
       // locket rim + hinge seam
       softLine(g, heartPts(0, NECK.pend + 5.8, 3.6).slice(15, 27), HP.shade, 0.9, 0.9);
-      if (art === 'mic') { fillP(g, ellipsePts(0.6, NECK.pend + 5, 1.5, 1.5, 8), SILVER); stroke(g, [[0.6, NECK.pend + 6], [0.2, NECK.pend + 8.6]], 0x7d6f97, [[0, 0.9], [1, 0.9]], 1); }
+
       break;
     }
     case 'pearls': {
@@ -736,8 +768,8 @@ function shellPts(g, x, y, r, P) {
 
 // ====================================================================== BAGS + WAND (WORLD units)
 /** Centre of the closed 'grip' fist of the L or R arm (world units), as character.js draws it. */
-export function gripPoint(side) {
-  const a = ARMS.grip[side], s = side === 'L' ? -1 : 1, A = armData(a);
+export function gripPoint(side, key = 'grip') {
+  const a = (ARMS[key] || ARMS.grip)[side], s = side === 'L' ? -1 : 1, A = armData(a);
   const w = A.sp[A.sp.length - 1], w0 = A.sp[A.sp.length - 3];
   const ang = Math.atan2(w[1] - w0[1], w[0] - w0[0]) - Math.PI / 2 + s * -0.1;
   const d = 8.4; // fist centre along the hand (1.05 x 8)
@@ -750,7 +782,7 @@ export function drawBag(p, id) {
   const g = new PIXI.Graphics();
   const [gx, gy] = gripPoint('R');
   const T = (pts) => move(pts, gx, gy);
-  const BK = 1.15; // a touch larger than life so the bag reads on small figures (scaled about the grip)
+  const BK = 1.35; // larger than life (chibi prop scale) so the bag still reads on 90-110 px battle figures (scaled about the grip)
   const c1 = p.c1, c2 = p.c2;
   const P = art === 'metal' ? metalPal(c1) : pal(c1);
   switch (p.style) {
@@ -808,25 +840,27 @@ export function drawBag(p, id) {
         for (const x of [-5, 0, 5]) cel(g, T(ellipsePts(x, 29.6 - Math.abs(x) * 0.2, 1.6, 1.6, 8)), pal(0xfdf6ee), { w: 0.5, u: 0.25, f: 0.75 });
         break;
       }
-      strap(g, T([[-8, 10.6], [-6.6, 3.6], [-2, 0.3], [2, 0.3], [6.6, 3.6], [8, 10.6]]), M, 0.9, 1, 4);
-      if (p.horn) for (const s of [-1, 1]) cel(g, T(closed([[s * 6, 10.8], [s * 10.4, 4.6, 1], [s * 11.6, 11.4]], 3)), P, { w: 0.85, u: 0.4, flat: true });
-      const body = T(closed([[-11, 10.6], [0, 9.2], [11, 10.6], [13.2, 18], [12.4, 25.4], [7.4, 29.6], [0, 30.4], [-7.4, 29.6], [-12.4, 25.4], [-13.2, 18]], 4));
+      // the unicorn hangs lower on a longer frame strap so the fist never hides her horn (else she reads as a cat)
+      const oy = p.horn ? 8 : 0, Tb = (pts) => move(pts, gx, gy + oy);
+      strap(g, T([[-8, 10.6 + oy], [-7, 3.6 + oy * 0.7], [-2, 0.3], [2, 0.3], [7, 3.6 + oy * 0.7], [8, 10.6 + oy]]), M, 0.9, 1, 4);
+      if (p.horn) for (const s of [-1, 1]) cel(g, Tb(closed([[s * 6, 10.8], [s * 10.4, 4.6, 1], [s * 11.6, 11.4]], 3)), P, { w: 0.85, u: 0.4, flat: true });
+      const body = Tb(closed([[-11, 10.6], [0, 9.2], [11, 10.6], [13.2, 18], [12.4, 25.4], [7.4, 29.6], [0, 30.4], [-7.4, 29.6], [-12.4, 25.4], [-13.2, 18]], 4));
       cel(g, body, P, { w: 1.05, u: 0.6, f: 0.86 });
       // kiss-lock frame + clasp
-      strap(g, T([[-11.4, 11], [-6, 9.8], [0, 9.4], [6, 9.8], [11.4, 11]]), M, 1.3, 1, 4);
-      for (const s of [-1, 1]) cel(g, T(ellipsePts(s * 1.5, 7.4, 1.5, 1.6, 8)), M, { w: 0.6, u: 0.3, flat: true });
+      strap(g, Tb([[-11.4, 11], [-6, 9.8], [0, 9.4], [6, 9.8], [11.4, 11]]), M, 1.3, 1, 4);
+      if (!p.horn) for (const s of [-1, 1]) cel(g, Tb(ellipsePts(s * 1.5, 7.4, 1.5, 1.6, 8)), M, { w: 0.6, u: 0.3, flat: true });
       if (p.horn) {
         // sleepy unicorn face, a candy mane tuft and a gold horn
-        for (const s of [-1, 1]) softLine(g, T([[s * 5.6 - 2.4, 18.4], [s * 5.6, 20], [s * 5.6 + 2.4, 18.4]]), PLUM, 1.0, 0.95);
-        for (const s of [-1, 1]) fillP(g, T(ellipsePts(s * 8, 22.2, 2.1, 1.3, 8)), 0xff8fae, 0.55);
-        softLine(g, T([[-1.2, 23.6], [0, 24.4], [1.2, 23.6]]), PLUM, 0.8, 0.8);
-        for (const [u, v, r] of [[-9, 12.6, 0.4], [-5, 11.4, 0.1]]) cel(g, T(xf(closed([[0, 0], [3, -1.6], [4.6, 1.4], [2.4, 4.4], [-0.4, 3.2]], 3), u, v, r)), pal(cc), { w: 0.7, u: 0.35, f: 0.8 });
-        const horn = T(closed([[-2.2, 9.6], [2.2, 9.6], [0.4, 0.8, 1], [-0.4, 0.8, 1]], 2));
+        for (const s of [-1, 1]) softLine(g, Tb([[s * 5.6 - 2.4, 18.4], [s * 5.6, 20], [s * 5.6 + 2.4, 18.4]]), PLUM, 1.0, 0.95);
+        for (const s of [-1, 1]) fillP(g, Tb(ellipsePts(s * 8, 22.2, 2.1, 1.3, 8)), 0xff8fae, 0.55);
+        softLine(g, Tb([[-1.2, 23.6], [0, 24.4], [1.2, 23.6]]), PLUM, 0.8, 0.8);
+        for (const [u, v, r] of [[-9, 12.6, 0.4], [-5, 11.4, 0.1]]) cel(g, Tb(xf(closed([[0, 0], [3, -1.6], [4.6, 1.4], [2.4, 4.4], [-0.4, 3.2]], 3), u, v, r)), pal(cc), { w: 0.7, u: 0.35, f: 0.8 });
+        const horn = Tb(closed([[-2.2, 9.6], [2.2, 9.6], [0.4, 0.8, 1], [-0.4, 0.8, 1]], 2));
         cel(g, horn, metalPal(GOLD), { w: 0.75, u: 0.35, flat: true });
-        softLine(g, T([[-1.4, 7], [1.2, 6]]), metalPal(GOLD).shade, 0.8, 1); softLine(g, T([[-0.9, 4.4], [0.8, 3.6]]), metalPal(GOLD).shade, 0.7, 1);
+        softLine(g, Tb([[-1.4, 7], [1.2, 6]]), metalPal(GOLD).shade, 0.8, 1); softLine(g, Tb([[-0.9, 4.4], [0.8, 3.6]]), metalPal(GOLD).shade, 0.7, 1);
       } else if (art === 'studs') {
-        for (const [u, v] of [[-6, 17], [6, 17], [0, 23], [-6.6, 24.6], [6.6, 24.6]]) cel(g, T(starPts(u, v, 2, 1, 0)), pal(cc), { w: 0.5, u: 0.25, flat: true });
-      } else gemAt(g, 'heart', gx, gy + 19.6, 3.2, cc);
+        for (const [u, v] of [[-6, 17], [6, 17], [0, 23], [-6.6, 24.6], [6.6, 24.6]]) cel(g, Tb(starPts(u, v, 2, 1, 0)), pal(cc), { w: 0.5, u: 0.25, flat: true });
+      } else gemAt(g, 'heart', gx, gy + oy + 19.6, 3.2, cc);
       break;
     }
     case 'heartbag': {
@@ -877,18 +911,19 @@ export function drawBag(p, id) {
 }
 
 /** Star wand in the left grip fist (raised layer, drawn before the arm so the fist closes over it). Container pivots at the grip. */
-export function drawWand(p) {
+export function drawWand(p, key = 'grip') {
   const c = new PIXI.Container();
   const g = new PIXI.Graphics(); c.addChild(g);
-  const [gx, gy] = gripPoint('L');
-  const a = 0.36, ux = -Math.sin(a), uy = -Math.cos(a);
+  const [gx, gy] = gripPoint('L', key);
+  // held low: tilted out at ~47 deg; held up beside her head: nearly upright, star above her shoulder
+  const a = key === 'gripUp' ? 0.4 : 0.82, ux = -Math.sin(a), uy = -Math.cos(a);
   const at = (d, n = 0) => [gx + ux * d - uy * n, gy + uy * d + ux * n];
   const SP = pal(0xfff0f7), sc = 0xff8fc7;
-  strap(g, [at(-11), at(66)], { base: SP.base, line: pal(sc).line }, 2.1, 1, 2);
-  stroke(g, [at(-11), at(-7)], pal(sc).base, [[0, 2], [1, 2]], 1, 2);
+  strap(g, [at(-15), at(60)], { base: SP.base, line: pal(sc).line }, 2.1, 1, 2);
+  stroke(g, [at(-15), at(-11)], pal(sc).base, [[0, 2], [1, 2]], 1, 2);
   // a little ribbon tied under the star
-  drawBow(g, ...at(62), 0.3, -a, pal(sc), { tails: true });
-  const [sx, sy] = at(78);
+  drawBow(g, ...at(57), 0.3, -a, pal(sc), { tails: true });
+  const [sx, sy] = at(72);
   const P = pal(p.c1 != null ? p.c1 : 0xffd35c);
   cel(g, starPts(sx, sy, 14.2, 7.4, -a * 0.6), P, { w: 1.05, u: 0.6, f: 0.84 });
   // two small flat twinkles (c1, no white)

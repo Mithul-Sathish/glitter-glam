@@ -8,7 +8,7 @@
 // colour for long / starfall / twin tails / pony tail). Ties (scrunchies, bun
 // band) use opts.tie.
 
-import { lerp, mix, clothPal, closed, lock, mirX, move, fillP, ink, clip, stroke, motif } from './charink.js';
+import { lerp, mix, clothPal, closed, lock, mirX, move, fillP, ink, clip, stroke, motif, toHsl, fromHsl, hairPal } from './charink.js';
 
 // ------------------------------------------------------------------ hair
 // crown cap: smooth dome with a small dip at the parting (px)
@@ -62,8 +62,9 @@ export function sweepFringe(H, dir, k = 1) {
 }
 // curtain bangs: centre part, two wings swooping out to the cheekbones
 export function curtainFringe(H) {
-  const notches = [[-46, -22], [-30, -21], [0, -38], [30, -21], [46, -22]];
-  const tips = [[-40, 2], [-21, -9], [21, -9], [40, 2]];
+  // inner wing tips sit above the brows, so no brow is cut into a stub at the hair edge
+  const notches = [[-46, -22], [-31, -21], [0, -38], [31, -21], [46, -22]];
+  const tips = [[-40, 2], [-22, -15], [22, -15], [40, 2]];
   const edge = leafEdge(notches, tips, 0.12, [[0.12, 0.1], [0.08, -0.12], [-0.12, 0.08], [0.1, 0.12]]);
   H.front.push(fringeShape(edge, 1));
   for (const s of [-1, 1]) H.parts.push((s > 0 ? (c) => c : mirX)([[-3, -60], [-14, -48], [-24, -32]]));
@@ -104,12 +105,13 @@ export function hairStyle(style) {
     H.shine.push({ cp: [[8, -60], [-6, -54], [-20, -44], [-28, -33]], w: 4.2 }, { cp: [[24, -57], [32, -49], [38, -38]], w: 2.6 }, { cp: [[-46, 6], [-45.5, 24]], w: 2.2 });
   } else if (style === 'bob') {
     // rounded bob: full at the cheeks, ends curl IN under the jaw
-    H.back.push(closed([[-44, -42], [-53, -10], [-56, 18], [-52, 40], [-40, 50], [-20, 48], [0, 50], [20, 48], [40, 50], [52, 40], [56, 18], [53, -10], [44, -42], [0, -63]], 6));
+    H.back.push(closed([[-46, -44], [-55, -16], [-57, 16], [-52, 40], [-40, 50], [-20, 48], [0, 50], [20, 48], [40, 50], [52, 40], [57, 16], [55, -16], [46, -44], [0, -63]], 6));
     H.front.push(capShape(-14, 1.09));
     bluntFringe(H, 1);
-    // cheek locks start INSIDE the dome and curl in under the jaw (no corners on the crown)
-    H.front.push(lock([[-38, -30], [-49, -8], [-52, 18], [-48, 40], [-37, 50], [-27, 49]], 12, { pl: 0.9, pr: 1.3, root: 0.35, belly: 0.2, n: 7 }));
-    H.front.push(lock([[38, -30], [49, -8], [52, 18], [48, 40], [37, 50], [27, 49]], 12, { pl: 1.3, pr: 0.9, root: 0.35, belly: 0.2, n: 7 }));
+    // side sheets fall from high on the crown along the dome (one smooth bell silhouette, no
+    // helmet step at the temples) and curl in under the jaw; the cel rim reads as the lock edge
+    H.front.push(lock([[-20, -52], [-40, -39], [-51, -16], [-54, 12], [-49, 36], [-38, 49], [-27, 48]], 10.5, { pl: 0.9, pr: 1.3, root: 0.75, belly: 0.2, n: 8 }));
+    H.front.push(lock([[20, -52], [40, -39], [51, -16], [54, 12], [49, 36], [38, 49], [27, 48]], 10.5, { pl: 1.3, pr: 0.9, root: 0.75, belly: 0.2, n: 8 }));
     H.strands.push([[-48, -4], [-49, 20], [-45, 38]], [[48, -4], [49, 20], [45, 38]]);
     H.shine.push({ cp: [[-34, -44], [-22, -55], [-6, -61]], w: 3.8 }, { cp: [[30, -50], [38, -42], [43, -32]], w: 2.4 }, { cp: [[-50, 2], [-50, 18]], w: 2.2 });
   } else if (style === 'twin') {
@@ -133,7 +135,10 @@ export function hairStyle(style) {
   } else if (style === 'pony') {
     H.back.push(closed([[-44, -40], [-50, -6], [-46, 20], [0, 24], [46, 20], [50, -6], [44, -40], [0, -64]], 6));
     H.tails.push({
-      shapes: [closed([[24, -64], [46, -80], [68, -75], [81, -52], [83, -20], [78, 14], [80, 46], [86, 72], [92, 94, 1], [76, 74], [66, 46], [63, 12], [64, -20], [56, -44], [36, -54]], 6)],
+      // main sweep + a shorter inner lock that splits off near the end, so the tail ends in two
+      // tips (one blade read as a stiff horn)
+      shapes: [closed([[24, -64], [46, -80], [68, -75], [81, -52], [83, -20], [78, 14], [80, 46], [86, 72], [92, 94, 1], [76, 74], [66, 46], [63, 12], [64, -20], [56, -44], [36, -54]], 6),
+        lock([[69, 4], [68, 34], [71, 58], [70, 80]], 6.5, { ql: 1.6, qr: 2.2, root: 0.8, belly: 0.2, n: 7 })],
       pivot: [30, -62], strands: [[[72, -40], [70, -6], [69, 30], [78, 60]]],
       shine: [{ cp: [[56, -72], [70, -66], [78, -50]], w: 3.2 }, { cp: [[76, -10], [76, 16]], w: 2.2 }], tipsFrom: 40,
     });
@@ -179,16 +184,17 @@ export function hairStyle(style) {
     H.back.push(closed([[-44, -42], [-54, -6], [-58, 40], [-60, 90], [-64, 140], [-62, 176], [-52, 198], [-32, 190], [-14, 202], [6, 194], [26, 202], [46, 192], [62, 178], [66, 140], [62, 90], [58, 40], [54, -6], [44, -42], [20, -60], [0, -63], [-20, -60]], 6));
     [[-50, 1], [-24, -1], [4, 1], [30, -1], [54, 1]].forEach(([x, d], i) => H.back.push(lock([[x, 168], [x + d * 4, 188], [x - d * 2, 204], [x + d * 6, 218 - (i % 2) * 8]], 11, { pl: 1.0, pr: 1.2, root: 1 })));
     H.front.push(capShape(0, 1.04));
-    const notches = [[-47, -20], [-27, -17], [0, -40], [27, -17], [47, -20]];
-    const tips = [[-44, 14], [-14, -11], [14, -11], [44, 14]];
-    H.front.push(fringeShape(leafEdge(notches, tips, 0.12, [[0.14, 0.08], [0.06, -0.14], [-0.14, 0.06], [0.08, 0.14]]), 1));
+    // the parted window is a soft arch that clears the brows (a narrow 'door' cut the brows' inner ends into stubs)
+    const notches = [[-47, -20], [-30, -18], [0, -40], [30, -18], [47, -20]];
+    const tips = [[-44, 14], [-22, -15], [22, -15], [44, 14]];
+    H.front.push(fringeShape(leafEdge(notches, tips, 0.12, [[0.14, 0.08], [0.08, 0.03], [0.03, 0.08], [0.08, 0.14]]), 1));
     H.parts.push([[-2, -60], [-12, -48], [-22, -30]], [[2, -60], [12, -48], [22, -30]]);
     H.castLocks = [H.front[H.front.length - 1]];
     H.front.push(lock([[-40, -26], [-48, 8], [-44, 44], [-50, 84], [-44, 120], [-50, 150]], 10.5, { pl: 1.0, pr: 1.0, belly: 0.2, root: 0.8 }));
     H.front.push(lock([[40, -26], [48, 8], [45, 44], [51, 84], [46, 118], [52, 146]], 10, { pl: 1.0, pr: 1.0, belly: 0.2, root: 0.8 }));
     H.strands.push([[-28, 120], [-26, 170]], [[24, 120], [28, 170]], [[-47, 30], [-47, 70]]);
     H.shine.push({ cp: [[-6, -60], [-20, -54], [-32, -44]], w: 3.6 }, { cp: [[22, -58], [32, -50], [38, -40]], w: 2.4 });
-    H.tipsFrom = 118; H.stars = [[-34, 176], [20, 186], [48, 160], [-52, 132], [0, 150]];
+    H.tipsFrom = 118; H.stars = [[-60, 128], [58, 146], [-58, 178], [61, 186], [-49, 200]]; // on the back hair OUTSIDE the body (they sat on the dress before)
   }
   return H;
 }
@@ -207,10 +213,31 @@ export function drawHairGroup(parent, shapes, hp, opts = {}) {
   return g;
 }
 // dip-dyed ends: 2 flat bands (half-mix, then the tips colour) below y0, clipped to the hair; optional tiny 4-point stars
-export function hairTips(parent, shapes, y0, item, hp, stars) {
-  const c = clip(parent, shapes), t = item.tips;
+// blend toward the tips colour: straight RGB for near hues; far-apart hues (navy -> gold, sky -> pink)
+// travel round the colour wheel instead, so the middle band is a clean in-between hue, never mud/olive
+export function tipMix(a, b, k) {
+  const A = toHsl(a), B = toHsl(b);
+  let d = B[0] - A[0]; d = ((d + 540) % 360) - 180;
+  if (Math.abs(d) < 100 || A[1] < 0.15 || B[1] < 0.15) return mix(a, b, k);
+  k = Math.min(1, k * 1.12 + 0.05); // reach the tips colour a little sooner (the last band reads as the tips)
+  return fromHsl(A[0] + d * k, lerp(A[1], B[1], k) * 0.7, lerp(A[2], B[2], k) + 0.15 * k * (1 - k));
+}
+// Each band repaints the hair shapes INSIDE the band with the same cel construction as drawHairGroup
+// (shape in the band's shade, shape lifted toward the light in the band colour), so the dyed ends keep
+// every lock rim instead of reading as a flat flag stripe. back = the 0.5 shade wash of back hair.
+export function hairTips(parent, shapes, y0, item, hp, stars, o = {}) {
+  const t = item.tips;
+  if (item.tipsFrom != null) y0 = item.tipsFrom;
   // band edges are soft arcs (lower at the centre, like light catching a curved sheet of hair), never ruler lines
-  const band = (yy, k) => { const q = []; for (let i = 0; i <= 12; i++) { const x = lerp(-80, 80, i / 12); q.push([x, yy + 10 * (1 - (x / 80) ** 2) + x * 0.06]); } fillP(c, q.concat([[80, 400], [-80, 400]]), mix(item.c1, t, k)); };
+  const band = (yy, k) => {
+    const q = []; for (let i = 0; i <= 12; i++) { const x = lerp(-110, 110, i / 12); q.push([x, yy + 10 * (1 - (x / 110) ** 2) + x * 0.05]); }
+    const c = clip(parent, [q.concat([[110, 400], [-110, 400]])]);
+    const col = tipMix(item.c1, t, k), pal = hairPal(col, col);
+    const d = o.perLock ? [-1.0, -1.9] : [-1.0, -2.0];
+    if (o.perLock) for (const s of shapes) { fillP(c, s, pal.shade); fillP(c, move(s, d[0], d[1]), col); }
+    else { for (const s of shapes) fillP(c, s, pal.shade); for (const s of shapes) fillP(c, move(s, d[0], d[1]), col); }
+    if (o.wash) for (const s of shapes) fillP(c, s, pal.shade, 0.5);
+  };
   band(y0, 0.45); band(y0 + 30, 0.8);
   if (stars) {
     // two twinkle groups (character.js fades them in turn)
@@ -272,7 +299,7 @@ export function buildBackHair(c0, H, item, hp) {
     const sh = drawHairGroup(c, H.back, hp, { perLock: true });
     sh.beginFill(hp.shade, 0.5); for (const s of H.back) sh.drawPolygon(s.flatMap((p) => [p[0], p[1]])); sh.endFill();
     drawShine(sh, hp, H.shineBack);
-    if (H.tipsFrom != null && hasTips) hairTips(c, H.back, H.tipsFrom, item, hp);
+    if (H.tipsFrom != null && hasTips) out.stars = hairTips(c, H.back, H.tipsFrom, item, hp, H.stars, { perLock: true, wash: true });
     const gs = new PIXI.Graphics(); c.addChild(gs);
     for (const s of H.strands.filter((q) => q[0][1] > 60 || Math.abs(q[0][0]) > 60 || q[0][1] < -70)) stroke(gs, s, hp.line, [[0, 0.2], [0.4, 1.1], [1, 0.1]], 0.45);
   }
@@ -282,7 +309,7 @@ export function buildBackHair(c0, H, item, hp) {
     const sh = drawHairGroup(tc, T.shapes, hp, { perLock: true });
     sh.beginFill(hp.shade, 0.5); for (const s of T.shapes) sh.drawPolygon(s.flatMap((p) => [p[0], p[1]])); sh.endFill();
     drawShine(sh, hp, T.shine || []);
-    if (hasTips && T.tipsFrom != null) hairTips(tc, T.shapes, T.tipsFrom, item, hp);
+    if (hasTips && T.tipsFrom != null) hairTips(tc, T.shapes, item.tipsFrom != null ? item.tipsFrom : T.tipsFrom, item, hp, null, { perLock: true, wash: true });
     const gs = new PIXI.Graphics(); tc.addChild(gs);
     for (const s of T.strands || []) stroke(gs, s, hp.line, [[0, 0.2], [0.4, 1.1], [1, 0.1]], 0.45);
     out.tails.push({ c: tc, pivot: T.pivot });
@@ -296,7 +323,7 @@ export function buildFrontHair(c, H, item, hp, tieColor) {
   const sh = drawHairGroup(c, H.front, hp);
   for (const s of H.parts) stroke(sh, s, hp.shade, [[0, 0.3], [0.3, 1.6], [1, 0.1]], 1);
   drawShine(sh, hp, H.shine);
-  if (H.tipsFrom != null && item.tips != null) out.stars = hairTips(c, H.front.slice(-2), H.tipsFrom, item, hp, H.stars);
+  if (H.tipsFrom != null && item.tips != null) hairTips(c, H.front.slice(-2), H.tipsFrom, item, hp);
   const tg = new PIXI.Graphics(); c.addChild(tg);
   for (const t of H.ties) drawTie(tg, t, tieColor, hp.line);
   return out;

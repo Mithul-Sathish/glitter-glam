@@ -231,7 +231,12 @@ export class FashionShowScene {
     if (short) this.nameTag.scale.set(0.8);
     // shorter portrait phones: no room between the banner and the rating bar,
     // so the name goes just under the rating bar instead of behind the banner
-    else if (this.nameTag.y - 16 < this.banner.y + this.banner.height / 2 + 4) this.nameTag.y = this.meter.y + 54;
+    else if (this.nameTag.y - 16 < this.banner.y + this.banner.height / 2 + 4) {
+      // wide screens: the gap between the banner and the rating bar's label fits the name
+      // (under the bar it would sit on the model's hair: the figure's head reaches 85 % of its height)
+      const below = this.banner.y + this.banner.height / 2 + 4;
+      this.nameTag.y = below + 32 <= this.meter.y - 42 ? below + 16 : this.meter.y + 54;
+    }
     this.nameTag.alpha = 0;
     r.addChild(this.nameTag);
 

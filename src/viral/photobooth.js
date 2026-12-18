@@ -332,8 +332,9 @@ export class PhotoBoothScene {
       c.addChild(inner);
       if (state.tab === 'pose') {
         const P = POSES.find((p) => p.id === it.id);
-        const ch = characterAtHeight(av.eq, av.skin, 112, { look: av.look, pose: P.pose });
-        ch.position.set(0, cell / 2 + 46);
+        // head to hips (hair top y -476 just inside the cell), so the pose's arms show above the label
+        const ch = characterAtHeight(av.eq, av.skin, 100, { look: av.look, pose: P.pose });
+        ch.position.set(0, cell / 2 + 21);
         ch.rotation = P.tilt;
         inner.addChild(ch);
       } else if (state.tab === 'backdrop') {

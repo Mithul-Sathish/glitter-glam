@@ -58,14 +58,15 @@
 //   charink.js   math, colour palettes, ink/fill/clip/stroke primitives, motifs
 //   charbody.js  legs + torso + bare feet, arms + hands, head, face system
 //   charhair.js  the 7 hair styles (back + front parts, ties, dip-dye tips)
-//   chardress.js the 7 dresses + decos, sleeves, default camisole, shoes
-//   characc.js   hats, necklaces, bags, wand, wings, specials - STILL the old
-//                sticker art, re-placed onto this figure by placeLegacy()
-//                below (to be restyled; see PORT_NOTES.md)
-//   charkit.js   GEO / ARM_POSES anchors + the legacy sticker kit for characc
+//   chardress.js the 7 dresses + decos, sleeves, default camisole
+//   characc.js   shoes, hats / hair decos (fitted to each hair style's dome),
+//                necklaces, bags (in the right grip fist), wand (left grip
+//                fist), wings, orbit, flyers and auras - drawn at the anchors
+//                below in the same ink / cel style
+//   charkit.js   GEO / ARM_POSES anchors + the old sticker kit (re-exported)
 //
 // CONTAINER TREE (back to front)
-//   wings (legacy) -> fxBack -> lux shimmer -> fig (world units):
+//   wings (characc.js) -> fxBack -> lux shimmer -> fig (world units):
 //     backHair (head transform; .mass sways, twin/pony tails sway) ->
 //     lower (skirtBack, legs + bare feet, skirt shadow on the legs, shoes) ->
 //     upper (pivot = hips: torso skin, neck shadow, collarbones, dress, bag,
@@ -139,31 +140,22 @@ export function characterAtHeight(eq, skin, heightPx, opts) {
   return ch;
 }
 
-/**
- * Old sticker-frame accessory -> this figure: `from` (legacy point) lands on
- * `to` (root point) scaled by k (kx, ky). parentWorld: the parent draws in
- * world units (inside fig) rather than root units.
- */
-function placeLegacy(obj, from, to, kx, ky = kx, parentWorld = false) {
-  const c = new PIXI.Container();
-  c.addChild(obj);
-  c.pivot.set(from[0], from[1]);
-  if (parentWorld) { const w = rootToWorld(to[0], to[1]); c.position.set(w[0], w[1]); c.scale.set(kx / FIG_SCALE, ky / FIG_SCALE); } else { c.position.set(to[0], to[1]); c.scale.set(kx, ky); }
-  return c;
-}
 
 /** Per-arm pose (ARMS keys) for the game pose; an arm that holds something uses 'grip'. */
 function armPoses(pose, holdsL, holdsR, seed) {
   const out = { L: 'relax', R: 'relax' };
+  // the star wand goes UP (fist beside her head) when she cheers or waves with it, or when the bag hand
+  // is busy too - otherwise a wand + bag girl would stand with both arms hanging in every pose
+  const wandUp = holdsL && (pose === 'wave' || pose === 'yay' || (holdsR && (pose === 'peace' || pose === 'hips')));
   if (pose === 'hips') { out.L = 'hip'; out.R = 'hip'; } else if (pose === 'hip') { out.R = 'hip'; } else if (pose === 'yay') { out.L = 'yay'; out.R = 'yay'; } else if (pose === 'wave') {
-    if (!holdsL) out.L = 'wave'; else if (!holdsR) out.R = 'wave';
+    if (!holdsL) out.L = 'wave'; // with the wand, waving the wand IS the wave
   } else if (pose === 'peace') {
     if (!holdsL) { out.L = 'peace'; out.R = 'hip'; } else if (!holdsR) { out.R = 'peace'; out.L = 'hip'; }
   } else {
     const v = seed % 3; // idle variety: both down, right hand on hip, left hand on hip
     if (v === 1) out.R = 'hip'; else if (v === 2) out.L = 'hip';
   }
-  if (holdsL) out.L = 'grip';
+  if (holdsL) out.L = wandUp ? 'gripUp' : 'grip';
   if (holdsR) out.R = 'grip';
   return out;
 }
@@ -278,16 +270,22 @@ function buildCharacter(eq, skinIdx, opts) {
   // ---------- bag (behind the holding hand, so the fist closes over the strap) ----------
   if (bag) L.bag.addChild(drawBag(bag.p, bag.id));
   // ---------- wand (raised layer: in front of the hair; the left arm is redrawn over its stick) ----------
+  let wandHost = raised;
   if (holdsL) {
-    const w = drawWand(special.p); // pivots at the grip
-    raised.addChild(w);
+    if (arms.L === 'gripUp' && opts.pose === 'wave') {
+      // waving the wand: arm + wand sway together about the shoulder
+      const a = ARMS.gripUp.L, wc = new PIXI.Container(); wc.pivot.set(a.sh[0], a.sh[1]); wc.position.set(a.sh[0], a.sh[1]);
+      raised.addChild(wc); wandHost = wc; anim.waveArm = wc; anim.waveSide = -1;
+    }
+    const w = drawWand(special.p, arms.L); // pivots at the grip
+    wandHost.addChild(w);
     anim.wand = w;
   }
 
   // ---------- arms ----------
   for (const side of ['L', 'R']) {
     const a = ARMS[arms[side]][side], s = side === 'L' ? -1 : 1;
-    let layer = a.up || (side === 'L' && holdsL) ? raised : L.arms;
+    let layer = side === 'L' && holdsL ? wandHost : a.up ? raised : L.arms;
     if (arms[side] === 'wave') {
       const wc = new PIXI.Container(); wc.pivot.set(a.sh[0], a.sh[1]); wc.position.set(a.sh[0], a.sh[1]);
       layer.addChild(wc); layer = wc;
@@ -461,7 +459,7 @@ function geoSig(geo) {
     const sh = d.shape;
     add(sh.type | 0);
     if (sh.points) { add(sh.points.length); HA = h1; HB = h2; hashNums(sh.points); h1 = HA; h2 = HB; add(sh.closeStroke ? 1 : 0); }
-    else { add((sh.x * 64) | 0); add((sh.y * 64) | 0); add(((sh.radius || sh.width || 0) * 64) | 0); add(((sh.height || 0) * 64) | 0); }
+    else { add((sh.x * 64) | 0); add((sh.y * 64) | 0); add(((sh.radius || 0) * 64) | 0); add(((sh.width || 0) * 64) | 0); add(((sh.height || 0) * 64) | 0); }
     const f = d.fillStyle, l = d.lineStyle;
     add(f.visible ? 1 : 0); if (f.visible) { add(f.color | 0); add((f.alpha * 255) | 0); add(f.texture && f.texture !== PIXI.Texture.WHITE ? 7 : 0); }
     add(l.visible ? 1 : 0);

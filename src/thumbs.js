@@ -22,13 +22,14 @@ import { tween } from './tween.js';
 // see the anchor table at the top of character.js): [centre x, centre y, radius].
 // The picture is baked round, ready for a swatch.
 const BOX = {
-  hair: [0, -374, 100],
-  hat: [0, -414, 80],
+  hair: [0, -376, 104], // bun / pony tops reach y -476
+  hat: [0, -418, 82], // bunny ears / crowns reach y -476
   dress: [0, -180, 146],
-  shoes: [-10, -36, 46],
+  shoes: [-3, -24, 37],
   neck: [0, -306, 34],
-  bag: [44, -186, 46],
-  special: [0, -250, 215],
+  bag: [48, -180, 50], // bags draw at 1.35x (characc.js drawBag BK)
+  special: [0, -292, 188], // head + halos (to y -476) down to the calves; wings span x +-116
+  wand: [-50, -238, 66], // the star wand in her left hand (characc.js drawWand)
 };
 const BASE_HAIR = 'hair_waves_choc';
 const BASE_DRESS = 'dress_day_pink';
@@ -54,7 +55,7 @@ function render(it) {
   if (cache.has(key)) return cache.get(key);
   const look = { ...(save.look || {}), hairDye: 0 }; // shop pictures show the piece's own colours
   const ch = createCharacter(outfitFor(it), skin, { look });
-  const [cx, cy, r] = BOX[it.cat] || BOX.special;
+  const [cx, cy, r] = (it.p && it.p.style === 'wand' && BOX.wand) || BOX[it.cat] || BOX.special;
   const wrap = new PIXI.Container();
   const mask = new PIXI.Graphics();
   mask.beginFill(0xffffff);

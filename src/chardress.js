@@ -206,7 +206,7 @@ export function drawOutfit(layers, eq, sp, legs) {
     // tutu dress: sleeveless round-neck leotard + three layers of puffed tulle that bell OUT from the hip
     // (top c1, middle a paler c1, under c2), each peeking a little below and beside the one in front
     kindTop = 'round'; out.sleeves = null;
-    S = skirt({ top: -268, wt: 23, hipY: -257, wh: 44, mid: [-238, 61], hem: -212, ww: 58, lobes: 9, belly: 2, tilt: 0, lobeD: 2.8, valD: 2.4 });
+    S = skirt({ top: -268, wt: 23, hipY: -257, wh: 44, mid: [-236, 58], hem: -212, ww: 67, lobes: 9, belly: 2, tilt: 0, lobeD: 2.8, valD: 2.4 });
     swing = 1.4;
   }
   // ---------- back pieces (behind the legs), in their own sway box
@@ -230,7 +230,7 @@ export function drawOutfit(layers, eq, sp, legs) {
   }
   if (style === 'tutu') {
     // under-layer of tulle in c2: wider, lower, finer points -> the layered "pancake" read
-    const B = skirt({ top: -264, wt: 28, hipY: -256, wh: 50, mid: [-234, 70], hem: -200, ww: 66, lobes: 13, belly: 2, tilt: 0, lobeD: 2.4, valD: 2.2 });
+    const B = skirt({ top: -264, wt: 28, hipY: -256, wh: 50, mid: [-232, 66], hem: -201, ww: 77, lobes: 13, belly: 2, tilt: 0, lobeD: 2.4, valD: 2.2 });
     bk = swayBox(L.skirtBack, B.cx, B.top);
     group(bk, [B.pts], dp2.base, mix(dp2.line, dp2.base, 0.25), 1.2, 0.8);
     const cl = clip(bk, [B.pts]);
@@ -254,7 +254,7 @@ export function drawOutfit(layers, eq, sp, legs) {
   const sk = swayBox(L.dress, S.cx, S.top);
   if (style === 'tutu') {
     // middle tulle layer between the c2 under-layer and the top layer
-    const M = skirt({ top: -266, wt: 25, hipY: -257, wh: 47, mid: [-236, 66], hem: -206, ww: 62, lobes: 11, belly: 2, tilt: 0, lobeD: 2.6, valD: 2.3 });
+    const M = skirt({ top: -266, wt: 25, hipY: -257, wh: 47, mid: [-234, 62], hem: -206, ww: 72, lobes: 11, belly: 2, tilt: 0, lobeD: 2.6, valD: 2.3 });
     const mc = mix(d.c1, 0xffffff, 0.38);
     group(sk, [M.pts], mc, mix(dp.line, mc, 0.3), 1.2, 0.8);
     const mcl = clip(sk, [M.pts]);
@@ -601,7 +601,8 @@ export function drawDeco(layer, S, d, dp, dp2, style, deco) {
   const dg = clip(layer, [S.pts]);
   if (deco === 'galaxy') {
     // night-sky ombre toward the hem (3 flat bands, no airbrush) + tiny star glints
-    band(dg, S, 0.45, mix(d.c1, 0x1a1040, 0.25)); band(dg, S, 0.65, mix(d.c1, 0x1a1040, 0.5)); band(dg, S, 0.82, mix(d.c1, 0x1a1040, 0.75));
+    // soft cloud-bank edges (big shallow scallops, a different count per band) so the ombre never reads as ruled stripes
+    band(dg, S, 0.42, mix(d.c1, 0x1a1040, 0.22), 0.045, 3); band(dg, S, 0.62, mix(d.c1, 0x1a1040, 0.46), 0.05, 4); band(dg, S, 0.8, mix(d.c1, 0x1a1040, 0.7), 0.045, 5);
     reshade(dg, S, dp);
     decoSurface(dg, S, 'sparkle', mix(d.c2, 0xffffff, 0.55), 0, { rows: 4, cols: 4, r: 2.6, v0: 0.4 });
   } else if (deco === 'rainbow') {

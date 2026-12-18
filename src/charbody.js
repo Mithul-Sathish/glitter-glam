@@ -65,9 +65,11 @@ export function handShapes(type, wx, wy, ang, flip) {
   }
   if (type === 'grip') {
     // closed hand round a handle (bag strap / wand): short rounded fist, thumb wrapped over the front
-    const fist = closed([[-4.6, -1], [-5.8, 5], [-6, 10.6], [-4.8, 15.2], [-1.6, 17.2], [2.6, 16.6], [5.2, 13.6], [5.8, 8], [4.8, 2], [4.2, -1]], 5);
-    const thumb = finger(3.4, 4, 5.2, 12.4, 2.3);
-    return { shapes: [T(fist), T(thumb)], lines: [Tc([[-4.2, 12.6], [-1.8, 15.2]]), Tc([[-0.6, 13.4], [1.8, 15.6]])] };
+    // seen from the thumb side: curled fingers make a squarish knuckle block, the thumb lies across
+    // the front toward the fingertips (no toe-like splits at the bottom, which read as a paw)
+    const fist = closed([[-4.6, -1], [-5.8, 5], [-6.2, 10.4], [-5.6, 14.6], [-3, 16.8], [1.4, 17], [4.6, 15.4], [6, 11], [5.6, 4.4], [4.2, -1]], 5);
+    const thumb = finger(4.6, 3.4, 0.6, 11.4, 2.25);
+    return { shapes: [T(fist), T(thumb)], lines: [Tc([[-5.4, 9.4], [-3.4, 11.2], [-0.6, 11.8]]), Tc([[-4.4, 13.6], [-2.6, 15], [0.4, 15.4]])] };
   }
   if (type === 'open') {
     // open palm toward the viewer (wave / yay): four fanned tapered fingers + a thumb out to the side (local -x)
@@ -106,6 +108,8 @@ const mirArm = (a, dy = 4) => ({ ...a, sh: [-a.sh[0], a.sh[1] + dy], el: [-a.el[
 export const ARMS = {
   relax: { L: RELAX_L, R: RELAX_R },
   grip: { L: { ...RELAX_L, el: [-42, -273], wr: [-43, -222], hand: 'grip' }, R: { ...RELAX_R, el: [44, -271], wr: [46, -220], hand: 'grip' } },
+  // wand held up beside her head (wave / yay with the star wand): fist at shoulder height, forearm upright
+  gripUp: { L: { sh: [-34, -325], el: [-64, -291], wr: [-63, -334], hand: 'grip', up: true }, R: { sh: [34, -321], el: [64, -287], wr: [63, -330], hand: 'grip', up: true } },
   hip: { L: HIP_L, R: HIP_R },
   wave: { L: POSES.wave.L, R: mirArm(POSES.wave.L) },
   peace: { L: POSES.peace.L, R: mirArm(POSES.peace.L) },
@@ -158,6 +162,7 @@ export function drawEye(c, pal, o) {
       : o.state === 'wink'
         ? [[-10, 3.4], [-4, -2.6], [3, -4.2], [9.6, -1.6], [13, 2.2]]
         : [[-10, 3.2], [-4, -3.4], [3, -5.4], [9.5, -2.2], [12.5, 2.2]];
+    if (pal.lidLight != null) stroke(g, W(cp.map((p) => [p[0], p[1] + 1.9])), pal.lidLight, [[0, 0.3], [0.4, 1.6], [0.8, 1.6], [1, 0.3]], 0.7);
     stroke(g, W(cp), lashC, [[0, 0.8], [0.35, 2.3 * lw], [0.8, 2.4 * lw], [1, 0.4]]);
     if (o.state === 'wink') stroke(g, W([[12.6, 1.2], [15.8, -1.6]]), lashC, [[0, 1.3], [1, 0.2]]);
     if (o.state === 'blink') { stroke(g, W([[12.8, -0.6], [16, -2.8]]), lashC, [[0, 1.3], [1, 0.2]]); stroke(g, W([[8.6, 3.4], [10.4, 6.6]]), lashC, [[0, 1.0], [1, 0.2]]); }
@@ -284,7 +289,7 @@ export const EXPR = {
 };
 
 // blush colours per FEATURES option (0 pink, 1 peach, 2 rosy, 3 none): [light skin, deep skin]
-export const BLUSH = [[0xff7f9c, 0xff8c96], [0xff9a7e, 0xffa07e], [0xf2577a, 0xff7080]];
+export const BLUSH = [[0xff7f9c, 0xff8c96], [0xff9a7e, 0xff8f7a], [0xf2577a, 0xff7080]]; // deep-skin peach leans coral (pure peach screened to a tan smudge)
 export function drawHead(root, sp, o, hairFront, hairBackShapes) {
   // root: head container (coords centred on the head); sp = skin palette
   const t = o.turn || 0, fx = t * 5;
@@ -320,7 +325,9 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
   // deep skin: a soft warm cheekbone glow on the light side (keeps the face luminous, never grey)
   if (sp.dark) { blush(root, -27 + fx * 0.8, 15, 9, 4.5, sp.hi, 0.35); blush(root, 2 + fx, -26, 12, 6, sp.hi, 0.18); }
   // eyes
-  const pal = { lash: o.lash, white: sp.dark ? 0xfff6f0 : 0xfffbf8, lidShade: sp.dark ? sp.line : mix(sp.line, 0xb08aa8, 0.25), crease: sp.line };
+  // deep skin: closed-eye lines get a warm lid-light under them (dark lash on the deepest tones vanished
+  // during blinks / happy eyes, leaving an eyeless face)
+  const pal = { lash: o.lash, white: sp.dark ? 0xfff6f0 : 0xfffbf8, lidShade: sp.dark ? sp.line : mix(sp.line, 0xb08aa8, 0.25), crease: sp.line, lidLight: sp.dark ? mix(sp.base, 0xffd9c4, 0.42) : null };
   const ey = 7, exs = 19.5;
   const eyes = new PIXI.Container(); root.addChild(eyes);
   const shape = typeof o.eyeShape === 'number' ? EYE_KEYS[o.eyeShape % 5] : (o.eyeShape || 'almond');
@@ -349,17 +356,17 @@ export function drawHead(root, sp, o, hairFront, hairBackShapes) {
     for (const s of [-1, 1]) for (const [u, v, r] of [[10, 24.5, 0.85], [14.5, 23, 0.8], [18.5, 25.5, 0.9], [13, 27.5, 0.7], [22.5, 23.5, 0.7]]) { fn.beginFill(fc, 0.8); fn.drawCircle(s * u + fx, v, r); fn.endFill(); }
   } else if (mk === 2) { fn.beginFill(sp.dark ? 0x1a0a06 : mix(sp.line, 0x2a1410, 0.4)); fn.drawCircle(15 + fx * 1.4, 41, 1.15); fn.endFill(); }
   else if (mk === 4) {
-    const hx = -27 + fx, hy = 19, hp = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; hp.push([hx + 16 * Math.pow(Math.sin(a), 3) * 0.17, hy - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 0.17]); }
+    const hx = -27.5 + fx, hy = 27.5, hp = []; /* on the cheekbone, clear of the lower lid (at y 19 it sat on the eye) */ for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; hp.push([hx + 16 * Math.pow(Math.sin(a), 3) * 0.17, hy - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 0.17]); }
     fillP(fn, hp, 0xff5c8f, 0.95);
   } else if (mk === 5) {
-    const sx0 = -27 + fx, sy0 = 18, pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 1.5 : 3.6; pts.push([sx0 + Math.cos(a) * r, sy0 + Math.sin(a) * r]); }
+    const sx0 = -27.5 + fx, sy0 = 27, pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 1.5 : 3.6; pts.push([sx0 + Math.cos(a) * r, sy0 + Math.sin(a) * r]); }
     fillP(fn, closed(pts.map((p, i) => (i % 2 ? p : [p[0], p[1], 1])), 2), 0xffc94a, 1);
   }
   // mouth (look.mouth overrides the expression's mouth unless the expression opens it)
   const lipC = o.lip ?? LIPS[1];
   const mp = {
     // deep skin: mouth line = deep berry (reads on brown), lips get a clearly visible tint
-    mouthLine: sp.dark ? mix(lipC, 0x2a0812, 0.6) : mix(capSat(shadeOf(sp.base, 0.5, 0.05, 12), 0.6), lipC, 0.35),
+    mouthLine: sp.dark ? mix(lipC, 0x2a0812, toHsl(sp.base)[2] < 0.26 ? 0.32 : 0.6) : mix(capSat(shadeOf(sp.base, 0.5, 0.05, 12), 0.6), lipC, 0.35),
     mouthIn: sp.dark ? 0x4a0e1e : 0x9a2e48, tongue: sp.dark ? 0xe0667e : 0xf27f95, lip: sp.dark ? mix(lipC, sp.base, 0.25) : lipC, lipA: sp.dark ? 0.85 : 0.45,
   };
   const mg = new PIXI.Graphics(); root.addChild(mg);
