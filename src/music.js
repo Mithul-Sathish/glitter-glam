@@ -7,40 +7,39 @@ import { isNight } from './theme.js';
 import { on } from './events.js';
 
 const QUIET_SCENES = new Set(['RhythmScene', 'SimonScene']);
-const EIGHTH = 30 / 104;
+const EIGHTH = 30 / 118;
 const LOOKAHEAD = 0.45;
 
-// D major. Bass note followed by a close electric-piano voicing, in MIDI.
-const D = [38, 54, 57, 61, 64], Fsm = [37, 52, 57, 61, 66];
-const Bm = [47, 54, 57, 62, 66], A = [45, 52, 57, 61, 64];
-const Gmaj = [43, 54, 57, 59, 62], Dfs = [42, 50, 57, 62, 64];
-const Em = [40, 55, 59, 62, 66], A7 = [45, 52, 55, 61, 64];
+// "Catwalk" — bass root, then a compact guitar voicing. MIDI notes.
+const F = [41, 57, 60, 64, 67], G6 = [43, 55, 59, 62, 64];
+const Em = [40, 55, 59, 62, 67], Am = [45, 55, 60, 64, 69];
+const Dm = [38, 57, 60, 65, 69], C = [36, 55, 60, 64, 67];
+const C6 = [36, 57, 60, 64, 67], G7 = [43, 55, 59, 62, 65];
 
-// A row is a bar. Each melody note is [eighth, pitch, length in eighths].
-// Leave space for the player to hear taps and rewards between phrases.
+// Each phrase is a bar. Notes are [eighth, pitch, duration in eighths].
+// A short call and answer comes back with a different landing each time.
+const call = [F, [0,69,0.7], [1,69,1.35], [3,72,1.6], [5,69,0.8], [6,67,1.5]];
+const reply = [G6, [0,71,2.4], [3,69,0.7], [4,67,1.4], [6,64,1.4]];
 const hook = [
-  [D,   [0, 69, 1.5], [2, 71, 1], [3, 69, 1], [5, 66, 2]],
-  [Fsm, [1, 64, 1], [2, 66, 2.5]],
-  [Bm,  [0, 66, 1.5], [2, 69, 1], [3, 71, 2], [6, 74, 1]],
-  [A,   [0, 73, 2], [3, 69, 2]],
-  [Gmaj,[0, 71, 1.5], [2, 69, 1], [3, 66, 1], [5, 67, 2]],
-  [Dfs, [1, 66, 1], [2, 62, 2.5]],
-  [Em,  [1, 64, 1], [2, 67, 1], [4, 71, 1], [5, 69, 2]],
-  [A7,  [0, 64, 2], [5, 64, 1], [6, 66, 1]],
+  call, reply,
+  [Em, [0,67,0.7], [1,67,1.35], [3,71,1.6], [5,67,0.8], [6,64,1.5]],
+  [Am, [0,69,2.3], [3,67,0.75], [4,64,2.5]],
+  call, [G6, [0,71,1.5], [2,69,0.7], [3,67,1.6], [6,62,0.8], [7,64,0.7]],
+  [C, [0,67,2.3], [3,64,0.75], [4,60,2.8]], [C6],
 ];
-const bridge = [
-  [Gmaj, [1, 74, 2], [4, 71, 1], [5, 69, 2]],
-  [A,    [0, 73, 2], [3, 69, 1], [4, 64, 2]],
-  [Dfs,  [2, 66, 1], [3, 69, 2], [6, 74, 1]],
-  [Bm,   [0, 71, 3]],
-  [Em,   [0, 67, 1], [1, 66, 1], [2, 64, 2]],
-  [Dfs,  [1, 62, 1], [2, 66, 2], [5, 69, 1]],
-  [Gmaj, [0, 71, 2], [3, 74, 2], [6, 71, 1]],
-  [A7,   [0, 69, 3]],
+const verse = [
+  [Am], [Em, [3,64,0.8], [4,67,1.5], [6,71,1.4]],
+  [F, [0,69,2.6]], [C, [5,67,0.7], [6,64,1.4]],
+  [Dm, [1,65,1.3], [3,64,0.7], [4,62,1.6]], [Em],
+  [F, [3,60,0.8], [4,65,1.6], [6,69,1.4]], [G7, [0,67,3]],
 ];
-// A contrasting middle eight, then a reprise and an instrumental breather.
-const song = [...hook, ...bridge, ...hook, [Bm], [A], [Gmaj], [Dfs],
-  [Em, [2, 67, 2]], [Dfs, [2, 66, 2]], [Gmaj, [2, 62, 2]], [A7, [5, 64, 1], [6, 66, 1]]];
+const breakaway = [
+  [Dm, [0,65,3], [5,69,1.7]], [G6, [1,67,2.7]],
+  [C, [0,64,3], [5,67,1.7]], [Am, [1,60,2.7]],
+  [Dm], [Em], [F, [4,65,1.5], [6,64,1.4]], [G7, [0,62,3.5]],
+];
+const song = [...hook, ...verse, ...hook, ...breakaway, ...hook,
+  [F], [G6], [Em], [Am, [5,60,0.8], [6,64,1.2]], [Dm], [Em], [F], [G7]];
 
 let band;
 let playing = false;
@@ -58,77 +57,109 @@ function instruments(ctx) {
   const bus = ctx.createGain();
   bus.gain.value = 0;
   bus.connect(ctx.destination);
-  // A few low harmonics give each instrument its own colour on phone speakers.
-  const wave = (...partials) => ctx.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials));
-  const bass = wave(0, 1, 0.48, 0.14);
-  const keys = wave(0, 1, 0.24, 0.06, 0.07);
-  const lead = wave(0, 1, 0.10, 0.038);
-  // A single quiet dotted-eighth echo on the melody.
+  // Generate the instruments once. A sampled string loses its bright upper
+  // partials faster than the fundamental, unlike a fixed oscillator wave.
+  const tau = 2 * Math.PI;
+  function sample(seconds, fn) {
+    const rate = 24000;
+    const buffer = ctx.createBuffer(1, Math.ceil(rate * seconds), rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = fn(i / rate) * Math.min(1, i / 32, (data.length - 1 - i) / 160);
+    }
+    return buffer;
+  }
+  const guitar = sample(1.5, t => {
+    const p = tau * 261.626 * t;
+    return (0.52 * Math.sin(p) + 0.25 * Math.sin(p * 1.003)) * Math.exp(-4 * t)
+      + 0.28 * Math.sin(p * 2.001) * Math.exp(-9 * t)
+      + (0.19 * Math.sin(3 * p) + 0.09 * Math.sin(5 * p)) * Math.exp(-20 * t);
+  });
+  const bass = sample(1.6, t => {
+    const p = tau * (87.307 * t + 0.08 * (1 - Math.exp(-70 * t)));
+    return (0.7 * Math.sin(p) + 0.38 * Math.sin(2 * p)
+      + 0.17 * Math.sin(3 * p) * Math.exp(-9 * t)) * Math.exp(-1.5 * t);
+  });
+  // A double-tracked, softly scooped lead with a little vibrato on long notes.
+  const lead = sample(2, t => {
+    const p = tau * (392 * t + 0.44 * Math.exp(-38 * t)
+      + 0.32 * Math.sin(tau * 5 * t) * Math.min(1, Math.max(0, (t - 0.18) * 7)));
+    return (0.51 * Math.sin(p) + 0.28 * Math.sin(p * 0.996)
+      + 0.16 * Math.sin(2 * p) + 0.07 * Math.sin(3 * p)) * Math.min(1, t * 50);
+  });
   const echo = ctx.createDelay();
   echo.delayTime.value = 1.5 * EIGHTH;
   const wet = ctx.createGain();
-  wet.gain.value = 0.14;
+  wet.gain.value = 0.16;
   echo.connect(wet).connect(bus);
 
-  // Generate the two short percussion hits once. A falling kick and a
-  // brushed snap, with a little pitched wood sound under the noise.
-  function hit(duration, sample) {
-    const buffer = ctx.createBuffer(1, Math.ceil(16000 * duration), 16000);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = sample(i / 16000) * Math.min(1, i / 24);
-    return buffer;
-  }
-  const kick = hit(0.24, t => Math.sin(2 * Math.PI * (58 * t + 1.6 * (1 - Math.exp(-54 * t)))) * Math.exp(-27 * t));
-  const snap = hit(0.12, t => (Math.random() - 0.5 + 0.45 * Math.sin(2 * Math.PI * 420 * t)) * Math.exp(-60 * t));
-  return { bus, bass, keys, lead, echo, kick, snap };
+  const kick = sample(0.32, t => Math.sin(tau * (56 * t + 2 * (1 - Math.exp(-55 * t)))) * Math.exp(-16 * t));
+  const noise = () => Math.random() * 2 - 1;
+  let low = 0, high = 0, last = 0;
+  const clap = sample(0.23, t => {
+    const n = noise();
+    low += 0.18 * (n - low);
+    high += 0.65 * (n - high);
+    const burst = t < 0.036 ? Math.exp(-130 * (t % 0.012)) : Math.exp(-22 * (t - 0.036));
+    return (high - low) * burst;
+  });
+  const hat = sample(0.11, t => {
+    const n = noise(), h = n - last;
+    last = n;
+    return h * Math.exp(-48 * t);
+  });
+  return { bus, guitar, bass, lead, kick, clap, hat, echo };
 }
 
-function note(ctx, wave, pitch, t, beats, level) {
-  const osc = ctx.createOscillator();
-  osc.setPeriodicWave(wave);
-  osc.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
-  const gain = ctx.createGain();
-  const end = t + EIGHTH * beats;
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(level, t + 0.014);
-  gain.gain.exponentialRampToValueAtTime(level * 0.22, end);
-  gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.14);
-  osc.connect(gain).connect(band.bus);
-  if (wave === band.lead) gain.connect(band.echo);
-  osc.start(t);
-  osc.stop(end + 0.15);
-}
-
-function drum(ctx, buffer, t, level) {
+function play(ctx, buffer, t, level, semitones = 0, length = 0) {
   const src = ctx.createBufferSource();
-  const gain = ctx.createGain();
   src.buffer = buffer;
-  gain.gain.value = level;
+  src.playbackRate.value = 2 ** (semitones / 12);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(level, t);
+  if (length) {
+    const end = t + length * EIGHTH;
+    gain.gain.exponentialRampToValueAtTime(level * 0.65, end - 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.07);
+  }
   src.connect(gain).connect(band.bus);
+  if (buffer === band.lead) gain.connect(band.echo);
   src.start(t);
+  if (length) src.stop(t + length * EIGHTH + 0.08);
 }
 
 function scheduleStep(ctx, t) {
-  const bar = Math.floor(step / 8);
-  const i = step % 8;
-  const row = song[bar], chord = row[0];
-  const quiet = isNight() || bar >= 24;
-  const reprise = bar >= 16 && bar < 24;
-  if (i % 2) t += 0.023; // slight swing
-  if (i === 0 || i === (reprise ? 3 : 4)) {
-    note(ctx, band.bass, chord[0], t, i === 0 ? 2.55 : 1.75, i === 0 ? 0.115 : 0.082);
-    if (!quiet) drum(ctx, band.kick, t, 0.115);
-  }
-  if (!quiet && (i === 2 || i === 6)) drum(ctx, band.snap, t + 0.012, 0.057);
-  if (i === 0 || (!quiet && i === (bar % 2 ? 5 : 3))) {
-    // A rolled, sustained first chord with a short syncopated answer.
-    for (let j = 1; j < chord.length; j++) {
-      note(ctx, band.keys, chord[j], t + j * 0.009, i ? 0.8 : quiet ? 5 : 2.5, i ? 0.026 : 0.036);
+  const bar = Math.floor(step / 8), i = step % 8;
+  const [chord, ...notes] = song[bar];
+  const night = isNight();
+  const chorus = Math.floor(bar / 8) % 2 === 0;
+  const light = night || (bar >= 24 && bar < 28) || bar >= 44;
+  const turnaround = bar % 8 === 7;
+  const rest = turnaround && i >= 6;
+  if (!rest) {
+    if (i % 2 === 0 && (i % 4 === 0 || (chorus && !light))) {
+      play(ctx, band.kick, t, light ? 0.058 : 0.145);
+    }
+    if (i % 4 === 2 && !night) play(ctx, band.clap, t + 0.009, light ? 0.042 : 0.105);
+    if (i % 2 && !light) play(ctx, band.hat, t, i === 7 ? 0.026 : 0.016);
+    if (i === 0 || i === 5 || (!light && i === 3)) {
+      const offset = i === 3 ? 12 : i === 5 && chorus ? 7 : 0;
+      play(ctx, band.bass, t + 0.01, night ? 0.084 : 0.14, chord[0] + offset - 41, i ? 1.2 : 2.4);
     }
   }
-  for (let j = 1; j < row.length; j++) {
-    const [when, pitch, length] = row[j];
-    if (i === when) note(ctx, band.lead, pitch, t, length, quiet ? 0.047 : 0.076);
+  if (i === 7 && !light && bar % 2) {
+    const nextRoot = song[(bar + 1) % song.length][0][0];
+    play(ctx, band.bass, t, 0.09, nextRoot - 42, 0.7);
+  }
+  // Strum across the beat with alternating downstrokes and upstrokes.
+  if (i === 0 || (!light && (i === 3 || (i === 6 && !turnaround)))) {
+    for (let j = 1; j < chord.length; j++) {
+      play(ctx, band.guitar, t + (i === 3 ? 4 - j : j - 1) * 0.009,
+        night ? 0.042 : 0.053, chord[j] - 60, light ? 3.2 : i ? 0.68 : 1.5);
+    }
+  }
+  for (const [when, pitch, length] of notes) {
+    if (i === when) play(ctx, band.lead, t + 0.012, night ? 0.047 : 0.079, pitch - 67, length);
   }
   step = (step + 1) % (song.length * 8);
 }
@@ -166,6 +197,7 @@ if (typeof document !== 'undefined') {
   setInterval(tick, 150);
   document.addEventListener('visibilitychange', tick);
   on('scene:mounted', tick);
+  on('audio:mute', tick);
   on('ad:start', tick);
   on('ad:end', tick);
 }

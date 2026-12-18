@@ -1,16 +1,52 @@
 // Tiny WebAudio synth — no audio assets needed. All sounds are short cute blips.
 
+import { emit } from './events.js';
+
 let ctx = null;
+let effectsBus = null;
+let lastCoin = -Infinity;
 let enabled = true;
 
-export function setSoundEnabled(v) { enabled = v; }
+export function setSoundEnabled(v) {
+  enabled = v;
+  if (!enabled) silenceEffects();
+}
 export function soundEnabled() { return enabled; }
 
 // Temporary mutes that don't touch the player's own sound setting: an ad is
 // playing, the portal asked for silence... Each reason is lifted on its own.
 const holds = new Set();
-export function setMuted(reason, on) { if (on) holds.add(reason); else holds.delete(reason); }
-const audible = () => enabled && holds.size === 0;
+export function setMuted(reason, on) {
+  const wasMuted = holds.size > 0;
+  if (on) holds.add(reason); else holds.delete(reason);
+  const muted = holds.size > 0;
+  if (muted === wasMuted) return;
+  if (muted) silenceEffects();
+  emit('audio:mute', { muted });
+}
+
+// Fade the entire effect, including any scheduled notes in a fanfare. A new
+// bus on the next tap keeps old notes silent even after a very short mute.
+function silenceEffects() {
+  if (!effectsBus) return;
+  const now = ctx.currentTime;
+  effectsBus.gain.setValueAtTime(effectsBus.gain.value, now);
+  effectsBus.gain.linearRampToValueAtTime(0, now + 0.01);
+  effectsBus = null;
+  lastCoin = -Infinity;
+}
+
+function effectsOutput() {
+  if (!enabled || holds.size || !ctx || document.hidden) return null;
+  if (ctx.state !== 'running') { resumeCtx(); return null; }
+  if (!effectsBus) {
+    effectsBus = ctx.createGain();
+    effectsBus.gain.value = 0.8;
+    effectsBus.connect(ctx.destination);
+  }
+  return effectsBus;
+}
+
 // Background music (src/music.js) shares the context and has its own on/off
 // setting, but obeys the same temporary mutes (ad playing, portal settings).
 /** True when no temporary mute is active (no ad playing, portal allows audio). */
@@ -43,15 +79,17 @@ export function initSound() {
   };
   evs.forEach((e) => window.addEventListener(e, unlock, true));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !ctx || ctx.state === 'running') return;
+    if (document.hidden) { silenceEffects(); return; }
+    if (!ctx || ctx.state === 'running') return;
     resumeCtx();
     evs.forEach((e) => window.addEventListener(e, unlock, true)); // in case resume needs a fresh gesture
   });
 }
 
 function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) {
-  const c = ac();
-  if (!c || !audible()) return;
+  const out = effectsOutput();
+  if (!out) return;
+  const c = out.context;
   const t0 = c.currentTime + when;
   const o = c.createOscillator();
   const g = c.createGain();
@@ -61,14 +99,15 @@ function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) 
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(vol, t0 + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(c.destination);
+  o.connect(g).connect(out);
   o.start(t0);
   o.stop(t0 + dur + 0.05);
 }
 
 function noise(dur = 0.15, vol = 0.08, when = 0) {
-  const c = ac();
-  if (!c || !audible()) return;
+  const out = effectsOutput();
+  if (!out) return;
+  const c = out.context;
   const t0 = c.currentTime + when;
   const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
   const data = buf.getChannelData(0);
@@ -78,15 +117,15 @@ function noise(dur = 0.15, vol = 0.08, when = 0) {
   const g = c.createGain();
   g.gain.setValueAtTime(vol, t0);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(g).connect(c.destination);
+  src.connect(g).connect(out);
   src.start(t0);
 }
 
-// Streak pitch: climbs a major scale from C5, two octaves at most.
+// Streak pitch: climbs a major scale from D4, two octaves at most.
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
 function comboFreq(n) {
   const k = Math.max(0, Math.min(14, (n | 0) - 1));
-  return 523.25 * Math.pow(2, (Math.floor(k / 7) * 12 + SCALE[k % 7]) / 12);
+  return 293.66 * Math.pow(2, (Math.floor(k / 7) * 12 + SCALE[k % 7]) / 12);
 }
 
 export const Sfx = {
@@ -97,9 +136,15 @@ export const Sfx = {
   perfect() { tone(1047, 0.09, 'triangle', 0.13); tone(1319, 0.09, 'triangle', 0.12, 0.06); tone(1568, 0.16, 'triangle', 0.12, 0.12); },
   bad() { tone(220, 0.2, 'sawtooth', 0.08, 0, -80); },
   miss() { tone(300, 0.12, 'sine', 0.07, 0, -120); },
-  coin() { tone(988, 0.07, 'square', 0.06); tone(1319, 0.16, 'square', 0.06, 0.06); },
+  coin() {
+    // Coin flights can land several coins on one frame. Play one soft chime.
+    if (!effectsOutput() || ctx.currentTime - lastCoin < 0.1) return;
+    lastCoin = ctx.currentTime;
+    tone(740, 0.09, 'triangle', 0.075);
+    tone(988, 0.15, 'sine', 0.06, 0.055);
+  },
   buy() { tone(659, 0.08, 'triangle', 0.13); tone(880, 0.08, 'triangle', 0.13, 0.07); tone(1319, 0.2, 'triangle', 0.13, 0.14); },
-  equip() { tone(880, 0.08, 'sine', 0.12); tone(1175, 0.14, 'sine', 0.1, 0.06); },
+  equip() { tone(587, 0.09, 'sine', 0.085); tone(740, 0.14, 'sine', 0.065, 0.055); },
   flip() { tone(740, 0.07, 'sine', 0.09, 0, 200); },
   match() { tone(880, 0.09, 'triangle', 0.13); tone(1109, 0.09, 'triangle', 0.12, 0.07); tone(1319, 0.14, 'triangle', 0.12, 0.14); },
   clap() { noise(0.09, 0.12); },
@@ -145,10 +190,14 @@ export const Sfx = {
   munch() { for (let i = 0; i < 3; i++) { noise(0.05, 0.07, i * 0.13); tone(300 + i * 30, 0.05, 'triangle', 0.06, i * 0.13); } },
   petHappy() { tone(880, 0.08, 'sine', 0.11, 0, 300); tone(1175, 0.1, 'sine', 0.1, 0.09, 300); },
   // Minigame streaks (src/juice.js): each hit rings a note higher; milestones arpeggiate
-  combo(n) { const f = comboFreq(n); tone(f, 0.09, 'triangle', 0.13, 0, f * 0.06); tone(f * 2, 0.07, 'sine', 0.045, 0.03); },
+  combo(n) {
+    const f = comboFreq(n);
+    tone(f, 0.11, 'triangle', 0.105, 0, f * 0.025);
+    if (f < 800) tone(f * 2, 0.07, 'sine', 0.025, 0.03);
+  },
   milestone(k = 1) {
     const f = comboFreq(3 + Math.min(4, k) * 2);
-    [1, 1.26, 1.5, 2].forEach((m, i) => tone(f * m, 0.13, 'triangle', 0.11, i * 0.05));
+    [1, 1.26, 1.5, 2].forEach((m, i) => tone(f * m, 0.13, 'triangle', 0.085, i * 0.05));
     noise(0.05, 0.035);
   },
 };

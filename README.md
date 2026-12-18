@@ -58,8 +58,8 @@ mode cards underneath (`src/scenes/menu.js`):
   through them to the buttons underneath.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
-- **Music** (`src/music.js`): an original 32-bar pop loop with electric piano,
-  bass and a light beat. Web Audio plays it live with a quieter arrangement
+- **Music** (`src/music.js`): an original 48-bar disco track with syncopated
+  bass, guitar strums, claps and a recurring melody. Web Audio plays it live with a quieter arrangement
   at night. It starts after the first tap, pauses in background
   tabs, during ads, when the portal asks for silence and in Runway Rhythm and
   Encore (they have their own beats), and has its own on/off in Settings.

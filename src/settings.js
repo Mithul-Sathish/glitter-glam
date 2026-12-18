@@ -31,7 +31,7 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
 
   const showAcct = onlineEnabled() && !isPortal();
   const rows = [
-    { id: 'sound', icon: () => 'note', color: PALETTE.purple, label: 'Sound', value: () => (soundEnabled() ? 'ON' : 'OFF'), on: () => soundEnabled() },
+    { id: 'sound', icon: () => 'note', color: PALETTE.purple, label: 'Effects', value: () => (soundEnabled() ? 'ON' : 'OFF'), on: () => soundEnabled() },
     { id: 'music', icon: () => 'heart', color: PALETTE.pink, label: 'Music', value: () => (musicEnabled() ? 'ON' : 'OFF'), on: () => musicEnabled() },
     { id: 'night', icon: () => (isNight() ? 'moon' : 'sun'), color: 0x5e5a9e, label: 'Night mode', value: () => (isNight() ? 'ON' : 'OFF'), on: () => isNight() },
     { id: 'save', icon: () => 'save', color: PALETTE.blue, label: 'Save code', value: () => 'OPEN', on: () => true },
@@ -117,7 +117,6 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
       render();
     } else if (id === 'music') {
       setMusicEnabled(!musicEnabled());
-      Sfx.tap();
       render();
     } else if (id === 'night') {
       toggleTheme();
