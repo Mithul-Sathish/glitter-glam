@@ -238,8 +238,25 @@ export function drawOutfit(layers, eq, sp, legs) {
   }
   // ---------- skirt cast shadow on legs
   const legShapes = legs.map((l) => legShape(l));
+  let castCol = sp.shade;
+  if (style === 'tutu') {
+    // ballet tights in a soft tint of the trim colour: a short tutu over long bare legs read as
+    // unfinished. Own outline + one form shade on the far side of each leg; shoes draw over the feet.
+    const tc = mix(d.c2, 0xffffff, lum(d.c2) > 0.8 ? 0.4 : 0.6), tp = clothPal(tc);
+    const tshapes = legShapes.concat(footSkins(legs));
+    group(L.legShade, tshapes, tp.base, mix(tp.line, sp.line, 0.35), 1.45, 1.1);
+    const tcl = clip(L.legShade, tshapes);
+    for (const l of legs) {
+      const i0 = Math.round(0.18 * (l.sp.length - 1));
+      const off = l.side > 0 ? 6 : 4.5;
+      stroke(tcl, l.sp.slice(i0).map((q) => [q[0] + off, q[1]]), tp.shade, [[0, 1.5], [0.5, 4], [1, 2.4]], 0.85, 2);
+      const k = l.knee; // soft knee crease
+      stroke(tcl, [[k[0] - 3, k[1] + 2], [k[0] + 1, k[1] + 4.5], [k[0] + 4, k[1] + 2.5]], tp.shade, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.7);
+    }
+    castCol = tp.shade;
+  }
   const lc = clip(L.legShade, legShapes);
-  fillP(lc, move(S.pts, 2, 7), sp.shade);
+  fillP(lc, move(S.pts, 2, 7), castCol);
   // ---------- bodice (+ tutu leotard: the bodice continues under the tulle with high-cut leg openings)
   const bod = bodice(kindTop);
   const bshapes = [bod];

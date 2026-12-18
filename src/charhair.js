@@ -162,23 +162,37 @@ export function hairStyle(style) {
     H.shine.push({ cp: [[-38, -38], [-30, -50], [-17, -59]], w: 3.4 }, { cp: [[18, -60], [30, -52], [37, -42]], w: 2.6 });
     H.shineBack.push({ cp: [[-10, -82], [2, -86], [12, -84]], w: 2.6 });
   } else if (style === 'curls') {
-    // shoulder-length ringlets: a full soft mass (wavy hem, never a ring of circles) + S-shaped ringlet
-    // locks whose tips hook back up (the curl), a short curly fringe whose tips all hook the same way
-    H.back.push(closed([[-44, -42], [-56, -8], [-62, 26], [-64, 58], [-58, 84], [-46, 96], [-30, 90], [-14, 98], [2, 92], [18, 98], [34, 90], [48, 96], [60, 84], [66, 58], [64, 26], [57, -8], [44, -42], [20, -60], [0, -63], [-20, -60]], 6));
-    const ring = (x, y, s, len, w) => lock([[x, y], [x - s * 7, y + len * 0.3], [x + s * 5, y + len * 0.62], [x - s * 2, y + len * 0.88], [x + s * 6, y + len * 0.96], [x + s * 9, y + len * 0.86]], w, { ql: 1.5, qr: 2.2, root: 0.9, belly: 0.25, n: 7 });
-    H.back.push(ring(-56, 40, 1, 72, 9.5), ring(-38, 60, -1, 60, 9), ring(40, 60, 1, 60, 9), ring(58, 40, -1, 72, 9.5), ring(-8, 70, 1, 48, 8.5), ring(14, 70, -1, 48, 8.5));
+    // bouncy RINGLETS: a soft crown + a mass whose outer edge is made of spiral coils. Each coil is a stack of
+    // comma-shaped turns that alternate side and shrink toward a hooked tip; every turn gets its own shade rim
+    // (perLock) and a C-shaped curl stroke so it reads as a spiral, never as a ring of circles.
+    const coil = (x, y, s, n, w, hh, tilt = 0) => {
+      const turns = [], marks = [];
+      for (let i = 0; i < n; i++) {
+        const k = 1 - i * 0.1, ww = w * k, h = hh * k, sd = i % 2 ? s : -s;
+        const cx = x + sd * w * 0.16 + tilt * i, cy = y + i * hh * 0.68;
+        turns.push(closed([[cx - sd * ww * 0.55, cy - h * 0.42], [cx + sd * ww * 0.2, cy - h * 0.55], [cx + sd * ww * 0.62, cy - h * 0.1], [cx + sd * ww * 0.42, cy + h * 0.42], [cx - sd * ww * 0.05, cy + h * 0.56], [cx - sd * ww * 0.5, cy + h * 0.28], [cx - sd * ww * 0.6, cy - h * 0.05]], 5));
+        marks.push([[cx - sd * ww * 0.34, cy - h * 0.12], [cx - sd * ww * 0.02, cy + h * 0.3], [cx + sd * ww * 0.36, cy + h * 0.04]]);
+      }
+      const ly = y + (n - 1) * hh * 0.68, lx = x + (n % 2 ? -s : s) * w * 0.16 + tilt * (n - 1), ls = n % 2 ? s : -s;
+      turns.push(lock([[lx, ly + hh * 0.3], [lx + ls * w * 0.1, ly + hh * 0.75], [lx + ls * w * 0.45, ly + hh * 0.95], [lx + ls * w * 0.62, ly + hh * 0.78]], w * 0.22, { ql: 1.4, qr: 2.2, root: 1, belly: 0.1, n: 6 }));
+      return { turns: turns.reverse(), marks }; // bottom turns first so each upper turn overlaps the one below
+    };
+    H.back.push(closed([[-44, -42], [-55, -10], [-58, 22], [-54, 56], [-40, 72], [-20, 76], [0, 80], [20, 76], [40, 72], [54, 56], [58, 22], [55, -10], [44, -42], [20, -60], [0, -63], [-20, -60]], 6));
+    H.curlMarks = [];
+    const backCoils = [[-60, 6, 1, 5, 25, 25, -0.6], [-41, 30, -1, 4, 23, 23, 0], [-20, 44, 1, 3, 21, 21, 0], [2, 46, -1, 3, 21, 21, 0], [23, 44, 1, 3, 21, 21, 0], [43, 30, -1, 4, 23, 23, 0], [61, 6, 1, 5, 25, 25, 0.6]];
+    for (const [x, y, s, n, w, hh, t] of backCoils) { const C = coil(x, y, s, n, w, hh, t); H.back.push(...C.turns); H.curlMarks.push(...C.marks); }
     H.front.push(capShape(-6, 1.08));
     const notches = [[-46, -22], [-27, -29], [-7, -33], [13, -31], [32, -26], [46, -18]];
     const tips = [[-37, -5], [-15, -13], [6, -9], [26, -12], [41, -3]];
-    H.front.push(fringeShape(leafEdge(notches, tips, 0.13, [[0.3, -0.06], [0.3, -0.06], [0.3, -0.06], [0.3, -0.06], [0.3, -0.06]]), 1));
+    H.front.push(fringeShape(leafEdge(notches, tips, 0.13, [[0.34, -0.1], [0.34, -0.1], [0.34, -0.1], [0.34, -0.1], [0.34, -0.1]]), 1));
     H.parts.push([[-20, -58], [-26, -44], [-28, -34]], [[2, -60], [-2, -46], [-4, -38]], [[18, -58], [24, -44], [28, -34]]);
+    // little curl hooks on the fringe tips so the bangs belong to the same curly head
+    H.parts.push([[-34, -12], [-38, -8], [-35, -4]], [[-12, -19], [-16, -15], [-13, -11]], [[9, -16], [5, -12], [8, -8]], [[28, -18], [24, -14], [27, -10]]);
     H.castLocks = [H.front[H.front.length - 1]];
-    // face-framing ringlets in front of the shoulders
-    H.front.push(lock([[-41, -30], [-50, -2], [-45, 22], [-53, 42], [-46, 60], [-40, 58]], 9, { ql: 1.6, qr: 2.4, root: 0.8, belly: 0.3, n: 7 }));
-    H.front.push(lock([[41, -30], [50, -2], [46, 20], [54, 38], [47, 54], [41, 52]], 8.5, { ql: 2.4, qr: 1.6, root: 0.8, belly: 0.3, n: 7 }));
-    H.strands.push([[-60, 30], [-61, 56]], [[60, 30], [62, 56]]);
+    // face-framing ringlets in front of the shoulders (own per-turn shading, see buildFrontHair)
+    H.frontLocks = []; H.curlMarksFront = [];
+    for (const [x, y, s, n, w, hh] of [[-50, -14, 1, 4, 17, 20], [51, -14, -1, 4, 17, 20]]) { const C = coil(x, y, s, n, w, hh, 0); H.frontLocks.push(...C.turns); H.curlMarksFront.push(...C.marks); }
     H.shine.push({ cp: [[-30, -50], [-18, -57], [-6, -59]], w: 3.2 }, { cp: [[30, -46], [37, -38]], w: 2.2 });
-    H.shineBack.push({ cp: [[-60, 10], [-62, 26]], w: 2.2 }, { cp: [[56, 46], [52, 58]], w: 2 });
   } else if (style === 'starfall') {
     // hip-length cascade, long centre-parted curtain fringe, two long front locks; ends fade into the tips colour
     H.back.push(closed([[-44, -42], [-54, -6], [-58, 40], [-60, 90], [-64, 140], [-62, 176], [-52, 198], [-32, 190], [-14, 202], [6, 194], [26, 202], [46, 192], [62, 178], [66, 140], [62, 90], [58, 40], [54, -6], [44, -42], [20, -60], [0, -63], [-20, -60]], 6));
@@ -302,6 +316,7 @@ export function buildBackHair(c0, H, item, hp) {
     if (H.tipsFrom != null && hasTips) out.stars = hairTips(c, H.back, H.tipsFrom, item, hp, H.stars, { perLock: true, wash: true });
     const gs = new PIXI.Graphics(); c.addChild(gs);
     for (const s of H.strands.filter((q) => q[0][1] > 60 || Math.abs(q[0][0]) > 60 || q[0][1] < -70)) stroke(gs, s, hp.line, [[0, 0.2], [0.4, 1.1], [1, 0.1]], 0.45);
+    for (const s of H.curlMarks || []) stroke(gs, s, hp.line, [[0, 0.2], [0.5, 1.2], [1, 0.2]], 0.5);
   }
   // swaying tails (twin / pony): own container pivoting at the tie
   for (const T of H.tails) {
@@ -321,6 +336,10 @@ export function buildBackHair(c0, H, item, hp) {
 export function buildFrontHair(c, H, item, hp, tieColor) {
   const out = { stars: null };
   const sh = drawHairGroup(c, H.front, hp);
+  if (H.frontLocks && H.frontLocks.length) {
+    const fl = drawHairGroup(c, H.frontLocks, hp, { perLock: true });
+    for (const s of H.curlMarksFront || []) stroke(fl, s, hp.line, [[0, 0.2], [0.5, 1.1], [1, 0.2]], 0.5);
+  }
   for (const s of H.parts) stroke(sh, s, hp.shade, [[0, 0.3], [0.3, 1.6], [1, 0.1]], 1);
   drawShine(sh, hp, H.shine);
   if (H.tipsFrom != null && item.tips != null) hairTips(c, H.front.slice(-2), H.tipsFrom, item, hp);
