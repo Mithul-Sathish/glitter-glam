@@ -1,6 +1,7 @@
 // Small drawing helpers shared by the Style Battle screens.
 
 import { G } from '../game.js';
+import { characterAtHeight } from '../character.js';
 import { makeIcon, textStyle, PALETTE } from '../ui.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -8,6 +9,36 @@ import { sparkleBurst } from '../effects.js';
 import { starPoints, mixColor, darken, rand } from '../util.js';
 
 export const DEFAULT_BG = [0x3a1466, 0xc0509a];
+
+/** Tiny figures in the lobby and final votes. On Canvas, draw each rival
+ * once instead of replaying thousands of paths per frame. Keep the player
+ * and WebGL figures live. The booth and card animations still run normally. */
+export function gridFigure(player, height) {
+  const { eq, skin, look } = player.avatar;
+  const ch = characterAtHeight(eq, skin, height, { look });
+  const renderer = G.app.renderer;
+  if (player.isMe || renderer.type !== PIXI.RENDERER_TYPE.CANVAS) return ch;
+
+  // Render at 2x display size. Pad the fixed character frame for accessories
+  // and keep the origin between the feet for the entrance animation.
+  const wrap = new PIXI.Container();
+  wrap.addChild(ch);
+  const w = Math.ceil(height * 0.6), h = Math.ceil(height);
+  const region = new PIXI.Rectangle(-w / 2, 4 - h, w, h);
+  let texture;
+  try {
+    texture = renderer.generateTexture(wrap, { region, resolution: 2 });
+  } catch {
+    wrap.removeChild(ch);
+    wrap.destroy();
+    return ch;
+  }
+  wrap.destroy({ children: true });
+  const sprite = new PIXI.Sprite(texture);
+  sprite.anchor.set(0.5, 1 - 4 / h);
+  sprite.once('destroyed', () => texture.destroy(true));
+  return sprite;
+}
 
 /** Theme-tinted stage backdrop: gradient, glitter dots, soft spotlight cones. */
 export function drawStageBg(W, H, theme, { dark = 0.35, cones = true } = {}) {

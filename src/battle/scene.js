@@ -8,7 +8,6 @@
 import { G } from '../game.js';
 import { save, level } from '../save.js';
 import { makeButton, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
-import { characterAtHeight } from '../character.js';
 import { sparkleBurst, confetti, floatHearts } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
@@ -21,7 +20,7 @@ import { createOnlineRoom, onlineBattleAvailable } from './onlineroom.js';
 import { toast } from '../toast.js';
 import { challengerFor } from '../viral/challenge.js';
 import { battleStats, themeCrowns, forfeitBattle } from './stats.js';
-import { drawStageBg, nameBlock, themePill, stamp } from './widgets.js';
+import { gridFigure, drawStageBg, nameBlock, themePill, stamp } from './widgets.js';
 import { DressingUI } from './dressing.js';
 import { RunwayUI } from './runway.js';
 import { VoteUI, ResultsUI } from './finale.js';
@@ -570,7 +569,7 @@ class Lobby {
     this.shown.push(p);
     const { booth } = slot;
     booth.q.visible = false;
-    const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, slot.h * 0.66, { look: p.avatar.look });
+    const ch = gridFigure(p, slot.h * 0.66);
     ch.position.set(slot.x, slot.y + slot.h * 0.27);
     const s = ch.scale.x;
     ch.scale.set(0);
@@ -611,7 +610,7 @@ class Lobby {
       const others = live.real - 1;
       this.setStatus(`Waiting for stylists…  ${Math.ceil(live.endsIn / 1000)}s` + (others > 0 ? `  ·  ${others} other real player${others > 1 ? 's' : ''}` : ''));
     }
-    for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate(ms);
+    for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate?.(ms);
   }
 }
 

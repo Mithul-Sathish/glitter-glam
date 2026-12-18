@@ -17,11 +17,34 @@ import { startFeatures } from './features.js';
 import './plugins.js';
 import { viralBoot } from './viral/challenge.js';
 
+// Software GL struggles with the many overlapping vector shapes. Some
+// browsers still offer it even with failIfMajorPerformanceCaveat enabled.
+function preferWebGL() {
+  let gl;
+  try {
+    gl = document.createElement('canvas').getContext('webgl', {
+      stencil: true, failIfMajorPerformanceCaveat: true,
+    });
+    if (!gl || !gl.getContextAttributes()?.stencil) return false;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return !info || !/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  } catch {
+    return false;
+  } finally {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+// Limit high-DPI fill cost independently of the logical UI and hit areas.
+const accelerated = preferWebGL();
+const pixelBudget = accelerated ? 2304000 : 1300000;
+const density = Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight));
 const app = new PIXI.Application({
   resizeTo: window,
+  forceCanvas: !accelerated,
   antialias: true,
   backgroundColor: 0xffd9ec,
-  resolution: Math.min(window.devicePixelRatio || 1, 2),
+  resolution: Math.min(window.devicePixelRatio || 1, accelerated ? 2 : 1.5, Math.max(1, density)),
   autoDensity: true,
 });
 document.getElementById('game').appendChild(app.view);

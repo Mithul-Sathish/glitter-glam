@@ -16,7 +16,7 @@ import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, t
 import { characterAtHeight, playerOpts } from '../character.js';
 import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
-import { tween, Ease } from '../tween.js';
+import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { happytime } from '../portal.js';
 import { lighten, darken, fmt, clamp, choice, mixColor } from '../util.js';
@@ -169,6 +169,8 @@ export class WardrobeScene {
     const { tabW, tabH, portrait } = this.tabGeom;
     for (const b of this.tabs.children) {
       const active = b.catId === this.cat;
+      if (b.active === active) continue;
+      b.active = active;
       const bg = b.bgG;
       bg.clear();
       bg.beginFill(active ? PALETTE.pink : 0xffffff, active ? 1 : 0.9);
@@ -282,6 +284,7 @@ export class WardrobeScene {
       content,
       setHeight: (ch) => { max = Math.max(0, ch - h + 16); scrollY = clamp(scrollY, 0, max); content.y = -scrollY; paint(); },
       by: (dy, smooth) => {
+        killTweensOf(content);
         scrollY = clamp(scrollY + dy, 0, max);
         if (smooth) tween(content, { y: -scrollY }, 260, { ease: Ease.quadOut });
         else content.y = -scrollY;
@@ -290,6 +293,9 @@ export class WardrobeScene {
     };
 
     box.on('pointerdown', (e) => {
+      // Stop any previous fling at the actual position under the finger.
+      killTweensOf(content);
+      scrollY = -content.y;
       dragging = true; moved = 0;
       startY = e.global.y / G.S; lastY = startY; startScroll = scrollY; vel = 0;
     });
@@ -311,6 +317,7 @@ export class WardrobeScene {
       if (!dragging) return;
       dragging = false;
       setTimeout(() => { this.scrollCapture = false; }, 0);
+      if (moved <= 8) vel = 0;
       const target = clamp(Math.abs(vel) > 3 ? scrollY - vel * 12 : scrollY, 0, max);
       scrollY = target;
       tween(content, { y: -target }, Math.abs(vel) > 3 ? 450 : 300, { ease: Ease.cubicOut });
@@ -322,8 +329,12 @@ export class WardrobeScene {
     return sc;
   }
 
-  buildGrid() {
-    if (this.cat === 'look') return this.buildLookPanel();
+  buildGrid(offset = 0) {
+    if (this.cat === 'look') {
+      this.buildLookPanel();
+      if (offset) this.scroller.by(offset);
+      return;
+    }
     const { x, y, w } = this.gridArea;
     const sc = this.makeScroller();
     const lv = level();
@@ -334,16 +345,42 @@ export class WardrobeScene {
     const cols = Math.max(2, Math.floor(w / 180));
     const cw = (w - 10) / cols;
     const chh = 148;
-    items.forEach((it, i) => {
-      const card = this.makeCard(it, cw - 12, chh - 10, lv);
-      card.position.set(x + (i % cols) * cw + cw / 2, y + Math.floor(i / cols) * chh + chh / 2);
-      sc.content.addChild(card);
-      card.alpha = 0;
-      card.scale.set(0.8);
-      tween(card, { alpha: 1 }, 200, { delay: Math.min(i, 12) * 30 });
-      tween(card.scale, { x: 1, y: 1 }, 300, { delay: Math.min(i, 12) * 30, ease: Ease.backOut });
-    });
     sc.setHeight(Math.ceil(items.length / cols) * chh + (this.portrait ? 56 : 0));
+    if (offset) sc.by(offset);
+
+    // A mask clips pixels but still draws the entire catalog. Keep just the
+    // visible rows and a one-row buffer in the display tree. The buffer gives
+    // thumbnails time to finish before the next row scrolls into view.
+    const cards = new Map();
+    let first = -1, last = -1;
+    sc.updateRows = (entering = false, equipChanged = false) => {
+      const top = -sc.content.y;
+      const start = Math.max(0, Math.floor(top / chh) - 1) * cols;
+      const end = Math.min(items.length, (Math.ceil((top + this.gridArea.h) / chh) + 1) * cols);
+      if (start === first && end === last && !equipChanged) return;
+      first = start;
+      last = end;
+      for (const [i, card] of cards) {
+        if (i < start || i >= end || card.equipped !== (save.eq[this.cat] === card.itemId)) {
+          card.destroy({ children: true });
+          cards.delete(i);
+        }
+      }
+      for (let i = start; i < end; i++) {
+        if (cards.has(i)) continue;
+        const card = this.makeCard(items[i], cw - 12, chh - 10, lv);
+        card.position.set(x + (i % cols) * cw + cw / 2, y + Math.floor(i / cols) * chh + chh / 2);
+        cards.set(i, card);
+        sc.content.addChild(card);
+        if (!entering) continue;
+        card.alpha = 0;
+        card.scale.set(0.8);
+        const delay = Math.min(i, 6) * 20;
+        tween(card, { alpha: 1 }, 150, { delay });
+        tween(card.scale, { x: 1, y: 1 }, 250, { delay, ease: Ease.backOut });
+      }
+    };
+    sc.updateRows(!offset);
   }
 
   makeCard(it, w, h, lv) {
@@ -351,6 +388,7 @@ export class WardrobeScene {
     c.itemId = it.id; // lets guides (onboarding) find this card
     const owned = isOwned(it.id);
     const equipped = save.eq[it.cat] === it.id;
+    c.equipped = equipped;
     const capsule = isCapsule(it); // capsule exclusives: never level-locked, never for sale
     const pass = isPassItem(it); // Glam Pass rewards: earned on the season track only
     const locked = lv < it.lvl && !capsule && !pass;
@@ -397,9 +435,9 @@ export class WardrobeScene {
     const catMeta = CATS.find((cc) => cc.id === it.cat);
     // very pale items get a darker tint so they don't vanish into the swatch
     const pale = ((main >> 16) & 255) + ((main >> 8) & 255) + (main & 255) > 700;
-    const ic = makeIcon(catMeta.icon, 38, mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
+    const fallback = () => makeIcon(catMeta.icon, 38, mythic ? lighten(it.p.c2 || main, 0.2) : pale ? darken(main, 0.22) : main);
     // the real piece on a mini version of her (src/thumbs.js); the icon shows until it's drawn
-    const pic = itemThumb(it, 58, ic);
+    const pic = itemThumb(it, 58, fallback);
     pic.position.set(0, -h / 2 + 40);
     c.addChild(pic);
 
@@ -456,15 +494,19 @@ export class WardrobeScene {
     const mid = this.charMid();
     if (isOwned(it.id)) {
       // toggle equip
-      if (this.preview) this.clearPreview(false);
       const isOn = save.eq[it.cat] === it.id;
       const required = ['hair', 'dress', 'shoes'].includes(it.cat);
-      if (isOn && required) { Sfx.tap(); return; }
+      if (isOn && required) {
+        if (this.preview) this.clearPreview();
+        Sfx.tap();
+        return;
+      }
+      if (this.preview) this.clearPreview(false);
       equip(it.cat, isOn ? null : it.id);
       Sfx.equip();
       sparkleBurst(mid.x, mid.y, { n: 16 });
       this.renderChar();
-      this.buildGridKeepScroll();
+      this.scroller.updateRows(false, true);
       return;
     }
     // Not owned (locked or not): try it on first — dressing up IS the game.
@@ -478,8 +520,7 @@ export class WardrobeScene {
   /** Rebuild the grid without throwing the player back to the top. */
   buildGridKeepScroll() {
     const y0 = this.scroller ? -this.scroller.content.y : 0;
-    this.buildGrid();
-    if (this.scroller && y0) this.scroller.by(y0);
+    this.buildGrid(y0);
   }
 
   clearPreview(rerender = true) {
@@ -724,7 +765,7 @@ export class WardrobeScene {
       cy += 24;
     };
     const tapGuard = (fn) => () => { if (!this.scrollCapture) fn(); };
-    const apply = () => { persist(); Sfx.equip(); this.renderChar(); this.refreshLooks(); this.buildGridKeepScroll(); };
+    const apply = () => { persist(); Sfx.equip(); this.renderChar(); this.buildGridKeepScroll(); };
 
     const swatches = (label, list, isActive, draw, pick) => {
       heading(label);
@@ -1045,6 +1086,7 @@ export class WardrobeScene {
   }
 
   update(ms) {
+    this.scroller.updateRows?.();
     if (this.char && !this.char.destroyed) this.char.charUpdate(ms);
   }
 }

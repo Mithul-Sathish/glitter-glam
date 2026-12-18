@@ -11,7 +11,7 @@ import { happytime } from '../portal.js';
 import { doubleCoinsButton } from '../adui.js';
 import { darken, fmt, rand } from '../util.js';
 import { recordBattle, battleStats } from './stats.js';
-import { starRating, timerBubble, playerToken, squadRibbon, themePill } from './widgets.js';
+import { gridFigure, starRating, timerBubble, playerToken, squadRibbon, themePill } from './widgets.js';
 import { battleShare } from '../viral/challenge.js';
 import { holdToasts } from '../toast.js';
 
@@ -129,7 +129,7 @@ export class VoteUI {
     const job = this.pending && this.pending.shift();
     if (!job || job.c.destroyed) return;
     const { c, p, chH, feetY } = job;
-    const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, chH, { look: p.avatar.look });
+    const ch = gridFigure(p, chH);
     ch.position.set(0, feetY);
     c.addChildAt(ch, 1); // over the card, under the name + stars
     const s = ch.scale.x;
@@ -147,7 +147,7 @@ export class VoteUI {
     }
     if (this.timer) this.timer.set(this.room.phase === 'vote' ? this.room.timeLeft() : 0, this.total);
     if (this.pending && this.pending.length && this.alive) this.buildNextChar();
-    if (this.chars) for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate(ms);
+    if (this.chars) for (const ch of this.chars) if (!ch.destroyed) ch.charUpdate?.(ms);
   }
 
   dispose() { this.alive = false; }

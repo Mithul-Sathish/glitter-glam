@@ -57,6 +57,7 @@ export class OnboardingScene {
 
   dispose() {
     this.alive = false;
+    cancelAnimationFrame(this.portraitFrame);
     if (this.offRestore) this.offRestore();
     if (this.running) { this.running = false; gameplayStop(); }
   }
@@ -311,105 +312,155 @@ export class OnboardingScene {
     const content = new PIXI.Container();
     box.addChild(content);
 
-    const render = () => {
-      content.removeChildren().forEach((ch) => ch.destroy({ children: true }));
-      const pick = this.params.pick;
-      const label = (txt, y) => {
-        const t = new PIXI.Text(txt, { ...textStyle(17, PALETTE.text, 0xffffff, 0), fontWeight: '900' });
-        t.anchor.set(0.5);
-        t.position.set(0, y);
-        content.addChild(t);
-      };
-      label('My skin tone', top + 24);
-      // skin swatches: 2 rows of 5
-      SKINS.forEach((col, i) => {
-        const sx = (i % 5 - 2) * 54;
-        const sy = top + 64 + Math.floor(i / 5) * 48;
-        const sw = new PIXI.Container();
-        const g = new PIXI.Graphics();
-        const sel = pick.skin === i;
-        if (sel) { g.beginFill(PALETTE.gold); g.drawCircle(0, 0, 25); g.endFill(); }
-        g.beginFill(darken(col, 0.25), 0.4); g.drawCircle(1, 3, 20); g.endFill();
-        g.beginFill(col); g.drawCircle(0, 0, 20); g.endFill();
-        g.beginFill(0xffffff, 0.35); g.drawEllipse(-6, -8, 8, 5); g.endFill();
-        // tiny blush cheeks so it reads as a face tone
-        g.beginFill(0xff8fa8, 0.45); g.drawCircle(-9, 6, 4); g.drawCircle(9, 6, 4); g.endFill();
-        g.lineStyle({ width: 3, color: 0xffffff }); g.drawCircle(0, 0, 20); g.lineStyle(0);
-        sw.addChild(g);
-        sw.position.set(sx, sy);
-        sw.eventMode = 'static';
-        sw.cursor = 'pointer';
-        sw.hitArea = new PIXI.Circle(0, 0, 26);
-        sw.on('pointertap', () => {
-          this.poke();
-          pick.skin = i;
-          pick.skinTapped = true;
-          save.skin = i; // skin tone is free: keep it right away
-          persist();
-          Sfx.equip();
-          const m = this.charMid();
-          sparkleBurst(m.x, m.y - this.L.char.h * 0.2, { n: 12 });
-          this.renderChar();
-          render();
-          this.afterPick();
-        });
-        content.addChild(sw);
-      });
-      label('My hair', top + 166);
-      const n = HAIRS.length;
-      const rr = 26;
-      const step = Math.min(60, (pw - 24) / n);
-      HAIRS.forEach((hp, i) => {
-        const hx = (i - (n - 1) / 2) * step;
-        const hy = top + 212;
-        const cont = new PIXI.Container();
-        const sel = pick.hair === i;
-        const bg = new PIXI.Graphics();
-        if (sel) { bg.beginFill(PALETTE.gold); bg.drawCircle(0, 0, rr + 5); bg.endFill(); }
-        bg.beginFill(0xffe3f1); bg.drawCircle(0, 0, rr); bg.endFill();
-        cont.addChild(bg);
-        const mask = new PIXI.Graphics();
-        mask.beginFill(0xffffff); mask.drawCircle(0, 0, rr - 2); mask.endFill();
-        cont.addChild(mask);
+    const skins = [], portraits = [];
+    // Only the full-size preview moves. Bake one small portrait per frame,
+    // keeping the previous set visible while a new skin tone is applied.
+    const refreshPortraits = () => {
+      let next = 0;
+      const draw = () => {
+        if (content.destroyed || box !== this.box) return;
+        const i = next++;
+        const hp = HAIRS[i], slot = portraits[i];
         const eq = { ...save.eq, hair: hp.id, hat: null };
         const ch = createCharacter(eq, pick.skin, { look: { ...save.look, hairDye: hp.dye } });
-        const s = (rr * 2) / 240;
-        ch.scale.set(s);
-        ch.position.set(0, 345 * s);
-        ch.mask = mask;
-        cont.addChild(ch);
-        const rim = new PIXI.Graphics();
-        rim.lineStyle({ width: 3, color: 0xffffff }); rim.drawCircle(0, 0, rr); rim.lineStyle(0);
-        cont.addChild(rim);
-        cont.position.set(hx, hy);
-        cont.eventMode = 'static';
-        cont.cursor = 'pointer';
-        cont.hitArea = new PIXI.Circle(0, 0, rr + 4);
-        cont.on('pointertap', () => {
-          this.poke();
-          pick.hair = i;
-          pick.hairTapped = true;
-          Sfx.equip();
-          const m = this.charMid();
-          sparkleBurst(m.x, m.y - this.L.char.h * 0.32, { n: 14 });
+        const wrap = new PIXI.Container();
+        wrap.addChild(ch);
+        let preview;
+        try {
+          const texture = G.app.renderer.generateTexture(wrap, {
+            region: new PIXI.Rectangle(-120, -465, 240, 240), resolution: 0.75,
+          });
+          preview = new PIXI.Sprite(texture);
+          preview.anchor.set(0.5);
+          preview.width = preview.height = 2 * rr;
+          preview.once('destroyed', () => texture.destroy(true));
+        } catch {
+          // A device without render textures can still use the picker.
+          preview = wrap.removeChild(ch);
+          preview.scale.set(rr / 120);
+          preview.y = 345 * preview.scale.y;
+        }
+        wrap.destroy({ children: true });
+        slot.removeChildren().forEach(child => child.destroy({ children: true }));
+        slot.addChild(preview);
+        if (next < HAIRS.length) this.portraitFrame = requestAnimationFrame(draw);
+      };
+      cancelAnimationFrame(this.portraitFrame);
+      this.portraitFrame = requestAnimationFrame(draw);
+    };
+    const pick = this.params.pick;
+    const label = (txt, y) => {
+      const t = new PIXI.Text(txt, { ...textStyle(17, PALETTE.text, 0xffffff, 0), fontWeight: '900' });
+      t.anchor.set(0.5);
+      t.position.set(0, y);
+      content.addChild(t);
+    };
+    label('My skin tone', top + 24);
+    // skin swatches: 2 rows of 5
+    SKINS.forEach((col, i) => {
+      const sx = (i % 5 - 2) * 54;
+      const sy = top + 64 + Math.floor(i / 5) * 48;
+      const sw = new PIXI.Container();
+      const g = new PIXI.Graphics();
+      const ring = new PIXI.Graphics();
+      ring.beginFill(PALETTE.gold); ring.drawCircle(0, 0, 25); ring.endFill();
+      ring.visible = pick.skin === i;
+      skins.push(ring);
+      sw.addChild(ring);
+      g.beginFill(darken(col, 0.25), 0.4); g.drawCircle(1, 3, 20); g.endFill();
+      g.beginFill(col); g.drawCircle(0, 0, 20); g.endFill();
+      g.beginFill(0xffffff, 0.35); g.drawEllipse(-6, -8, 8, 5); g.endFill();
+      // tiny blush cheeks so it reads as a face tone
+      g.beginFill(0xff8fa8, 0.45); g.drawCircle(-9, 6, 4); g.drawCircle(9, 6, 4); g.endFill();
+      g.lineStyle({ width: 3, color: 0xffffff }); g.drawCircle(0, 0, 20); g.lineStyle(0);
+      sw.addChild(g);
+      sw.position.set(sx, sy);
+      sw.eventMode = 'static';
+      sw.cursor = 'pointer';
+      sw.hitArea = new PIXI.Circle(0, 0, 26);
+      sw.on('pointertap', () => {
+        this.poke();
+        const changed = pick.skin !== i;
+        if (skins[pick.skin]) skins[pick.skin].visible = false;
+        pick.skin = i;
+        ring.visible = true;
+        pick.skinTapped = true;
+        save.skin = i; // skin tone is free: keep it right away
+        persist();
+        Sfx.equip();
+        const m = this.charMid();
+        sparkleBurst(m.x, m.y - this.L.char.h * 0.2, { n: 12 });
+        if (changed) {
           this.renderChar();
-          render();
-          this.afterPick();
-        });
-        content.addChild(cont);
+          refreshPortraits();
+        }
+        picked();
       });
-      const go = makeButton("That's me!", {
-        w: 230, h: 56, color: PALETTE.mint, fontSize: 24,
-        onTap: () => this.confirmLook(),
+      content.addChild(sw);
+    });
+    label('My hair', top + 166);
+    const n = HAIRS.length;
+    const rr = 26;
+    const step = Math.min(60, (pw - 24) / n);
+    const rings = [];
+    HAIRS.forEach((hp, i) => {
+      const hx = (i - (n - 1) / 2) * step;
+      const hy = top + 212;
+      const cont = new PIXI.Container();
+      const ring = new PIXI.Graphics();
+      ring.beginFill(PALETTE.gold); ring.drawCircle(0, 0, rr + 5); ring.endFill();
+      ring.visible = pick.hair === i;
+      rings.push(ring);
+      cont.addChild(ring);
+      const bg = new PIXI.Graphics();
+      bg.beginFill(0xffe3f1); bg.drawCircle(0, 0, rr); bg.endFill();
+      cont.addChild(bg);
+      const mask = new PIXI.Graphics();
+      mask.beginFill(0xffffff); mask.drawCircle(0, 0, rr - 2); mask.endFill();
+      cont.addChild(mask);
+      const slot = new PIXI.Container();
+      slot.mask = mask;
+      portraits.push(slot);
+      cont.addChild(slot);
+      const rim = new PIXI.Graphics();
+      rim.lineStyle({ width: 3, color: 0xffffff }); rim.drawCircle(0, 0, rr); rim.lineStyle(0);
+      cont.addChild(rim);
+      cont.position.set(hx, hy);
+      cont.eventMode = 'static';
+      cont.cursor = 'pointer';
+      cont.hitArea = new PIXI.Circle(0, 0, rr + 4);
+      cont.on('pointertap', () => {
+        this.poke();
+        const changed = pick.hair !== i;
+        rings[pick.hair].visible = false;
+        pick.hair = i;
+        ring.visible = true;
+        pick.hairTapped = true;
+        Sfx.equip();
+        const m = this.charMid();
+        sparkleBurst(m.x, m.y - this.L.char.h * 0.32, { n: 14 });
+        if (changed) this.renderChar();
+        picked();
       });
-      go.position.set(0, top + ph - 42);
-      content.addChild(go);
-      if (pick.skinTapped && pick.hairTapped) {
+      content.addChild(cont);
+    });
+    const go = makeButton("That's me!", {
+      w: 230, h: 56, color: PALETTE.mint, fontSize: 24,
+      onTap: () => this.confirmLook(),
+    });
+    go.position.set(0, top + ph - 42);
+    content.addChild(go);
+    let pulsing = false;
+    const picked = () => {
+      if (pick.skinTapped || pick.hairTapped) this.afterPick();
+      this.nudge(go, 'Looks great? Tap!', pick.skinTapped || pick.hairTapped ? 2600 : 5200);
+      if (pick.skinTapped && pick.hairTapped && !pulsing) {
+        pulsing = true;
         tween(go.scale, { x: 1.08, y: 1.08 }, 700, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
       }
-      this.nudge(go, 'Looks great? Tap!', pick.skinTapped || pick.hairTapped ? 2600 : 5200);
     };
-    render();
+    picked();
+    refreshPortraits();
   }
 
   afterPick() {
@@ -543,53 +594,60 @@ export class OnboardingScene {
     const cw = 112, chh = 178;
     let chosen = this.tryDress;
     let btn = null;
-    const drawCards = () => {
-      cards.removeChildren().forEach((ch) => ch.destroy({ children: true }));
-      GIFTS.forEach((id, i) => {
-        const it = byId[id];
-        const c = new PIXI.Container();
+    const backgrounds = [];
+    GIFTS.forEach((id, i) => {
+      const it = byId[id];
+      const c = new PIXI.Container();
+      const g = new PIXI.Graphics();
+      const paint = () => {
         const sel = chosen === id;
-        const g = new PIXI.Graphics();
+        g.clear();
         g.beginFill(darken(PALETTE.pink, 0.3), 0.22); g.drawRoundedRect(-cw / 2 + 3, -chh / 2 + 6, cw, chh, 18); g.endFill();
         g.beginFill(sel ? 0xfff0b8 : lighten(it.p.c1, 0.75)); g.drawRoundedRect(-cw / 2, -chh / 2, cw, chh, 18); g.endFill();
         g.lineStyle({ width: sel ? 4 : 3, color: sel ? PALETTE.gold : 0xf3c8e2 }); g.drawRoundedRect(-cw / 2, -chh / 2, cw, chh, 18); g.lineStyle(0);
-        c.addChild(g);
-        const mini = characterAtHeight({ ...save.eq, dress: id }, save.skin, 124, { look: save.look });
-        mini.position.set(0, chh / 2 - 46);
-        c.addChild(mini);
-        c.mini = mini;
-        const stars = rarityStars(it.rar, 10);
-        stars.position.set(0, chh / 2 - 34);
-        c.addChild(stars);
-        const nm = new PIXI.Text(it.name, { ...textStyle(13, PALETTE.text, 0xffffff, 0), fontWeight: '900' });
-        nm.anchor.set(0.5);
-        nm.position.set(0, chh / 2 - 15);
-        if (nm.width > cw - 10) nm.scale.set((cw - 10) / nm.width);
-        c.addChild(nm);
-        c.position.set((i - 1) * (cw + 12), top + 54 + chh / 2);
-        c.eventMode = 'static';
-        c.cursor = 'pointer';
-        c.on('pointertap', () => {
-          if (this.leaving) return;
-          this.poke();
-          if (chosen === id) return;
-          chosen = id;
-          this.params.tryDress = this.tryDress = id;
-          Sfx.equip();
-          const m = this.charMid();
-          sparkleBurst(m.x, m.y, { n: 18, power: 1.2 });
-          this.renderChar();
-          this.say(choice(['So cute!!', 'Gorgeous!', 'I love it!', 'Twirl-worthy!']), 'Wear it, or try another');
-          drawCards();
-          showBtn();
-        });
-        cards.addChild(c);
-        if (!chosen) {
-          c.scale.set(0.01);
-          tween(c.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut, delay: 300 + i * 110 });
-        }
+      };
+      paint();
+      backgrounds.push(paint);
+      c.addChild(g);
+      const mini = characterAtHeight({ ...save.eq, dress: id }, save.skin, 124, { look: save.look });
+      mini.position.set(0, chh / 2 - 46);
+      c.addChild(mini);
+      // Only the full-size model needs to move on the Canvas fallback.
+      if (G.app.renderer.type === PIXI.RENDERER_TYPE.CANVAS) {
+        mini.cacheAsBitmapResolution = 0.65;
+        mini.cacheAsBitmap = true;
+      } else c.mini = mini;
+      const stars = rarityStars(it.rar, 10);
+      stars.position.set(0, chh / 2 - 34);
+      c.addChild(stars);
+      const nm = new PIXI.Text(it.name, { ...textStyle(13, PALETTE.text, 0xffffff, 0), fontWeight: '900' });
+      nm.anchor.set(0.5);
+      nm.position.set(0, chh / 2 - 15);
+      if (nm.width > cw - 10) nm.scale.set((cw - 10) / nm.width);
+      c.addChild(nm);
+      c.position.set((i - 1) * (cw + 12), top + 54 + chh / 2);
+      c.eventMode = 'static';
+      c.cursor = 'pointer';
+      c.on('pointertap', () => {
+        if (this.leaving) return;
+        this.poke();
+        if (chosen === id) return;
+        chosen = id;
+        this.params.tryDress = this.tryDress = id;
+        Sfx.equip();
+        const m = this.charMid();
+        sparkleBurst(m.x, m.y, { n: 18, power: 1.2 });
+        this.renderChar();
+        this.say(choice(['So cute!!', 'Gorgeous!', 'I love it!', 'Twirl-worthy!']), 'Wear it, or try another');
+        backgrounds.forEach(paint => paint());
+        showBtn();
       });
-    };
+      cards.addChild(c);
+      if (!chosen) {
+        c.scale.set(0.01);
+        tween(c.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut, delay: 300 + i * 110 });
+      }
+    });
     const showBtn = () => {
       if (btn) return;
       btn = makeButton('Wear it!', {
@@ -603,7 +661,6 @@ export class OnboardingScene {
       delay(400, () => { if (!btn.destroyed) tween(btn.scale, { x: 1.07, y: 1.07 }, 700, { ease: Ease.sineInOut, yoyo: true, repeat: -1 }); });
       this.nudge(btn, 'Wear it!', 3000);
     };
-    drawCards();
     if (chosen) showBtn();
     else this.nudge(cards.children[1], 'Try it on!', 3200);
   }
