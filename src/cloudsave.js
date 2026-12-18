@@ -3,11 +3,14 @@
 //
 // - After the SDK is ready, whichever copy has more lifetime progress
 //   (save.earned) wins: a richer cloud copy replaces the local one, otherwise
-//   the local save is pushed up.
+//   the local save is pushed up. Items owned only in the other copy are kept
+//   (unioned in), so a purchase made on one device is never lost; coins and
+//   counters come from the richer copy (adding them would double-count).
 // - Every local save is mirrored to the cloud (throttled), and immediately
 //   when the tab is hidden or closed.
 
-import { save, onPersist, loadSaveData } from './save.js';
+import { save, onPersist, loadSaveData, persist } from './save.js';
+import { byId } from './items.js';
 import { portalReady, cloudGet, cloudSet } from './portal.js';
 import { emit } from './events.js';
 
@@ -37,6 +40,14 @@ function queuePush() {
 onPersist(queuePush);
 try { window.addEventListener('pagehide', () => { if (synced) pushNow(); }); } catch (e) { /* ignore */ }
 
+/** Add items owned in the other copy (known ids only); persist if anything was added. */
+function unionOwned(ids) {
+  if (!Array.isArray(save.owned)) return;
+  let added = 0;
+  for (const id of ids) if (typeof id === 'string' && byId[id] && !save.owned.includes(id)) { save.owned.push(id); added++; }
+  if (added) persist();
+}
+
 /**
  * Compare the cloud copy with the local save, keep the richer one and start
  * mirroring. Returns true when the cloud copy replaced the local save
@@ -49,8 +60,12 @@ export function reconcileCloudSave() {
   try {
     const raw = cloudGet(CLOUD_KEY);
     const data = raw ? JSON.parse(raw) : null;
+    const localOwned = Array.isArray(save.owned) ? save.owned.slice() : [];
     if (data && typeof data === 'object' && (Number(data.earned) || 0) > (save.earned || 0)) {
       restored = loadSaveData(data);
+      if (restored) unionOwned(localOwned);
+    } else if (data && typeof data === 'object' && Array.isArray(data.owned)) {
+      unionOwned(data.owned);
     }
   } catch (e) { restored = false; }
   if (restored) emit('save:restored', { from: 'cloud' });

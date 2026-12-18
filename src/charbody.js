@@ -140,11 +140,16 @@ export function spAt(A, t) { const N = A.sp.length - 1, i = clamp(Math.round(t *
 // eye-local coords: u = outward (toward the outer corner), v = down. Eye ~24 wide x 24 tall.
 // lid = upper lid key points inner corner -> outer corner; low = lower lid outer -> inner.
 export const EYE_SHAPES = {
-  round: { lid: [[-10.6, 1.4], [-7.8, -7.8], [-1.4, -12.4], [6, -12], [11, -8], [12.8, -2.6]], low: [[12.2, 3.8], [7.4, 11], [0.4, 12.9], [-6.2, 11], [-9.8, 6]], ir: [9.4, 11.8], iy: 1.0 },
+  // each shape differs in SILHOUETTE (height, tilt, lid) so the choice still reads at 70-90 px
+  // round: tall doe eye, outer corner level/soft, big iris
+  round: { lid: [[-10.8, 1.6], [-8.6, -9.4], [-1.8, -14.6], [6, -14.2], [11.6, -9], [12.6, -1.2]], low: [[12, 5.2], [7.4, 12.6], [0.2, 14.4], [-6.6, 12.4], [-10.2, 6.6]], ir: [10.2, 13.2], iy: 0.6 },
   almond: { lid: [[-10.6, 1.2], [-7.4, -7.0], [-1.2, -11.2], [5.8, -11], [10.8, -7.8], [13.4, -4.0]], low: [[12.6, 2.4], [7.6, 9.8], [0.4, 11.8], [-6, 10], [-9.8, 5.4]], ir: [9.0, 11.3], iy: 1.2 },
-  cat: { lid: [[-10.4, 2.6], [-7.4, -5.6], [-1.4, -10], [5.6, -10.8], [11.2, -9], [14.6, -7.2]], low: [[13.2, -0.2], [8, 8.6], [0.6, 10.9], [-6, 9.8], [-9.6, 6.4]], ir: [8.8, 10.9], iy: 1.4 },
-  sleepy: { lid: [[-10.6, 1.8], [-7.6, -4.4], [-1.2, -7.6], [5.8, -7.9], [10.8, -5.6], [13, -1.6]], low: [[12.2, 4.2], [7.4, 10.6], [0.4, 12.2], [-6.2, 10.4], [-9.8, 6]], ir: [9.2, 11.6], iy: 2.6, heavyLid: true },
-  sparkle: { lid: [[-10.8, 1.4], [-8, -8.2], [-1.4, -13], [6.2, -12.6], [11.2, -8.4], [13, -2.6]], low: [[12.4, 4], [7.6, 11.4], [0.4, 13.4], [-6.4, 11.4], [-10, 6.2]], ir: [9.9, 12.4], iy: 1.0, sparkle: true },
+  // cat: narrower, strongly lifted outer corner + long winged liner
+  cat: { lid: [[-10.2, 3.6], [-7.4, -4.2], [-1.4, -8.6], [5.6, -10.4], [11.6, -10.6], [15.6, -10.4]], low: [[14.2, -4.2], [8.6, 5.6], [0.8, 9.2], [-6, 8.8], [-9.4, 7]], ir: [8.6, 10.2], iy: 1.0, wing: 2.2 },
+  // sleepy: half-lidded (low flat lid with a heavy shadow), outer corner drooping
+  sleepy: { lid: [[-10.6, 2.6], [-7.6, -2.4], [-1.2, -4.8], [5.8, -4.6], [10.8, -2.2], [13, 2.4]], low: [[12, 5.6], [7.4, 10.8], [0.4, 12.2], [-6.2, 10.4], [-9.8, 6.4]], ir: [9.2, 11.6], iy: 3.0, heavyLid: true },
+  // sparkle: biggest + roundest, twinkle catchlights
+  sparkle: { lid: [[-11.2, 1.4], [-8.8, -9.6], [-1.6, -15], [6.6, -14.6], [12, -9.4], [13.6, -2.4]], low: [[13, 4.6], [8, 12.8], [0.4, 15], [-6.8, 12.8], [-10.6, 6.6]], ir: [10.8, 13.8], iy: 0.6, sparkle: true },
 };
 export const EYE_KEYS = ['round', 'almond', 'cat', 'sleepy', 'sparkle'];
 export function drawEye(c, pal, o) {
@@ -194,7 +199,8 @@ export function drawEye(c, pal, o) {
   } else fillP(g, ellipsePts(ix + 3.6 * es, iy + 4.8 * es, 1.35 * es, 1.35 * es, 12), 0xffffff, 0.88);
   // lash line: thin at the inner corner, heaviest at the outer third, ends in a little wing
   const L0 = SH.lid[SH.lid.length - 1];
-  const wing = lashK === 2 ? [[L0[0] + 1.6, L0[1] - 1.4]] : [[L0[0] + 2.4, L0[1] - 1.6], [L0[0] + 3.8, L0[1] - 3.2]];
+  const wk = SH.wing || 1;
+  const wing = lashK === 2 ? [[L0[0] + 1.6 * wk, L0[1] - 1.4 * wk]] : [[L0[0] + 2.4 * wk, L0[1] - 1.6 * wk], [L0[0] + 3.8 * wk, L0[1] - 3.2 * wk]];
   stroke(g, W(SH.lid.concat(wing)), lashC, [[0, 0.55 * lw], [0.25, 1.4 * lw], [0.62, 2.6 * lw], [0.84, 2.4 * lw], [1, 0.12]], 1, 6);
   if (lashK !== 2) {
     // one little lash near the end (long lashes: two more, and lower lashes)
