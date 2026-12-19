@@ -12,3 +12,4 @@ import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-rew
 import './music.js'; // background music: synthesised pop loop (Settings -> Music), paused in background tabs and during ads
 import './covers/plugin.js'; // Cover Star magazine studio and album
 import './sweep.js'; // drag through sparkles on the debut runway and in Star Catch
+import './puzzleplugin.js'; // Daily Puzzle after the attendance gift

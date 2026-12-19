@@ -92,3 +92,8 @@ export function runMenuPopups(scene, { shown: already = 0 } = {}) {
   };
   next();
 }
+
+// After claiming the daily gift, its button can lead to a playable activity.
+let dailyAction;
+export function registerDailyAction(factory) { dailyAction = factory; }
+export function dailyActivity() { return dailyAction?.(); }

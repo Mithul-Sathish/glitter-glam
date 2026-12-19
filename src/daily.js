@@ -2,6 +2,7 @@
 // Local calendar days only. Missing one day is forgiven (a 1-day grace), two
 // missed days restart the streak. Day 7 of each week adds a surprise outfit piece.
 
+import { dailyActivity } from './features.js';
 import { G } from './game.js';
 import { save, persist, earnCoins, ownItem, isOwned, level, todayStats } from './save.js';
 import { ITEMS, byId, DYES, isMythic, isCapsule } from './items.js';
@@ -262,10 +263,13 @@ export function openDailyPanel(scene, onClose) {
       rewards.addChild(btn);
       tween(btn.scale, { x: 1.05, y: 1.05 }, 600, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
     } else {
-      const done = new PIXI.Text('Claimed today — come back tomorrow!', textStyle(16, 0x2f9e57, 0xffffff, 0));
-      done.anchor.set(0.5);
+      const action = dailyActivity();
+      const done = action ? makeButton(action.label, {
+        w: Math.min(310, pw - 36), h: 48, color: PALETTE.purple, icon: 'cards',
+        fontSize: 17, onTap: () => action.go(scene),
+      }) : new PIXI.Text('Claimed today!', textStyle(16, 0x2f9e57, 0xffffff, 0));
+      if (!action) done.anchor.set(0.5);
       done.position.set(0, top + 198);
-      if (done.width > pw - 30) done.scale.set((pw - 30) / done.width);
       rewards.addChild(done);
     }
 

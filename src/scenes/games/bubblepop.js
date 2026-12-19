@@ -8,16 +8,29 @@ import { makeIcon } from '../../ui.js';
 import { sparkleBurst, floatText, shake } from '../../effects.js';
 import { tween, Ease } from '../../tween.js';
 import { Sfx } from '../../sound.js';
-import { rand, choice, darken } from '../../util.js';
+import { rand, choice, darken, drawDiamond, drawHeart, drawStar } from '../../util.js';
+import { sweepHit } from '../../sweep.js';
 
 const COLOURS = [
-  { name: 'MINT', hex: 0x4fd6a0 },
-  { name: 'PINK', hex: 0xff6fb0 },
-  { name: 'PURPLE', hex: 0x9a6ee0 },
-  { name: 'YELLOW', hex: 0xffcf3a },
-  { name: 'ORANGE', hex: 0xff8a3c },
+  { name: 'MINT', hex: 0x4fd6a0, mark: (g, r) => drawDiamond(g, 0, 0, r) },
+  { name: 'PINK', hex: 0xff6fb0, mark: (g, r) => drawHeart(g, 0, -r * 0.12, r) },
+  { name: 'PURPLE', hex: 0x9a6ee0, mark: (g, r) => {
+    const a = r * 0.33;
+    g.drawPolygon([-a,-r, a,-r, a,-a, r,-a, r,a, a,a, a,r, -a,r, -a,a, -r,a, -r,-a, -a,-a]);
+  } },
+  { name: 'YELLOW', hex: 0xffcf3a, mark: (g, r) => drawStar(g, 0, 0, 5, r, r * 0.5) },
+  { name: 'ORANGE', hex: 0xff8a3c, mark: (g, r) => g.drawPolygon([0, -r, r, r * 0.8, -r, r * 0.8]) },
 ];
 const TARGET_MS = 9000;
+
+// One high-contrast path shared by the target swatch and its bubbles.
+function drawMark(g, colour, r) {
+  g.lineStyle({ width: 1.5, color: 0xffffff, join: PIXI.LINE_JOIN.ROUND });
+  g.beginFill(0x281945);
+  colour.mark(g, r);
+  g.endFill();
+  g.lineStyle(0);
+}
 
 export class BubblePopScene extends MinigameScene {
   constructor(p) {
@@ -25,7 +38,7 @@ export class BubblePopScene extends MinigameScene {
     this.id = 'bubble';
     this.title = 'Bubble Pop';
     this.icon = 'bubble';
-    this.howTo = 'The banner names a colour — pop THAT colour for big points and a streak! Other colours are safe but only worth a few points. Coin bubbles pay 40. Don\'t touch the thorny ones!';
+    this.howTo = 'Tap or swipe through bubbles matching the banner’s shape and colour. Keep matching for a streak! Other colours give 5 points, coins give 40. Dodge the thorns!';
     this.duration = 45000;
     this.coinRate = 0.28;
     this.bgTop = 0xbfe8f7;
@@ -93,9 +106,7 @@ export class BubblePopScene extends MinigameScene {
     sw.lineStyle({ width: 2.5, color: 0xffffff });
     sw.drawCircle(0, 0, 16);
     sw.lineStyle(0);
-    sw.beginFill(0xffffff, 0.8);
-    sw.drawEllipse(-5, -6, 5, 3);
-    sw.endFill();
+    drawMark(sw, this.target, 10);
     sw.x = -w / 2 + 30;
     t.x = -w / 2 + 54;
     this.bannerW = w;
@@ -124,6 +135,7 @@ export class BubblePopScene extends MinigameScene {
     const r = kind === 'gold' ? rand(26, 32) : rand(24, 42);
     const c = new PIXI.Container();
     const g = new PIXI.Graphics();
+    let colour = null;
     if (kind === 'thorn') {
       g.beginFill(0x5c4a6a, 0.9);
       g.drawCircle(0, 0, r);
@@ -140,13 +152,11 @@ export class BubblePopScene extends MinigameScene {
       g.endFill();
     } else {
       // ~45% of normal bubbles are the target colour, the rest are a mix
-      let colour = null;
       if (kind === 'normal') {
         const wantTarget = this.forceTarget > 0 || Math.random() < (this.easy ? 0.55 : 0.45);
         if (this.forceTarget > 0) this.forceTarget--;
         colour = wantTarget && this.target ? this.target : choice(COLOURS.filter((cc) => cc !== this.target));
       }
-      this.spawnColour = colour;
       const col = kind === 'gold' ? 0xffd35c : colour.hex;
       g.beginFill(col, kind === 'gold' ? 0.92 : 0.82);
       g.drawCircle(0, 0, r);
@@ -160,15 +170,18 @@ export class BubblePopScene extends MinigameScene {
       if (kind === 'gold') {
         const ic = makeIcon('coin', r * 0.9);
         c.addChild(ic);
-      }
+      } else drawMark(g, colour, r * 0.47);
     }
     c.addChildAt(g, 0);
     c.x = rand(40, W - 40);
     c.y = H + r + 10;
+    // Use the same circle for taps and swipes, without testing every path.
+    c.hitArea = new PIXI.Circle(0, 0, r);
+    c.interactiveChildren = false;
     c.eventMode = 'static';
     c.cursor = 'pointer';
     const item = {
-      c, kind, r, colour: kind === 'normal' ? this.spawnColour : null,
+      c, kind, r, colour,
       vy: -(rand(1.3, 2.4) + (45000 - this.timeLeft) / 25000) * (this.easy ? 0.8 : 1),
       sway: rand(0.5, 1.4),
       swayT: rand(0, 9),
@@ -180,6 +193,15 @@ export class BubblePopScene extends MinigameScene {
     this.playLayer.addChild(c);
   }
 
+  sweep(x0, y0, x1, y1) {
+    // Include the wobble in the hit radius. Resolve a fast drag in travel
+    // order so a wrong colour breaks the streak exactly where it was hit.
+    const hits = this.items.filter(({ dead, c, r }) =>
+      !dead && sweepHit(x0, y0, x1, y1, c.x, c.y, r * c.scale.x));
+    hits.sort((a, b) => (a.c.x - b.c.x) * (x1 - x0) + (a.c.y - b.c.y) * (y1 - y0));
+    for (const item of hits) this.pop(item, G.pt(item.c.getGlobalPosition()));
+  }
+
   pop(item, gp) {
     if (item.dead || !this.running) return;
     item.dead = true;
@@ -188,7 +210,7 @@ export class BubblePopScene extends MinigameScene {
       this.addScore(-20, gp.x, gp.y);
       shake(this.root, 10, 300);
       tween(item.c.scale, { x: 0.6, y: 0.6 }, 200);
-      tween(item.c, { alpha: 0 }, 220, { onDone: () => !item.c.destroyed && item.c.destroy() });
+      tween(item.c, { alpha: 0 }, 220, { onDone: () => !item.c.destroyed && item.c.destroy({ children: true }) });
       return;
     }
     const onTarget = item.kind === 'normal' && item.colour === this.target;
@@ -218,7 +240,7 @@ export class BubblePopScene extends MinigameScene {
     tween(ring.scale, { x: 1.8, y: 1.8 }, 240, { ease: Ease.quadOut });
     tween(ring, { alpha: 0 }, 240, { onDone: () => !ring.destroyed && ring.destroy() });
     this.addScore(pts, gp.x, gp.y);
-    item.c.destroy();
+    item.c.destroy({ children: true });
   }
 
   tick(ms) {
@@ -241,14 +263,14 @@ export class BubblePopScene extends MinigameScene {
       it.c.scale.set(1 + Math.sin(it.swayT * it.wob) * 0.05);
       if (it.c.y < -it.r - 20) {
         if (it.kind !== 'thorn') Sfx.miss();
-        it.c.destroy();
+        it.c.destroy({ children: true });
         this.items.splice(i, 1);
       }
     }
   }
 
   cleanup() {
-    for (const it of this.items) if (!it.c.destroyed) it.c.destroy();
+    for (const it of this.items) if (!it.c.destroyed) it.c.destroy({ children: true });
     this.items = [];
   }
 }

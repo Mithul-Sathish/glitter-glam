@@ -12,12 +12,47 @@ const parts = [];
 
 const SPARKLE_COLORS = [0xffffff, 0xffe08a, 0xffb3d3, 0xc4e4fb, 0xe6d4fa];
 
-function makeStarG(color, r, spikes = 4) {
-  const g = new PIXI.Graphics();
-  g.beginFill(color);
-  g.drawPolygon(starPoints(0, 0, spikes, r, r * (spikes === 4 ? 0.32 : 0.5)));
-  g.endFill();
+// Each pool keeps a bounded number of detached, already-drawn Graphics.
+// Recolour and scale the same vector paths instead of rebuilding geometry
+// (and tessellating it again in WebGL) for every sparkle and confetti piece.
+const pools = { star4: [], star5: [], paper: [], heart: [] };
+const POOL_LIMIT = 96;
+
+function particle(shape, color, scale = 1) {
+  const pool = pools[shape];
+  let g = pool.pop();
+  if (!g) {
+    g = new PIXI.Graphics();
+    g.particlePool = pool;
+    g.beginFill(0xffffff);
+    if (shape === 'paper') g.drawRect(-4, -6, 8, 12);
+    else if (shape === 'heart') drawHeart(g, 0, 0, 6);
+    else {
+      const spikes = shape === 'star4' ? 4 : 5;
+      g.drawPolygon(starPoints(0, 0, spikes, 10, spikes === 4 ? 3.2 : 5));
+    }
+    g.endFill();
+  }
+  g.tint = color;
+  g.visible = true;
+  g.alpha = 1;
+  g.rotation = 0;
+  g.scale.set(scale);
   return g;
+}
+
+function recycle(g) {
+  const pool = g.particlePool;
+  if (!pool || pool.length >= POOL_LIMIT) {
+    g.destroy();
+    return;
+  }
+  fxLayer.removeChild(g);
+  pool.push(g);
+}
+
+function makeStarG(color, r, spikes = 4) {
+  return particle(spikes === 4 ? 'star4' : 'star5', color, r / 10);
 }
 
 /** Star burst at a point (global coordinates). */
@@ -49,10 +84,8 @@ export function ambientSparkle(W, H) {
 export function confetti(W, count = 80) {
   const colors = [0xff5f9e, 0xffd35c, 0x8ec9f5, 0x9be8c8, 0xc39aec, 0xffffff];
   for (let i = 0; i < count; i++) {
-    const g = new PIXI.Graphics();
     const c = choice(colors);
-    if (Math.random() < 0.5) { g.beginFill(c); g.drawRect(-4, -6, 8, 12); g.endFill(); }
-    else { g.beginFill(c); drawHeart(g, 0, 0, 6); g.endFill(); }
+    const g = particle(Math.random() < 0.5 ? 'paper' : 'heart', c);
     g.x = rand(0, W); g.y = rand(-200, -10);
     g.rotation = rand(0, Math.PI * 2);
     fxLayer.addChild(g);
@@ -114,8 +147,6 @@ export function coinFly(x, y, tx, ty, n, onArrive) {
     fxLayer.addChild(g);
     const midx = (g.x + tx) / 2 + rand(-80, 80);
     const midy = Math.min(g.y, ty) - rand(40, 140);
-    const p = { x: g.x, y: g.y };
-    tween(p, { x: 1 }, 1, {}); // noop keep-alive
     const start = { x: g.x, y: g.y };
     tween({ t: 0 }, { t: 1 }, rand(500, 800), {
       delay: i * 55,
@@ -137,22 +168,32 @@ export function coinFly(x, y, tx, ty, n, onArrive) {
   }
 }
 
+// The reverse loop already visited the tail. Swap it into the vacated
+// slot without changing the display list's drawing order.
+function removePart(i) {
+  const tail = parts.pop();
+  if (i < parts.length) parts[i] = tail;
+}
+
 /** Per-frame particle update — call with deltaMS. */
 export function updateEffects(ms) {
   const k = ms / 16.667;
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.t += ms;
-    if (p.g.destroyed) { parts.splice(i, 1); continue; }
+    if (p.g.destroyed) { removePart(i); continue; }
     if (p.sway !== undefined) { p.swayT += ms / 300; p.g.x += Math.sin(p.swayT) * p.sway * k; }
     p.vy += (p.grav || 0) * k;
     p.g.x += p.vx * k;
     p.g.y += p.vy * k;
     p.g.rotation += (p.vr || 0) * k;
+    // Confetti starts above the viewport and can fall past it long before
+    // its fade ends. Keep simulating off-screen pieces for resize and re-entry.
+    p.g.visible = p.g.x >= -16 && p.g.x <= G.W + 16 && p.g.y >= -16 && p.g.y <= G.H + 16;
     if (p.twinkle) p.g.alpha = 0.5 + 0.5 * Math.sin(p.t / 120);
     if (p.fade && p.t > p.life * 0.6) p.g.alpha = Math.max(0, 1 - (p.t - p.life * 0.6) / (p.life * 0.4));
     const dead = p.t >= p.life || (p.floorY !== undefined && p.g.y > p.floorY);
-    if (dead) { p.g.destroy(); parts.splice(i, 1); }
+    if (dead) { recycle(p.g); removePart(i); }
   }
 }
 

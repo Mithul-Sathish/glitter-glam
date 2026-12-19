@@ -80,7 +80,7 @@ mode cards underneath (`src/scenes/menu.js`):
    - ⭐ **Star Catch** — tap or swipe through falling stars and trace constellations for
      a bonus, grab shooting stars, dodge storm clouds
    - 🃏 **Memory Match** — find 8 fashion pairs, speed bonus for fast clears
-   - 🫧 **Bubble Pop** — the banner names a target colour; that colour scores
+   - 🫧 **Bubble Pop** — tap or swipe bubbles matching the banner’s colour and symbol. The target scores
      big, other colours are safe but worth less
    - 🎵 **Runway Rhythm** — 3-lane tap-to-the-beat (keys 1·2·3) that speeds up
      through 7 speed levels, with a drum beat and a visual pulse at the hit line
@@ -401,6 +401,14 @@ item on day 7, one missed day is forgiven), plus three daily challenges with a
 bonus for finishing all of them. **Rankings** (medal button) show a medal and
 a league position for every minigame (the rivals are in-game characters, not
 real players) along with runway records.
+
+**Daily Puzzle** appears after you collect the daily gift. Every local day
+brings a new picture of your character in a themed outfit. Tap two tiles or
+drag one onto another to swap them. Correct tiles stay in place. Peek at
+the full picture whenever you like. The 3×3 and 4×4 boards award 40 and 60
+coins respectively on the first solve each day. Replay either board to
+improve your move count. Switching sizes keeps both boards in progress
+until you leave the puzzle.
 
 **Saving**: progress is written to `localStorage` after every round, purchase
 and outfit change, again whenever the tab is hidden or closed, and to a backup
