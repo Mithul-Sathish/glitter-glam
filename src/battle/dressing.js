@@ -2,6 +2,7 @@
 // a scrolling rack of the items you own plus this round's free loaners, your
 // character in a spotlight, a live THEME MATCH meter, a big ticking clock.
 
+import { emit } from '../events.js';
 import { G } from '../game.js';
 import { save } from '../save.js';
 import { CATS, byId, isMythic } from '../items.js';
@@ -35,6 +36,8 @@ export class DressingUI {
     this.eq = { hair: null, dress: null, shoes: null, hat: null, neck: null, bag: null, special: null, ...me.avatar.eq };
     // never start in something you don't own (e.g. an old save), cores must be filled
     this.rack = new Set(this.room.rack);
+    this.categories = new Map();
+    this.grids = new Map();
     for (const cat of Object.keys(this.eq)) if (this.eq[cat] && !this.available(this.eq[cat])) this.eq[cat] = null;
     for (const cat of CORE) if (!this.eq[cat]) { const it = this.itemsFor(cat)[0]; if (it) this.eq[cat] = it.id; }
     this.cat = 'dress';
@@ -43,16 +46,20 @@ export class DressingUI {
     this.score = themeScore(this.eq, this.theme, this.look).score;
     this.build();
     this.room.updateLook(this.avatar());
+    emit('battle:dressing', { ui: this });
   }
 
   available(id) { return save.owned.includes(id) || this.rack.has(id); }
   avatar() { return { eq: { ...this.eq }, skin: this.skin, look: this.look }; }
 
   itemsFor(cat) {
+    if (this.categories.has(cat)) return this.categories.get(cat);
     const ids = new Set([...save.owned, ...this.rack]);
     const list = CATS.some((c) => c.id === cat) ? [...ids].map((id) => byId[id]).filter((it) => it && it.cat === cat) : [];
     // loaners first, then the rarest owned pieces
-    return list.sort((a, b) => (this.rack.has(b.id) - this.rack.has(a.id)) || (b.rar - a.rar) || (b.price - a.price));
+    list.sort((a, b) => (this.rack.has(b.id) - this.rack.has(a.id)) || (b.rar - a.rar) || (b.price - a.price));
+    this.categories.set(cat, list);
+    return list;
   }
 
   // ------------------------------------------------------------ layout
@@ -205,7 +212,10 @@ export class DressingUI {
     this.meter = c;
     // stylist hint: points at the piece that would lift the match the most
     const hb = new PIXI.Container();
-    hb.position.set(x, y + h + 78);
+    const wandY = Math.min(y + h + 78, this.panel.axis === 'x' ? this.panel.y - 44 : this.scene.H - 44);
+    // Fit the meter above the wand while keeping the touch target full size.
+    if (wandY < y + h + 78) c.scale.set(Math.max(0.5, (wandY - y - 32) / (h + 46)));
+    hb.position.set(x, wandY);
     this.hintBtn = hb;
     this.root.addChild(hb);
     this.drawHintBtn();
@@ -311,8 +321,7 @@ export class DressingUI {
     // rack area
     const ready = 74;
     this.area = { x: p.x + 8, y: p.y + 62, w: p.w - 16, h: p.h - 62 - ready };
-    this.gridBox = new PIXI.Container();
-    c.addChild(this.gridBox);
+    this.gridLayer = c.addChild(new PIXI.Container());
     this.buildGrid();
 
     // ready button
@@ -326,11 +335,11 @@ export class DressingUI {
     this.root.addChild(c);
 
     if (this.firstTip) {
-      const tip = new PIXI.Text('Tap clothes to dress up for the theme!', textStyle(15, 0xffffff, PALETTE.pinkDark, 4));
+      const tip = new PIXI.Text('Tap clothes or try Remix!', textStyle(15, 0xffffff, PALETTE.pinkDark, 4));
       tip.anchor.set(0.5);
       if (this.scene.portrait) tip.position.set(p.x + p.w / 2, p.y - 16);
       else tip.position.set(this.charArea.x, this.short ? 92 : 100);
-      const tipMax = this.scene.portrait ? p.w - 20 : p.x - 20;
+      const tipMax = this.scene.portrait ? p.w - 144 : p.x - 20;
       if (tip.width > tipMax) tip.scale.set(tipMax / tip.width);
       this.root.addChild(tip);
       tween(tip, { y: tip.y - 6 }, 500, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
@@ -340,11 +349,16 @@ export class DressingUI {
 
   buildTabs() {
     const p = this.panel;
-    this.tabs.removeChildren().forEach((t) => t.destroy({ children: true }));
+    // Keep unchanged tabs, including their icon paths and hit targets.
+    this.tabState ??= [];
     const n = TAB_ORDER.length;
     const step = Math.min(58, (p.w - 20) / n);
     const r = Math.min(22, step * 0.42);
     TAB_ORDER.forEach((cat, i) => {
+      const key = this.cat === cat ? 'active' : (this.eq[cat] || 'empty');
+      if (this.tabState[i] === key) return;
+      this.tabState[i] = key;
+      this.tabs.children[i]?.destroy({ children: true });
       const meta = CATS.find((c) => c.id === cat);
       const t = new PIXI.Container();
       t.position.set(p.x + p.w / 2 + (i - (n - 1) / 2) * step, this.tabY);
@@ -380,15 +394,38 @@ export class DressingUI {
         this.buildTabs();
         this.buildGrid();
       });
-      this.tabs.addChild(t);
+      this.tabs.addChildAt(t, i);
     });
   }
 
   buildGrid() {
     const a = this.area, p = this.panel;
-    this.gridBox.removeAllListeners();
-    this.gridBox.removeChildren().forEach((c) => c.destroy({ children: true }));
+    // Keep three recent virtual racks. Hidden racks don't draw or receive
+    // events. Switching back restores the player's place in that category.
+    if (this.gridBox) {
+      this.scroll.stop();
+      this.gridBox.visible = false;
+    }
+    const cat = this.cat;
+    const cached = this.grids.get(cat);
+    if (cached) {
+      this.grids.delete(cat);
+      this.grids.set(cat, cached);
+      this.gridBox = cached.box;
+      this.gridBox.visible = true;
+      this.scroll = cached.scroll;
+      this.scroll.revealHint();
+      this.scroll.refresh(true);
+      return;
+    }
+    if (this.grids.size >= 3) {
+      const [old, grid] = this.grids.entries().next().value;
+      grid.box.destroy({ children: true });
+      this.grids.delete(old);
+    }
+    this.gridBox = this.gridLayer.addChild(new PIXI.Container());
     const sc = makeScroller(this.gridBox, a, p.axis, this);
+    this.grids.set(cat, { box: this.gridBox, scroll: sc });
     this.scroll = sc;
     const items = this.itemsFor(this.cat);
     const entries = CORE.includes(this.cat) ? items : [null, ...items];
@@ -401,7 +438,10 @@ export class DressingUI {
     const stride = (horizontal ? cw : chh) + gap;
     const span = horizontal ? a.w : a.h;
     const extent = Math.ceil(entries.length / count) * stride + 4;
-    const hinted = entries.findIndex(it => it && it.id === this.hintId);
+    sc.revealHint = () => {
+      const hinted = entries.findIndex(it => it && it.id === this.hintId);
+      if (hinted >= 0) sc.jump(Math.floor(hinted / count) * stride - 20);
+    };
     const cards = new Map();
     let first = -1, last = -1;
     sc.refresh = (changed = false) => {
@@ -412,8 +452,8 @@ export class DressingUI {
       first = start;
       last = end;
       for (const [i, card] of cards) {
-        const equipped = entries[i] ? this.eq[this.cat] === entries[i].id : !this.eq[this.cat];
-        if (i < start || i >= end || card.equipped !== equipped) {
+        const equipped = entries[i] ? this.eq[cat] === entries[i].id : !this.eq[cat];
+        if (i < start || i >= end || card.equipped !== equipped || card.hinted !== (entries[i]?.id === this.hintId)) {
           card.destroy({ children: true });
           cards.delete(i);
         }
@@ -425,6 +465,7 @@ export class DressingUI {
         const card = this.makeCard(entries[i], width, chh);
         card.position.set(a.x + col * (width + gap) + width / 2 + (horizontal ? 2 : 0),
           a.y + row * (chh + gap) + chh / 2 + 2);
+        card.hinted = entries[i]?.id === this.hintId;
         cards.set(i, card);
         sc.content.addChild(card);
       }
@@ -437,7 +478,7 @@ export class DressingUI {
       sc.content.addChild(t);
     }
     sc.setExtent(extent);
-    if (hinted >= 0) sc.jump(Math.floor(hinted / count) * stride - 20);
+    sc.revealHint();
     sc.refresh();
   }
 
@@ -527,15 +568,23 @@ export class DressingUI {
   }
 
   pick(it, at) {
+    if (this.lockedIn || !this.alive || this.room.phase !== 'dress') return;
     const cat = it ? it.cat : this.cat;
     if (!it && !this.eq[cat]) return;
     if (it && this.eq[cat] === it.id) {
       if (CORE.includes(cat)) { Sfx.tap(); return; }
       it = null; // tapping a worn accessory takes it off
     }
+    this.applyLook({ ...this.eq, [cat]: it ? it.id : null });
+    if (at && it && itemMatch(it, this.theme) > 0.6) sparkleBurst(at.x, at.y, { n: 8, colors: [0xffe08a, 0xffffff] });
+  }
+
+  applyLook(next, undo = false) {
+    if (this.lockedIn || !this.alive || this.room.phase !== 'dress') return;
     if (this.tip) { const tp = this.tip; this.tip = null; tween(tp, { alpha: 0 }, 200, { onDone: () => tp.destroy() }); }
-    this.eq[cat] = it ? it.id : null;
-    if (it && it.id === this.hintId) this.hintId = null;
+    const previous = this.eq;
+    this.eq = next;
+    if (this.hintId && next[byId[this.hintId].cat] === this.hintId) this.hintId = null;
     const before = this.score;
     this.score = themeScore(this.eq, this.theme, this.look).score;
     Sfx.equip();
@@ -552,9 +601,9 @@ export class DressingUI {
     }
     this.setMeter(matchStars(this.score));
     this.room.updateLook(this.avatar());
-    // The selected tab stays white until another category is selected.
+    this.buildTabs();
     this.scroll.refresh(true);
-    if (at && it && itemMatch(it, this.theme) > 0.6) sparkleBurst(at.x, at.y, { n: 8, colors: [0xffe08a, 0xffffff] });
+    emit('battle:edit', { ui: this, previous, undo });
   }
 
   lockIn() {
@@ -686,6 +735,13 @@ function makeScroller(box, area, axis, owner) {
   return {
     content,
     setExtent(ext) { max = Math.max(0, ext - span); pos = clamp(pos, 0, max); apply(); },
+    stop() {
+      fling?.cancel();
+      dragging = false;
+      owner.scrollCapture = false;
+      pos = clamp(pos, 0, max);
+      apply();
+    },
     pos: () => pos,
     jump(v) { pos = clamp(v, 0, max); apply(); },
   };

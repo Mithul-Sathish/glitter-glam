@@ -20,6 +20,8 @@
 //   'onboard:step'  { step }                    first-session flow: 'intro'|'gift'|'runway'|'shop'
 //   'onboard:done'  { skipped }                 first-session flow finished (first purchase) or skipped
 //   (coins/items granted by the first-session flow use source 'onboard'; rewarded videos use 'ad')
+//   'battle:dressing' { ui }                    attach tools for this dressing phase
+//   'battle:edit'   { ui, previous, undo }       one outfit change, including a whole remix
 //   'battle:start'  { room }                    a Style Battle scene opened (room: src/battle/room.js)
 //   'battle:end'    { place, stars, avg, theme, field, won, score, realPlayers }  a Style Battle finished
 //                   (realPlayers = other real people in an online room, 0 offline; src/battle/onlineroom.js)

@@ -207,14 +207,47 @@ export class RunwayUI {
   }
 
   // ------------------------------------------------------------ walks
+  // Looks are locked before the runway. Build at most one model ahead when
+  // the browser has spare time, keeping the actual changeover frame light.
+  prepareNext(index) {
+    if (!window.requestIdleCallback || index < 0) return;
+    const id = this.room.order[index + 1];
+    if (!id) return;
+    const prepare = (deadline) => {
+      this.idleJob = null;
+      if (!this.alive || this.root.destroyed) return;
+      if (deadline.timeRemaining() < 8) {
+        if (this.room.timeLeft() > 500) this.idleJob = window.requestIdleCallback(prepare);
+        return;
+      }
+      const next = this.room.players.find(p => p.id === id);
+      if (!next) return;
+      const { eq, skin, look } = next.avatar;
+      this.prepared = { avatar: next.avatar, ch: createCharacter(eq, skin, { look }) };
+    };
+    this.idleJob = window.requestIdleCallback(prepare);
+  }
+
+  clearPrepared() {
+    if (this.idleJob != null) window.cancelIdleCallback(this.idleJob);
+    this.idleJob = null;
+    this.prepared?.ch.destroy({ children: true });
+    this.prepared = null;
+  }
+
   onWalk({ playerId, index }) {
     if (!this.alive) return;
     const p = this.room.players.find((x) => x.id === playerId);
     if (!p) return;
     for (const w of this.walkers) if (!w.exiting) { w.exiting = true; w.exitT = 0; }
-    const ch = createCharacter(p.avatar.eq, p.avatar.skin, { look: p.avatar.look });
+    // A live room can skip a walk when a player reconnects.
+    const ch = this.prepared?.avatar === p.avatar
+      ? this.prepared.ch : createCharacter(p.avatar.eq, p.avatar.skin, { look: p.avatar.look });
+    if (ch === this.prepared?.ch) this.prepared = null;
+    this.clearPrepared();
+    this.prepareNext(index);
     if (p.isMe) petForCharacter(ch); // the companion pet struts along
-    const score = themeScore(p.avatar.eq, this.theme, p.avatar.look).score;
+    const score = p.score ?? themeScore(p.avatar.eq, this.theme, p.avatar.look).score;
     const hype = expectedStars(score);
     const w = {
       p, ch, t: 0, hype, score, base: this.charH / 560,
@@ -423,6 +456,6 @@ export class RunwayUI {
     }
   }
 
-  dispose() { this.alive = false; }
+  dispose() { this.alive = false; this.clearPrepared(); }
 }
 

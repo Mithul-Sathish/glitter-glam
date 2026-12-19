@@ -122,7 +122,10 @@ always marked with a "GLAM SQUAD" ribbon. They are not real players.
    "Think: ..." hint and a 3-2-1.
 2. **Dressing** (75 s, 90 s on your first battle): your own wardrobe plus a
    **battle rack** of free on-theme loaners (marked LOAN), so brand-new
-   players can compete. A live THEME MATCH meter fills star by star, a
+   players can compete. **Remix** keeps your dress and tries up to three
+   changes from your wardrobe and loaners. **Undo** steps back through the
+   last 20 edits until you lock in. Neither uses a hint. The three most recent
+   categories keep their scroll positions. A live THEME MATCH meter fills star by star, a
    stylist HINT wand (2-3 per battle) points at your best upgrade, and the
    last 10 seconds tick red. Tap READY to lock in early.
 3. **Runway**: everyone walks toward the camera, poses and twirls; the crowd
