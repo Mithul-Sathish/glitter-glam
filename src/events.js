@@ -57,6 +57,7 @@
 //   'friend:heart'  { name, hearts, coins }     a friend's look was hearted (share/heart coins use source 'social')
 //   'social:name'   { name }                    the stylist name changed (src/viral/social.js stylistName())
 //   'photo:snap'    { pose, backdrop, frame, stickers }  a Photo Booth picture was taken
+//   'sync:complete' { player }                  finished five Bestie Sync picks (1 or 2)
 //   'mastery:star'  { gameId, stars, prev, total }  a minigame earned new mastery star(s) (src/mastery.js)
 //   'mastery:reward' { at, reward, capsule }    a star-total reward was paid (coins source 'mastery';
 //                   capsule = openCapsule('gift') result or null). 'game:end' also carries

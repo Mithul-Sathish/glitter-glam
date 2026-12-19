@@ -320,6 +320,23 @@ sad face with a tear when neglected).
   `petForCharacter(ch)` adds the companion beside any character, and
   `drawPet(kind, opts)` draws any pet.
 
+## Bestie Sync
+
+Tap **SYNC** on the home screen. Choose between two full looks five times,
+from dress to finishing touch. Pass the phone with the outfit hidden or send
+a friend the invite link. They get the same choices in the same order. Both
+looks then appear together on the runway with a count of matching picks.
+Share the reveal to send the result back, or start a new round.
+
+- All pieces are previews. No ownership, currency or account is required.
+- The eight-character `sync` code contains a version, deal seed, first picks,
+  optional second picks and check digit. Picks are hidden in the UI but
+  anyone with the link can decode them. There are no names or live connections.
+  Each device renders the looks on its local avatar.
+- Keep the v1 pairs in `src/twins/deck.js` stable for old invites. The plug-in
+  uses the portal invite API and registers a startup route in `src/features.js`.
+  Completing five choices emits `sync:complete` with the player number.
+
 ## 💌 Friends & Sharing (challenge links, look codes, Photo Booth)
 
 Viral loops with no server: everything lives in the link or the code

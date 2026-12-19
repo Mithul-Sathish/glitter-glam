@@ -13,7 +13,7 @@ import { OnboardingScene } from './scenes/onboarding.js';
 import { needsOnboarding } from './onboarding.js';
 import { floatText } from './effects.js';
 import { emit } from './events.js';
-import { startFeatures } from './features.js';
+import { startFeatures, inviteScene } from './features.js';
 import './plugins.js';
 import { viralBoot } from './viral/challenge.js';
 
@@ -138,7 +138,7 @@ function startGame() {
   startFeatures();
   // opened from a friend's challenge / look link: her splash first (src/viral/challenge.js)
   let viral = null;
-  try { viral = viralBoot(); } catch (e) { console.warn('[viral] boot', e); }
+  try { viral = viralBoot() || inviteScene(); } catch (e) { console.warn('[viral] boot', e); }
   if (viral) mount(viral.scene, viral.params);
   else mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
   if (sdk) loadingStop();

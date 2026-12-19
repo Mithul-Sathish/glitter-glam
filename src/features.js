@@ -97,3 +97,14 @@ export function runMenuPopups(scene, { shown: already = 0 } = {}) {
 let dailyAction;
 export function registerDailyAction(factory) { dailyAction = factory; }
 export function dailyActivity() { return dailyAction?.(); }
+
+// A plug-in invite may take the player straight to a scene, even on a fresh save.
+const inviteRoutes = [];
+export function registerInviteRoute(route) { inviteRoutes.push(route); }
+export function inviteScene() {
+  for (const route of inviteRoutes) {
+    const target = route();
+    if (target) return target;
+  }
+  return null;
+}
