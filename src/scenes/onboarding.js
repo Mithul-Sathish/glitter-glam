@@ -197,7 +197,7 @@ export class OnboardingScene {
 
   renderChar(intro = false) {
     const c = this.L.char;
-    const ch = previewLook(this.charLayer, this.previewEq(), this.params.pick.skin, c.h, this.previewLook());
+    const ch = previewLook(this.charLayer, this.previewEq(), this.params.pick.skin, c.h, this.previewLook(), onboard().step === 'intro' ? 'wave' : 'hip');
     ch.position.set(c.x, c.feetY);
     this.char = ch;
     this.charScale = c.h / 560;

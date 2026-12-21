@@ -68,8 +68,10 @@ mode cards underneath (`src/scenes/menu.js`):
   straight from the result screen or keep them for later.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
-- **Music** (`src/music.js`): an original 48-bar disco track with syncopated
-  bass, guitar strums, claps and a recurring melody. Web Audio plays it live with a quieter arrangement
+- **Music** (`src/music.js`): a 32-bar arrangement of Chopin’s public-domain
+  Nocturne in E-flat major, Op. 9 No. 2. The melody is transposed down to
+  B-flat with soft keys, bass and brushed percussion. Web Audio synthesizes
+  the instruments locally and drops the drums for a quieter arrangement
   at night. It starts after the first tap, pauses in background
   tabs, during ads, when the portal asks for silence and in Runway Rhythm and
   Encore (they have their own beats), and has its own on/off in Settings.

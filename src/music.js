@@ -1,4 +1,4 @@
-// Boutique pop, played through the game's gesture-unlocked Web Audio context.
+// Boutique piano, played through the game's gesture-unlocked Web Audio context.
 // Settings -> Music is independent of effects. Both obey portal and ad mutes.
 import { G } from './game.js';
 import { save, persist } from './save.js';
@@ -7,44 +7,58 @@ import { isNight } from './theme.js';
 import { on } from './events.js';
 
 const QUIET_SCENES = new Set(['RhythmScene', 'SimonScene']);
-const EIGHTH = 30 / 118;
+// Chopin, Nocturne in E-flat major, Op. 9 No. 2 (1830s, public domain).
+// A trio arrangement transposed down a fourth to B-flat. The four beats in each bar subdivide
+// into threes. Pitch numbers are MIDI, durations are in eighths.
+const EIGHTH = 20 / 76; // 76 dotted quarters per minute
+const SECTION = 4 * 12;
 const LOOKAHEAD = 0.45;
 
-// "Catwalk" — bass root, then a compact guitar voicing. MIDI notes.
-const F = [41, 57, 60, 64, 67], G6 = [43, 55, 59, 62, 64];
-const Em = [40, 55, 59, 62, 67], Am = [45, 55, 60, 64, 69];
-const Dm = [38, 57, 60, 65, 69], C = [36, 55, 60, 64, 67];
-const C6 = [36, 57, 60, 64, 67], G7 = [43, 55, 59, 62, 65];
-
-// Each phrase is a bar. Notes are [eighth, pitch, duration in eighths].
-// A short call and answer comes back with a different landing each time.
-const call = [F, [0,69,0.7], [1,69,1.35], [3,72,1.6], [5,69,0.8], [6,67,1.5]];
-const reply = [G6, [0,71,2.4], [3,69,0.7], [4,67,1.4], [6,64,1.4]];
-const hook = [
-  call, reply,
-  [Em, [0,67,0.7], [1,67,1.35], [3,71,1.6], [5,67,0.8], [6,64,1.5]],
-  [Am, [0,69,2.3], [3,67,0.75], [4,64,2.5]],
-  call, [G6, [0,71,1.5], [2,69,0.7], [3,67,1.6], [6,62,0.8], [7,64,0.7]],
-  [C, [0,67,2.3], [3,64,0.75], [4,60,2.8]], [C6],
+// Bass and right-hand shell voicings. Keep the melody clear of the keys.
+const Eb = [39, 55, 62, 65], BbEb = [39, 56, 58, 62], EbD = [38, 55, 58, 63];
+const C7 = [36, 52, 58, 62], Fm = [41, 55, 56, 63], Falt = [41, 52, 58, 61];
+const Bb = [34, 53, 56, 62], G7 = [35, 53, 55, 62], Cm = [36, 55, 58, 63];
+const Adim = [33, 54, 60, 63], sus = [34, 53, 56, 63], home = [39, 55, 58, 60];
+const Ab = [44, 55, 60, 63], Abm = [44, 54, 59, 63], F7 = [41, 57, 63, 67];
+const FA = [33, 53, 60, 65], Edim = [40, 55, 58, 61], Gm = [43, 53, 58, 62];
+const A = [
+  [Eb, BbEb, home, EbD], [C7, C7, Falt, Fm],
+  [Bb, G7, Cm, Adim], [sus, Bb, home, home],
 ];
-const verse = [
-  [Am], [Em, [3,64,0.8], [4,67,1.5], [6,71,1.4]],
-  [F, [0,69,2.6]], [C, [5,67,0.7], [6,64,1.4]],
-  [Dm, [1,65,1.3], [3,64,0.7], [4,62,1.6]], [Em],
-  [F, [3,60,0.8], [4,65,1.6], [6,69,1.4]], [G7, [0,67,3]],
+const B = [
+  [Bb, Bb, FA, FA], [Ab, Abm, Eb, home],
+  [Edim, C7, F7, Gm], [Cm, F7, sus, Bb],
 ];
-const breakaway = [
-  [Dm, [0,65,3], [5,69,1.7]], [G6, [1,67,2.7]],
-  [C, [0,64,3], [5,67,1.7]], [Am, [1,60,2.7]],
-  [Dm], [Em], [F, [4,65,1.5], [6,64,1.4]], [G7, [0,62,3.5]],
+// Each bar is a continuous line of [pitch, length] pairs. Zero is a rest.
+const theme = [
+  [79,4, 77,1, 79,1, 77,3, 75,2, 70,1],
+  [79,2, 72,1, 84,2, 79,1, 82,3, 80,2, 79,1],
+  [77,3, 79,2, 74,1, 75,3, 72,3],
+  [70,1, 86,1, 84,1, 82,.5, 80,.5, 79,.5, 80,.5, 72,.5, 74,.5, 75,4, 0,1, 70,1],
 ];
-const song = [...hook, ...verse, ...hook, ...breakaway, ...hook,
-  [F], [G6], [Em], [Am, [5,60,0.8], [6,64,1.2]], [Dm], [Em], [F], [G7]];
+const bridge = [
+  [77,3, 79,2, 77,1, 77,3, 72,3],
+  [75,1, 75,1, 75,1, 75,1, 74,.5, 75,.5, 77,.5, 75,.5, 75,3, 70,3],
+  [82,3, 81,2, 79,1, 77,3, 74,3],
+  [75,3, 74,1, 72,1, 74,1, 70,2, 71,1, 72,2, 74,1],
+];
+const variation = [
+  [79,3, 77,.5, 79,.5, 77,.5, 76,.5, 77,.5, 79,.5, 77,2, 75,3, 77,1],
+  [79,1, 71,.5, 72,.5, 73,.5, 72,.5, 77,1, 76,.5, 80,.5, 79,1, 82,3, 80,2, 79,1],
+  theme[2],
+  [70,1, 86,1, 84,1, 82,1, 80,1, 74,1, 75,5, 0,1],
+];
+// Give the melody room to disappear. The last two bars thin down to
+// sustained chords, then the B-flat pickup leads back into the opening.
+const song = [
+  [A,theme], [B,bridge], [A,variation], [B,null],
+  [A,theme], [B,bridge], [A,variation], [A,null],
+];
 
 let band;
 let playing = false;
 let nextT = 0;
-let step = 0;
+let step = song.length * SECTION - 1; // begin on the pickup
 
 export function musicEnabled() { return save.music !== false; }
 export function setMusicEnabled(enabled) {
@@ -69,46 +83,50 @@ function instruments(ctx) {
     }
     return buffer;
   }
-  const guitar = sample(1.5, t => {
-    const p = tau * 261.626 * t;
-    return (0.52 * Math.sin(p) + 0.25 * Math.sin(p * 1.003)) * Math.exp(-4 * t)
-      + 0.28 * Math.sin(p * 2.001) * Math.exp(-9 * t)
-      + (0.19 * Math.sin(3 * p) + 0.09 * Math.sin(5 * p)) * Math.exp(-20 * t);
+  // Tine and resonator. The attack loses harmonics quickly, leaving a
+  // round sustain. Two slightly different tunings beat against each other.
+  const keys = sample(3, t => {
+    const p = tau * 195.998 * t;
+    return (0.56 * Math.sin(p) + 0.24 * Math.sin(p * 1.0025)) * Math.exp(-1.25*t)
+      + 0.18 * Math.sin(2.002*p) * Math.exp(-3*t)
+      + 0.16 * Math.sin(3.006*p) * Math.exp(-7*t)
+      + 0.06 * Math.sin(6.97*p) * Math.exp(-26*t);
   });
-  const bass = sample(1.6, t => {
-    const p = tau * (87.307 * t + 0.08 * (1 - Math.exp(-70 * t)));
-    return (0.7 * Math.sin(p) + 0.38 * Math.sin(2 * p)
-      + 0.17 * Math.sin(3 * p) * Math.exp(-9 * t)) * Math.exp(-1.5 * t);
+  const lead = sample(4, t => {
+    const p = tau * 391.995 * t;
+    // Slightly stretched partials and a pair of unison strings. Let the
+    // hammer noise die out before the key itself reaches full volume.
+    const strings = 0.42 * Math.sin(p) + 0.30 * Math.sin(p*0.9977)
+      + 0.25 * Math.sin(2.001*p) * Math.exp(-1.6*t)
+      + 0.16 * Math.sin(3.004*p) * Math.exp(-3.1*t)
+      + 0.09 * Math.sin(4.012*p) * Math.exp(-9*t)
+      + 0.04 * Math.sin(5.024*p) * Math.exp(-16*t);
+    const hammer = (Math.random()-0.5) * 0.042 * Math.exp(-115*t);
+    return strings * Math.min(1, 115*t) * Math.exp(-1.15*t) + hammer;
   });
-  // A double-tracked, softly scooped lead with a little vibrato on long notes.
-  const lead = sample(2, t => {
-    const p = tau * (392 * t + 0.44 * Math.exp(-38 * t)
-      + 0.32 * Math.sin(tau * 5 * t) * Math.min(1, Math.max(0, (t - 0.18) * 7)));
-    return (0.51 * Math.sin(p) + 0.28 * Math.sin(p * 0.996)
-      + 0.16 * Math.sin(2 * p) + 0.07 * Math.sin(3 * p)) * Math.min(1, t * 50);
+  const bass = sample(2.4, t => {
+    const p = tau * 58.27 * t;
+    return (0.7*Math.sin(p) + 0.36*Math.sin(2*p)*Math.exp(-1.2*t)
+      + 0.17*Math.sin(3*p)*Math.exp(-8*t)) * Math.exp(-1.75*t);
   });
-  const echo = ctx.createDelay();
-  echo.delayTime.value = 1.5 * EIGHTH;
+  const kick = sample(0.32, t => Math.sin(tau * (52*t + 1.5*(1-Math.exp(-60*t)))) * Math.exp(-15*t));
+  let low = 0;
+  const brush = sample(0.24, t => {
+    low += 0.27 * (Math.random()*2 - 1 - low);
+    return low * Math.min(1, t*90) * Math.exp(-21*t);
+  });
+  // A single stereo room return shared by every note, including the tails.
+  const room = ctx.createConvolver();
+  const impulse = ctx.createBuffer(2, Math.ceil(0.68 * ctx.sampleRate), ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = Math.floor(ctx.sampleRate * 0.018); i < data.length; i++) data[i] = (Math.random()*2-1)*Math.exp(-i/(0.15 * ctx.sampleRate));
+  }
+  room.buffer = impulse;
   const wet = ctx.createGain();
-  wet.gain.value = 0.16;
-  echo.connect(wet).connect(bus);
-
-  const kick = sample(0.32, t => Math.sin(tau * (56 * t + 2 * (1 - Math.exp(-55 * t)))) * Math.exp(-16 * t));
-  const noise = () => Math.random() * 2 - 1;
-  let low = 0, high = 0, last = 0;
-  const clap = sample(0.23, t => {
-    const n = noise();
-    low += 0.18 * (n - low);
-    high += 0.65 * (n - high);
-    const burst = t < 0.036 ? Math.exp(-130 * (t % 0.012)) : Math.exp(-22 * (t - 0.036));
-    return (high - low) * burst;
-  });
-  const hat = sample(0.11, t => {
-    const n = noise(), h = n - last;
-    last = n;
-    return h * Math.exp(-48 * t);
-  });
-  return { bus, guitar, bass, lead, kick, clap, hat, echo };
+  wet.gain.value = 0.28;
+  room.connect(wet).connect(bus);
+  return { bus, keys, bass, lead, kick, brush, room };
 }
 
 function play(ctx, buffer, t, level, semitones = 0, length = 0) {
@@ -123,45 +141,56 @@ function play(ctx, buffer, t, level, semitones = 0, length = 0) {
     gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.07);
   }
   src.connect(gain).connect(band.bus);
-  if (buffer === band.lead) gain.connect(band.echo);
+  if (buffer === band.lead || buffer === band.keys) gain.connect(band.room);
   src.start(t);
   if (length) src.stop(t + length * EIGHTH + 0.08);
 }
 
 function scheduleStep(ctx, t) {
-  const bar = Math.floor(step / 8), i = step % 8;
-  const [chord, ...notes] = song[bar];
-  const night = isNight();
-  const chorus = Math.floor(bar / 8) % 2 === 0;
-  const light = night || (bar >= 24 && bar < 28) || bar >= 44;
-  const turnaround = bar % 8 === 7;
-  const rest = turnaround && i >= 6;
-  if (!rest) {
-    if (i % 2 === 0 && (i % 4 === 0 || (chorus && !light))) {
-      play(ctx, band.kick, t, light ? 0.058 : 0.145);
+  const section = Math.floor(step / SECTION);
+  const bar = Math.floor(step / 12) % 4;
+  const i = step % 12, beat = Math.floor(i / 3);
+  const [changes, melody] = song[section];
+  const chord = changes[bar][beat];
+  const soft = isNight() || section === song.length - 1;
+  const intensity = soft ? 0.7 : 1;
+  // The first statement rolls outward from the bass. Answer with tighter
+  // chords on the return, then leave just the broken chords in the outro.
+  const roll = !melody || (section === 0 && beat % 2 === 0);
+  if (i % 3 === 0) {
+    const repeat = beat > 0 && changes[bar][beat-1] === chord;
+    if (!repeat) play(ctx, band.bass, t, 0.105*intensity, chord[0]-39, beat === 0 ? 3.5 : 2.7);
+    if (!soft && (section || bar)) {
+      if (beat % 2) play(ctx, band.brush, t+0.025, 0.041);
+      else play(ctx, band.kick, t, beat ? 0.068 : 0.092);
     }
-    if (i % 4 === 2 && !night) play(ctx, band.clap, t + 0.009, light ? 0.042 : 0.105);
-    if (i % 2 && !light) play(ctx, band.hat, t, i === 7 ? 0.026 : 0.016);
-    if (i === 0 || i === 5 || (!light && i === 3)) {
-      const offset = i === 3 ? 12 : i === 5 && chorus ? 7 : 0;
-      play(ctx, band.bass, t + 0.01, night ? 0.084 : 0.14, chord[0] + offset - 41, i ? 1.2 : 2.4);
+    if (!repeat || !melody || (!soft && beat === 3)) {
+      const start = t + (repeat || roll ? EIGHTH : 0.033);
+      for (let j=1; j<=3; j++) {
+        const lift = roll && j === 3 ? EIGHTH : (j-1)*0.015;
+        const level = (melody ? 0.032 : 0.048) * intensity;
+        play(ctx, band.keys, start + lift, level, chord[j]-60, repeat || roll ? 1.8 : 3.1);
+      }
     }
+  } else if (i % 3 === 2 && !soft && section && i !== 11) {
+    play(ctx, band.brush, t, 0.014);
   }
-  if (i === 7 && !light && bar % 2) {
-    const nextRoot = song[(bar + 1) % song.length][0][0];
-    play(ctx, band.bass, t, 0.09, nextRoot - 42, 0.7);
-  }
-  // Strum across the beat with alternating downstrokes and upstrokes.
-  if (i === 0 || (!light && (i === 3 || (i === 6 && !turnaround)))) {
-    for (let j = 1; j < chord.length; j++) {
-      play(ctx, band.guitar, t + (i === 3 ? 4 - j : j - 1) * 0.009,
-        night ? 0.042 : 0.053, chord[j] - 60, light ? 3.2 : i ? 0.68 : 1.5);
+  if (melody) {
+    const line = melody[bar];
+    for (let j=0, at=0; j<line.length; j+=2) {
+      const pitch = line[j], length = line[j+1];
+      if (pitch && Math.floor(at) === i) {
+        const volume = length < 1 ? 0.039 : length === 1 ? 0.057 : 0.078;
+        const accent = pitch > 81 ? 0.78 : beat === 3 ? 0.84 : 1;
+        const delay = (at-i)*EIGHTH + (i%3 ? 0.012 : 0.024);
+        play(ctx, band.lead, t+delay, volume*intensity*accent, pitch-72, length + 0.48);
+      }
+      at += length;
     }
+  } else if (bar === 3 && i === 11) {
+    play(ctx, band.lead, t, 0.056*intensity, -2, 1.5);
   }
-  for (const [when, pitch, length] of notes) {
-    if (i === when) play(ctx, band.lead, t + 0.012, night ? 0.047 : 0.079, pitch - 67, length);
-  }
-  step = (step + 1) % (song.length * 8);
+  step = (step + 1) % (song.length * SECTION);
 }
 
 function tick() {

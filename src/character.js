@@ -19,7 +19,7 @@
 // STYLE (never drift back to the rejected sticker art): thin warm ink (a
 // darker tone of each part's own colour, never black; thin toward the light,
 // heavier under/right), flat colour + ONE cel-shade tone, big soft-anime eyes
-// (iris clipped by the lid, one big oval highlight + one dot, tapered lash
+// (iris clipped by the lid, one soft catchlight, tapered lash
 // line), shaped hair clumps with a designed fringe and 1-3 comma shines,
 // matte fabric (no white gloss on cloth or shoes), real hands with thumbs.
 // NEVER: white rings round irises, star sparkles on every eye, helmet hair,

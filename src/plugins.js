@@ -9,7 +9,7 @@ import './league.js'; // Weekly Style Leagues: 20-stylist groups, Glam Points, p
 import './boutique.js'; // My Boutique (idle coins, welcome-back popup) + Pets (imports ./pets.js: companions, daily care)
 import './viral/plugin.js'; // Friends & Sharing: FRIENDS side button (look codes, challenge links, Photo Booth)
 import './masteryplugin.js'; // Minigame mastery: Daily Featured Game / star-reward ribbon on the home Minigames card
-import './music.js'; // background music: synthesised pop loop (Settings -> Music), paused in background tabs and during ads
+import './music.js'; // background music: Nocturne piano trio (Settings -> Music), paused in background tabs and during ads
 import './covers/plugin.js'; // Cover Star magazine studio and album
 import './sweep.js'; // drag through sparkles on the debut runway and in Star Catch
 import './puzzleplugin.js'; // Daily Puzzle after the attendance gift

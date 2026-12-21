@@ -203,7 +203,7 @@ export class MenuScene {
       this.ring.push(s);
     }
 
-    const ch = characterAtHeight(save.eq, save.skin, charH, playerOpts());
+    const ch = characterAtHeight(save.eq, save.skin, charH, { ...playerOpts(), pose: 'hip' });
     ch.position.set(charX, floorY + 4);
     r.addChild(ch);
     this.char = ch;
