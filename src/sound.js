@@ -1,4 +1,4 @@
-// Tiny WebAudio synth — no audio assets needed. All sounds are short cute blips.
+// Web Audio effects and the shared audio context for the soundtrack.
 
 import { emit } from './events.js';
 
@@ -75,6 +75,7 @@ export function initSound() {
   const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
   const unlock = () => {
     const c = ac();
+    if (c) emit('audio:unlock');
     if (c && c.state === 'running') evs.forEach((e) => window.removeEventListener(e, unlock, true));
   };
   evs.forEach((e) => window.addEventListener(e, unlock, true));

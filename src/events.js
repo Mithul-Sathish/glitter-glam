@@ -14,6 +14,9 @@
 //   'menu:built'    { scene }                   the home screen finished building
 //   'level:up'      { lv, reward }
 //   'portal:ready'  {}                          CrazyGames SDK initialised (portal.js)
+//   'audio:unlock'  {}                          first audio gesture or resume after suspension
+//   'audio:mute'    { muted }                   combined portal and ad mute changed
+//   'music:track'   { title }                   selected soundtrack changed
 //   'ad:start'      { kind }                    'rewarded' | 'midgame' ad began (game audio muted)
 //   'ad:end'        { kind, ok }                ad over; ok = watched to the end
 //   'save:restored' { from }                    a richer cloud save replaced the local one ('cloud')

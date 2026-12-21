@@ -6,8 +6,8 @@ coins, collect an ever-growing wardrobe of sparkly outfits (plus capsule-only
 and season-pass pieces), adopt a pet, run your own boutique, climb the weekly
 style leagues and challenge your friends with a link.
 
-Everything is drawn procedurally (Pixi `Graphics`, no image assets), all sound
-is a tiny WebAudio synth, and the whole game is playable offline.
+Everything is drawn procedurally (Pixi `Graphics`, no image assets), effects use Web Audio,
+music is bundled locally, and the whole game is playable offline.
 
 ## Play
 
@@ -68,11 +68,9 @@ mode cards underneath (`src/scenes/menu.js`):
   straight from the result screen or keep them for later.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
-- **Music** (`src/music.js`): a 32-bar arrangement of Chopin’s public-domain
-  Nocturne in E-flat major, Op. 9 No. 2. The melody is transposed down to
-  B-flat with soft keys, bass and brushed percussion. Web Audio synthesizes
-  the instruments locally and drops the drums for a quieter arrangement
-  at night. It starts after the first tap, pauses in background
+- **Music** (`src/music.js`) plays two [CC0 tracks by Holizna](vendor/music/CREDITS.md).
+  Tap **Next** in Settings to switch tracks. The first track loads after
+  a player gesture with music enabled. Playback is quieter at night and pauses in background
   tabs, during ads, when the portal asks for silence and in Runway Rhythm and
   Encore (they have their own beats), and has its own on/off in Settings.
 
@@ -580,8 +578,8 @@ already have progress never see it.
 - ES modules, no bundler. Scenes live in `src/scenes/`, minigames share a
   base class (`minigame.js`) that provides intro cards, countdowns, scoring,
   results and coin payouts.
-- All art is Pixi `Graphics` (no image assets); sound is a tiny WebAudio synth
-  (no audio assets).
+- All art is Pixi `Graphics` (no image assets); effects are synthesized
+  with Web Audio. Include `vendor/music/` in static deployments.
 - Sparkles, confetti, floating hearts and coin flights run through one shared
   particle layer (`src/effects.js`); a mini tween engine (`src/tween.js`)
   drives every animation. Day/night theming lives in `src/theme.js`.

@@ -21,7 +21,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 ## Tech stack and architecture
 
 - **No build step.** The game is plain ES modules plus a vendored **PixiJS 7.4.3 legacy build** (`vendor/pixi.min.js`, global `PIXI`). The legacy build has a Canvas fallback when there is no WebGL. Do not swap it for the non-legacy build.
-- **Art and sound are all code.** There are no image files: art is procedural Pixi `Graphics`, and sound is generated with WebAudio. The font is Fredoka in `vendor/fonts`, under the OFL licence.
+- **Art and effects are code.** There are no image files. Art uses procedural Pixi `Graphics` and effects use Web Audio. The soundtrack uses two locally bundled CC0 recordings in `vendor/music/` (see its `CREDITS.md`). The font is Fredoka in `vendor/fonts`, under the OFL licence.
 - **Boot:** `index.html` → `src/main.js`.
   - It waits for the fonts and the portal SDK, then shows the onboarding scene for new saves and `MenuScene` for everyone else.
   - Boot errors are shown on the splash screen through `window.__bootFail`.
