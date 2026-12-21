@@ -8,8 +8,8 @@ import { on, emit } from './events.js';
 
 const QUIET_SCENES = new Set(['RhythmScene', 'SimonScene']);
 const tracks = [
-  { title: 'Poor, But Happy', file: 'poor-but-happy.mp3' },
-  { title: 'Keeping Cool', file: 'keeping-cool.mp3' },
+  { title: 'Love Love Love', file: 'love-love-love.mp3' },
+  { title: 'Back In The 80s', file: 'back-in-the-80s.mp3' },
 ];
 let index = 0;
 let player, output;

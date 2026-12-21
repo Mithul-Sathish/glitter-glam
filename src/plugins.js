@@ -15,3 +15,4 @@ import './sweep.js'; // drag through sparkles on the debut runway and in Star Ca
 import './puzzleplugin.js'; // Daily Puzzle after the attendance gift
 import './battle/remixplugin.js'; // remix and undo in the battle dressing room
 import './twins/plugin.js'; // Bestie Sync blind outfit game and two-player reveals
+import './pose.js'; // tap the home model for a short pose

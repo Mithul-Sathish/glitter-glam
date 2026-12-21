@@ -23,7 +23,7 @@ import { affordableCount } from '../mastery.js';
 import { isNight, nite, niteSoft } from '../theme.js';
 import { makeHUD, makeBackground, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { characterAtHeight, playerOpts } from '../character.js';
-import { sparkleBurst, floatHearts } from '../effects.js';
+import { sparkleBurst } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { rand, choice, darken, fmt } from '../util.js';
@@ -207,21 +207,7 @@ export class MenuScene {
     ch.position.set(charX, floorY + 4);
     r.addChild(ch);
     this.char = ch;
-    this.charBaseY = ch.y;
     this.charScale = charH / 560;
-    ch.eventMode = 'static';
-    ch.cursor = 'pointer';
-    ch.on('pointertap', (e) => {
-      Sfx.sparkle();
-      const lp = G.ev(e);
-      sparkleBurst(lp.x, lp.y, { n: 14 });
-      floatHearts(charX, ch.y - charH * 0.7, 4);
-      killTweensOf(ch.scale);
-      tween(ch.scale, { x: this.charScale * 1.06, y: this.charScale * 1.06 }, 120, {
-        ease: Ease.quadOut,
-        onDone: () => tween(ch.scale, { x: this.charScale, y: this.charScale }, 300, { ease: Ease.elasticOut }),
-      });
-    });
     // the companion pet (src/pets.js homePet) stands in the gap between her and the rail
     this.petSpot = (size) => {
       if (portrait) {
@@ -827,7 +813,6 @@ export class MenuScene {
       }
     }
     if (this.char && !this.char.destroyed) {
-      this.char.y = this.charBaseY + Math.sin(t / 800) * 5;
       this.char.charUpdate(ms);
     }
     for (const s of this.ring) {

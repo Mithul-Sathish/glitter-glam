@@ -54,7 +54,7 @@ export function sweepFringe(H, dir, k = 1) {
   // part on the -dir side, hair sweeps toward +dir. 4 locks: medium, short, LONG, medium
   const d = (y) => y + (k - 1) * 40;
   const notches = [[-45, -26], [-27, d(-31)], [-7, d(-32)], [19, d(-27)], [45, -14]];
-  const tips = [[-39, d(-5)], [-12, d(-15)], [17, d(-1)], [41, d(-2)]];
+  const tips = [[-39, d(-5)], [-12, d(-19)], [21, d(-12)], [41, d(-2)]];
   H.front.push(fringeShape(leafEdge(notches, tips, 0.13), dir));
   const M = (cp) => (dir < 0 ? mirX(cp) : cp);
   H.parts.push(M([[-15, -58], [-22, -46], [-26, d(-36)]]), M([[-12, -58], [-8, -46], [-6, d(-37)]]), M([[-6, -60], [10, -46], [18, d(-32)]]));
@@ -101,8 +101,20 @@ export function hairStyle(style) {
     H.front.push(lock([[-38, -34], [-47, -2], [-44, 34], [-52, 68], [-45, 102], [-54, 134]], 11.5, { pl: 1.0, pr: 1.0, belly: 0.22, root: 0.8 }));
     H.front.push(lock([[40, -34], [48, -4], [46, 24], [52, 50], [46, 72]], 8.5, { pl: 1.1, pr: 0.9, root: 0.8 }));
     H.strands.push([[-46, 14], [-46, 40], [-51, 64]], [[-28, 118], [-24, 150]], [[22, 118], [26, 150]]);
+    // Wide, feathered planes follow the curves of the crown and the cheek locks.
+    // Keep their widths in head units so bold outline modes don't spread onto the face.
+    H.lights = [
+      [[[10, -61], [-10, -53], [-26, -40], [-39, -15]], 8],
+      [[[12, -53], [2, -38], [-4, -26], [-16, -16]], 4.5],
+      [[[21, -57], [32, -45], [39, -29], [41, -14]], 6],
+      [[[-39, -31], [-47, -9], [-47, 11], [-45, 34], [-51, 64]], 5],
+      [[[44, -23], [48, -6], [46, 21], [51, 46]], 3.5],
+      [[[-47, 44], [-52, 66], [-46, 95]], 2.5],
+    ];
+    H.strands.push([[-41, -15], [-42, 1], [-40, 24]], [[44, -8], [43, 20], [49, 44]]);
     H.tipsFrom = 100;
-    H.shine.push({ cp: [[8, -60], [-6, -54], [-20, -44], [-28, -33]], w: 4.2 }, { cp: [[24, -57], [32, -49], [38, -38]], w: 2.6 }, { cp: [[-46, 6], [-45.5, 24]], w: 2.2 });
+    H.shine.push({ cp: [[-3, -57], [-12, -52], [-21, -45], [-30, -33]], w: 3.4 },
+      { cp: [[-15, -53], [-20, -50], [-24, -46]], w: 1.8 }, { cp: [[24, -57], [32, -49], [38, -38]], w: 2.6 }, { cp: [[-46, 6], [-45.5, 24]], w: 2.2 });
   } else if (style === 'bob') {
     // rounded bob: full at the cheeks, ends curl IN under the jaw
     H.back.push(closed([[-46, -44], [-55, -16], [-57, 16], [-52, 40], [-40, 50], [-20, 48], [0, 50], [20, 48], [40, 50], [52, 40], [57, 16], [55, -16], [46, -44], [0, -63]], 6));
@@ -264,8 +276,9 @@ export function hairTips(parent, shapes, y0, item, hp, stars, o = {}) {
 }
 // tapered comma highlights that follow the lock flow (thick head, long thin tail)
 export function drawShine(sh, hp, list) {
+  const glint = mix(hp.shine, 0xffe4c6, 0.24);
   for (const s of list) {
-    stroke(sh, s.cp, hp.shine, [[0, s.w * 0.35], [0.22, s.w], [0.55, s.w * 0.7], [1, 0.1]], 0.8, 8);
+    stroke(sh, s.cp, glint, [[0, s.w * 0.35], [0.22, s.w], [0.55, s.w * 0.7], [1, 0.1]], 0.8, 8);
   }
 }
 export function drawTie(g, t, color, hairLine) {
@@ -339,6 +352,12 @@ export function buildFrontHair(c, H, item, hp, tieColor) {
   if (H.frontLocks && H.frontLocks.length) {
     const fl = drawHairGroup(c, H.frontLocks, hp, { perLock: true });
     for (const s of H.curlMarksFront || []) stroke(fl, s, hp.line, [[0, 0.2], [0.5, 1.1], [1, 0.2]], 0.5);
+  }
+  if (H.lights) {
+    const light = mix(hp.c2, 0xffdec3, 0.18);
+    for (const [cp, width] of H.lights) {
+      fillP(sh, lock(cp, width, { root: 0.05, n: 4 }), light, 0.48);
+    }
   }
   for (const s of H.parts) stroke(sh, s, hp.shade, [[0, 0.3], [0.3, 1.6], [1, 0.1]], 1);
   drawShine(sh, hp, H.shine);

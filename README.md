@@ -66,9 +66,10 @@ mode cards underneath (`src/scenes/menu.js`):
   wardrobe piece on its first clear. Finish all six to earn Fairy Wings.
   Already own a prize? You receive 35 coins for it. Wear the new pieces
   straight from the result screen or keep them for later.
+- Tap your stylist on the home screen to cycle through a wink, a wave and a cheer. Each pose lasts about a second.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
-- **Music** (`src/music.js`) plays two [CC0 tracks by Holizna](vendor/music/CREDITS.md).
+- **Music** (`src/music.js`) plays two [CC0 dance tracks by Holizna](vendor/music/CREDITS.md).
   Tap **Next** in Settings to switch tracks. The first track loads after
   a player gesture with music enabled. Playback is quieter at night and pauses in background
   tabs, during ads, when the portal asks for silence and in Runway Rhythm and
