@@ -4,7 +4,7 @@ import { G } from '../game.js';
 import { level } from '../save.js';
 import { makeButton, makePanel, makeHUD, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { characterAtHeight } from '../character.js';
-import { sparkleBurst, confetti, floatHearts, coinFly } from '../effects.js';
+import { sparkleBurst, confetti, floatHearts, coinFly, prizeGlow } from '../effects.js';
 import { tween, Ease, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { happytime } from '../portal.js';
@@ -190,7 +190,7 @@ export class ResultsUI {
       this.panel = { x: W / 2, y: (top + H - 6) / 2, w: Math.min(W - 20, 420), h: H - 6 - top };
     } else {
       const pw = Math.min(W * 0.5, 560);
-      this.pod = { cx: Math.max(pw / 2 + 4, W * 0.27), ground: H - (short ? 50 : 66), w: pw, charH: Math.min(H * (short ? 0.36 : 0.44), 300) };
+      this.pod = { cx: Math.max(pw / 2 + 4, W * 0.27), ground: H - (short ? 58 : 66), w: pw, charH: Math.min(H * (short ? 0.36 : 0.44), 300) };
       this.bannerY = short ? 82 : 92;
       // the winner's crown must clear the "★ N stars from 7 judges" line above her
       const crownHalf = Math.min(54, pw / 3 * 0.45) / 2;
@@ -266,7 +266,9 @@ export class ResultsUI {
       tween(ped.scale, { y: 1 }, 350, { ease: Ease.backOut });
       // stylist
       const h = place === 0 ? charH : charH * 0.86;
-      const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, h, { look: p.avatar.look });
+      const ch = characterAtHeight(p.avatar.eq, p.avatar.skin, h, {
+        look: p.avatar.look, pose: ['yay', 'peace', 'hip'][place], expr: place ? 'smile' : 'happy',
+      });
       ch.position.set(x, top + 2);
       const s = ch.scale.x;
       ch.scale.set(0);
@@ -290,10 +292,11 @@ export class ResultsUI {
         const crown = makeIcon('crown', Math.min(54, slotW * 0.45));
         crown.position.set(x, top - h * 0.98);
         base.addChild(crown);
+        prizeGlow(crown, Math.min(80, slotW * 0.63), 0xffdc58, 320);
         crown.scale.set(0);
         tween(crown.scale, { x: 1, y: 1 }, 600, { delay: 300, ease: Ease.elasticOut });
         tween(crown, { y: crown.y - 8 }, 700, { delay: 900, yoyo: true, repeat: -1, ease: Ease.sineInOut });
-        sparkleBurst(x, top - h * 0.5, { n: 30, power: 1.6 });
+        sparkleBurst(x, top - h * 0.5, { n: 16, power: 1.4 });
         floatHearts(x, top - h * 0.6, 6);
       } else Sfx.note(2 - place);
       if (p.isMe) {
@@ -326,7 +329,7 @@ export class ResultsUI {
     await this.wait(380);
     if (!this.alive) return;
     // stars received, counted up
-    const s = new PIXI.Text('', textStyle(18, 0xffffff, 0x3a1030, 4));
+    const s = new PIXI.Text('', textStyle(Math.min(18, this.pod.w / 17), 0xffffff, 0x3a1030, 4));
     s.anchor.set(0.5);
     s.position.set(x, y + 38);
     this.stage.addChild(s);
@@ -380,7 +383,10 @@ export class ResultsUI {
         k = Math.min(1, P.h / need);
       }
     }
-    c.scale.set(k);
+    c.scale.set(k * 0.91);
+    c.alpha = 0;
+    tween(c.scale, { x: k, y: k }, 250, { ease: Ease.backOut });
+    tween(c, { alpha: 1 }, 170);
     c.addChild(makePanel(pw, need, { border: PALETTE.gold }));
     let y = -need / 2 + 26;
     const pill = themePill(this.room.theme, 13, pw - 40);
@@ -404,6 +410,7 @@ export class ResultsUI {
       y += lineH;
       await this.wait(170);
     }
+    if (!this.alive) return;
     const sep = new PIXI.Graphics();
     sep.beginFill(PALETTE.pink, 0.35);
     sep.drawRect(-pw / 2 + 20, y - lineH / 2 + 4, pw - 40, 2);
@@ -435,7 +442,7 @@ export class ResultsUI {
       y += 22;
     }
     // coin flight
-    const gp = { x: P.x, y: P.y };
+    const gp = G.pt(tot.getGlobalPosition());
     const tgt = this.hud.coinTarget();
     coinFly(gp.x, gp.y, tgt.x, tgt.y, Math.min(14, 4 + Math.round(R.coins / 60)), () => this.hud.bumpCoin());
     if (R.won) for (let i = 0; i < 5; i++) delay(i * 200, () => this.alive && floatHearts(rand(0, W), H - 20, 2));
@@ -467,10 +474,9 @@ export class ResultsUI {
     const list = iconButton('medal', 44, PALETTE.blue, () => this.standings());
     list.position.set(pw / 2 - 30, -need / 2 + 28);
     c.addChild(list);
-    c.alpha = 0;
-    tween(c, { alpha: 1 }, 250);
     this.panelC = c;
-    delay(900, () => this.releaseToasts());
+    // Leave time to see the podium and read the payout before quest notices.
+    delay(3800, () => this.releaseToasts());
   }
 
   releaseToasts() {

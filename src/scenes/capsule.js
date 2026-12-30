@@ -15,7 +15,7 @@ import {
 } from '../capsule.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, iconButton, textStyle, rarityStars, PALETTE } from '../ui.js';
 import { characterAtHeight, playerOpts } from '../character.js';
-import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
+import { sparkleBurst, floatText, shake, confetti, prizeGlow } from '../effects.js';
 import { tween, Ease, killTweensOf, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { happytime } from '../portal.js';
@@ -1102,8 +1102,7 @@ export class CapsuleScene {
 
   crackOpen(ov, big, res, { cx, cy, R, hint }) {
     if (!this.alive()) return;
-    const W = G.W, H = G.H;
-    const it = res.item;
+    const W = G.W;
     const rar = RARITY[res.rarity];
     const legendary = res.rarity === 'legendary';
     const epic = res.rarity === 'epic';
@@ -1115,14 +1114,8 @@ export class CapsuleScene {
     tween(big.top, { y: -R * 2.6, x: -R * 0.9, rotation: -1.2, alpha: 0 }, 650, { ease: Ease.cubicOut });
     tween(big.bot, { y: R * 2.4, x: R * 0.7, rotation: 0.9, alpha: 0 }, 650, { ease: Ease.quadIn });
     sparkleBurst(gp.x, gp.y, { n: 34, power: 2, colors: [rar.color, rar.glow, 0xffffff, 0xffe08a] });
-    // flash
-    const flash = new PIXI.Graphics();
-    flash.beginFill(legendary ? 0xfff6d0 : 0xffffff);
-    flash.drawRect(0, 0, W, H);
-    flash.endFill();
-    flash.alpha = legendary ? 1 : epic ? 0.75 : 0.5;
-    ov.addChild(flash);
-    tween(flash, { alpha: 0 }, legendary ? 900 : 450, { ease: Ease.quadIn, onDone: () => !flash.destroyed && flash.destroy() });
+    // Let the shell halves and the rarity colour stay visible through the pop.
+    prizeGlow(big.c, R * 3.6, rar.glow);
     if (this.revealRays) { killTweensOf(this.revealRays.scale); this.revealRays.scale.set(0.6); tween(this.revealRays.scale, { x: 1.15, y: 1.15 }, 700, { ease: Ease.backOut }); }
     if (legendary) {
       Sfx.legendary();
@@ -1198,7 +1191,7 @@ export class CapsuleScene {
     // the prize on her: the character wearing it
     const eq = { ...save.eq, [it.cat]: it.id };
     const look = it.cat === 'hair' ? { ...save.look, hairDye: 0 } : save.look;
-    const ch = characterAtHeight(eq, save.skin, 330, { look });
+    const ch = characterAtHeight(eq, save.skin, 330, { look, pose: res.dup ? 'hip' : 'peace', expr: res.dup ? 'smile' : 'happy' });
     ch.position.set(L.charX, L.feetY);
     const cs = ch.scale.x;
     ch.scale.set(cs * 0.2);
@@ -1218,6 +1211,7 @@ export class CapsuleScene {
     badge.position.set(L.charX - 128, wide ? L.feetY - 300 : L.top + 96);
     box.addChild(badge);
     if (!res.dup) {
+      prizeGlow(badge, 74, rar.glow, 200);
       const nw = pill('NEW!', { color: 0xe8263f, size: 18, h: 32, padX: 12, alpha: 1 });
       nw.position.set(L.charX + 124, wide ? L.feetY - 306 : L.top + 90);
       nw.rotation = 0.15;

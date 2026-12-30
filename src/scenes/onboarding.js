@@ -15,7 +15,7 @@ import { onboard, setStep, finishOnboarding, makeGuide } from '../onboarding.js'
 import { on } from '../events.js';
 import { makeButton, makeHUD, makeBackground, makePanel, makeIcon, textStyle, staticBackdrop, PALETTE } from '../ui.js';
 import { createCharacter } from '../character.js';
-import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
+import { sparkleBurst, confetti, floatHearts, floatText, coinFly, prizeGlow } from '../effects.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { gameplayStart, gameplayStop, happytime } from '../portal.js';
@@ -392,8 +392,6 @@ export class OnboardingScene {
         save.skin = i; // skin tone is free: keep it right away
         persist();
         Sfx.equip();
-        const m = this.charMid();
-        sparkleBurst(m.x, m.y - this.L.char.h * 0.2, { n: 12 });
         if (changed) {
           this.renderChar();
           refreshPortraits();
@@ -441,8 +439,6 @@ export class OnboardingScene {
         ring.visible = true;
         pick.hairTapped = true;
         Sfx.equip();
-        const m = this.charMid();
-        sparkleBurst(m.x, m.y - this.L.char.h * 0.32, { n: 14 });
         if (changed) this.renderChar();
         picked();
       });
@@ -657,8 +653,6 @@ export class OnboardingScene {
           this.renderChar();
           refresh();
           Sfx.equip();
-          const m = this.charMid();
-          sparkleBurst(m.x, m.y - (extra ? this.L.char.h * 0.25 : 0), { n: 12 });
         });
         box.addChild(card);
         cards.push(card);
@@ -983,7 +977,9 @@ export class OnboardingScene {
     const avg = Math.round((scores.reduce((a, b) => a + b, 0) / 3) * 10) / 10;
     this.rating = avg;
     const row = new PIXI.Container();
-    row.position.set(side ? W * 0.66 : W / 2, side ? Math.max(this.meter.y + 10, H * 0.3) : this.meter.y + 10);
+    const judgeY = side ? Math.max(this.meter.y + 10, H * 0.3) : Math.min(this.meter.y + 10, H * 0.22);
+    if (!side) tween(this.banner, { y: judgeY - 84 }, 250);
+    row.position.set(side ? W * 0.66 : W / 2, judgeY);
     this.root.addChild(row);
     for (let i = 0; i < 3; i++) {
       if (!this.alive) return;
@@ -1019,8 +1015,9 @@ export class OnboardingScene {
     for (const p of this.crowd) if (Math.random() < 0.6) floatHearts(p.x, H - 70, 1);
     const wt = new PIXI.Text('YOU WIN!', textStyle(Math.min(56, W * 0.13), 0xffe08a, 0xc2447c, 9));
     wt.anchor.set(0.5);
-    const headTop = this.rw.feetY - this.rw.h * 0.84;
-    wt.position.set(row.x, side ? row.y + 100 : Math.min(row.y + 88, headTop - 26));
+    // In portrait the space between the score cards and her hair can vanish.
+    const winY = Math.min(this.rw.feetY + 90, (this.rw.feetY + H - 60) / 2);
+    wt.position.set(row.x, side ? row.y + 100 : winY);
     const ww = wt.width;
     wt.scale.set(0.01);
     this.root.addChild(wt);
@@ -1031,12 +1028,17 @@ export class OnboardingScene {
       ci.position.set(wt.x + sgn * (ww / 2 + 26), wt.y);
       ci.rotation = sgn * 0.25;
       crown.addChild(ci);
+      prizeGlow(ci, 43, 0xffe08a, 230);
     }
     crown.alpha = 0;
     this.root.addChild(crown);
     tween(crown, { alpha: 1 }, 300, { delay: 250 });
     if (this.char && !this.char.destroyed) {
-      const ch = this.char;
+      const ch = createCharacter(save.eq, save.skin, { look: save.look, pose: 'yay', expr: 'happy' });
+      ch.position.copyFrom(this.char.position);
+      ch.scale.set(this.charScale);
+      this.char.destroy({ children: true });
+      this.char = this.walkLayer.addChild(ch);
       tween(ch.scale, { x: this.charScale * 1.1, y: this.charScale * 1.1 }, 260, { ease: Ease.backOut });
       sparkleBurst(this.rw.x, this.rw.feetY - this.rw.h * 0.5, { n: 30, power: 1.6 });
     }
@@ -1048,6 +1050,7 @@ export class OnboardingScene {
   showReward(wt, crown, row) {
     const { W, H } = this;
     const before = level();
+    tween(this.banner, { alpha: 0 }, 170);
     // the HUD shows the old balance until the coins land
     this.hud = makeHUD(W);
     this.root.addChild(this.hud);
@@ -1073,6 +1076,7 @@ export class OnboardingScene {
     const ic = makeIcon('trophy', 52);
     ic.position.set(0, top + 36);
     box.addChild(ic);
+    prizeGlow(ic, 58, 0xffbf24, 210);
     const t = new PIXI.Text('Best Dressed!', textStyle(30, PALETTE.gold, 0xffffff, 0));
     t.anchor.set(0.5);
     t.position.set(0, top + 86);

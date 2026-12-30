@@ -590,7 +590,6 @@ export class DressingUI {
     Sfx.equip();
     this.renderChar(true);
     const ca = this.charArea;
-    sparkleBurst(ca.x, ca.feet - ca.h * 0.55, { n: 14 });
     const d = this.score - before;
     if (d >= 6) {
       floatText(ca.x, ca.feet - ca.h * 0.95, d >= 14 ? 'On theme!' : '+match', { size: d >= 14 ? 30 : 24, fill: 0xffe08a, stroke: 0xc2447c });

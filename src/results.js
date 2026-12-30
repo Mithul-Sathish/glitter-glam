@@ -14,7 +14,7 @@ import { CATS } from './items.js';
 import { STAR_SCORES, MAX_STARS, unlockGoal, affordableCount, rewardLabel } from './mastery.js';
 import { RARITY } from './capsule.js';
 import { makeButton, makePanel, makeIcon, textStyle, PALETTE } from './ui.js';
-import { sparkleBurst, coinFly, confetti } from './effects.js';
+import { sparkleBurst, coinFly, confetti, prizeGlow } from './effects.js';
 import { tween, Ease, delay } from './tween.js';
 import { Sfx } from './sound.js';
 import { holdToasts } from './toast.js';
@@ -348,8 +348,11 @@ export function showResults(scene, d) {
       Sfx.star(i + (isNew ? 2 : 0));
       tween(s.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut });
       const gp = G.pt(s.getGlobalPosition());
-      sparkleBurst(gp.x, gp.y, { n: isNew ? 18 : 8, power: isNew ? 1.3 : 0.8, colors: [0xffd35c, 0xffffff, 0xffe9a8] });
-      if (isNew) tween(s, { rotation: Math.PI * 2 }, 520, { ease: Ease.cubicOut });
+      sparkleBurst(gp.x, gp.y, { n: 6, power: 0.8, colors: [0xffd35c, 0xffffff, 0xffe9a8] });
+      if (isNew) {
+        prizeGlow(s, 52);
+        tween(s, { rotation: Math.PI * 2 }, 520, { ease: Ease.cubicOut });
+      }
     });
   });
 
@@ -362,7 +365,14 @@ export function showResults(scene, d) {
   if (d.isRecord || m.newStars > 0 || (d.rewards && d.rewards.length)) { confetti(W, 50); Sfx.fanfare(); }
   else if (d.leveledUp) { confetti(W, 60); Sfx.fanfare(); }
   else Sfx.good();
-  coinFly(W / 2, H / 2 - 20, W - 130, 34, Math.min(12, Math.ceil(d.coins / 10)));
+  // This panel has no HUD. Land the coins in the actual payout row,
+  // including the two-column layout and the optional rewarded video.
+  delay(420, () => {
+    if (ci.destroyed) return;
+    const spot = G.pt(ci.getGlobalPosition());
+    const start = Math.max(18, spot.x - 80);
+    coinFly(start, spot.y + 44, spot.x, spot.y, Math.min(8, Math.ceil(d.coins / 10)));
+  });
 
   // keyboard: Enter / Space plays again
   scene.resultKeys = (e) => {

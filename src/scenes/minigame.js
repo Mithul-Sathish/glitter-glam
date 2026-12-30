@@ -64,14 +64,10 @@ export class MinigameScene {
     this.headerSlot = { x: px + pw2 * 0.28, y: 34 };
     r.addChild(head);
 
-    // G.go ignores navigation during its entrance wipe. Queue even a very
-    // early close tap until the wipe clears, but cancel the countdown now.
-    const entered = new Promise(resolve => delay(400, resolve));
-    const back = iconButton('close', 48, PALETTE.pink, async () => {
+    const back = iconButton('close', 48, PALETTE.pink, () => {
       if (this.leaving) return;
       this.leaving = true;
-      await entered;
-      if (!this.root.destroyed) G.go(GameHubScene);
+      G.go(GameHubScene);
     });
     back.position.set(W - 38, 34);
     r.addChild(back);

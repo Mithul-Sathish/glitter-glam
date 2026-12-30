@@ -1,17 +1,16 @@
 // Bootstrap: PIXI app, scene manager, resize handling, global tickers.
 
 import { G } from './game.js';
-import { updateTweens, tween, Ease } from './tween.js';
-import { updateEffects, fxLayer, ambientSparkle } from './effects.js';
+import { updateTweens } from './tween.js';
+import { updateEffects, clearEffects, fxLayer, ambientSparkle, floatText } from './effects.js';
 import { initSound, setSoundEnabled } from './sound.js';
 import { save } from './save.js';
-import { isNight } from './theme.js';
+import { curtain } from './curtain.js';
 import { portalInit, isPortal, portalReady, loadingStart, loadingStop, gameplayStop } from './portal.js';
 import { reconcileCloudSave } from './cloudsave.js';
 import { MenuScene } from './scenes/menu.js';
 import { OnboardingScene } from './scenes/onboarding.js';
 import { needsOnboarding } from './onboarding.js';
-import { floatText } from './effects.js';
 import { emit } from './events.js';
 import { startFeatures, inviteScene } from './features.js';
 import './plugins.js';
@@ -91,6 +90,7 @@ function mount(SceneClass, params) {
     gameplayStop(); // leaving a round mid-way still ends the portal's gameplay session
     if (current.dispose) current.dispose();
     current.root.destroy({ children: true });
+    clearEffects();
     current = null;
   }
   applyScale();
@@ -105,25 +105,14 @@ function mount(SceneClass, params) {
   emit('scene:mounted', { scene });
 }
 
-/** Sparkly circle-wipe transition between scenes. */
+let transition;
 G.go = (SceneClass, params) => {
   if (switching) return;
   switching = true;
-  const cover = new PIXI.Graphics();
-  cover.beginFill(isNight() ? 0x4a2c66 : 0xff8fc7); // plum after dark, so night mode never flashes pink
-  cover.drawRect(0, 0, app.screen.width, app.screen.height);
-  cover.endFill();
-  cover.alpha = 0;
-  app.stage.addChild(cover);
-  tween(cover, { alpha: 1 }, 115, {
-    ease: Ease.quadIn,
-    onDone: () => {
-      mount(SceneClass, params);
-      tween(cover, { alpha: 0 }, 155, {
-        ease: Ease.quadOut,
-        onDone: () => { cover.destroy(); switching = false; },
-      });
-    },
+  if (transition && !transition.destroyed) transition.destroy({ children: true });
+  transition = curtain(app.stage, G.W, G.H, () => {
+    switching = false;
+    mount(SceneClass, params);
   });
 };
 
@@ -199,7 +188,7 @@ app.ticker.add(() => {
   updateTweens(ms);
   updateEffects(ms);
   if (current) {
-    if (current.ambient) ambientSparkle(G.W, G.H);
+    if (current.ambient) ambientSparkle(G.W, G.H, ms);
     if (current.update) current.update(ms);
   }
 });
