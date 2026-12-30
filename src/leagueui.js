@@ -336,12 +336,10 @@ export function openLeaguePanel(scene, opts = {}) {
   panelOpen = ov;
 
   const timers = [];
-  const tickers = [];
   let wheelFn = null;
   let closed = false;
   const cleanup = () => {
     timers.forEach(clearInterval);
-    tickers.forEach((f) => G.app.ticker.remove(f));
     if (wheelFn) G.app.view.removeEventListener('wheel', wheelFn);
     wheelFn = null;
   };
@@ -490,7 +488,7 @@ export function openLeaguePanel(scene, opts = {}) {
   vp.addChild(bar);
 
   const RH = 46, DIV = 26;
-  let contentH = 0, myY = 0, scrollY = 0, liveDots = [];
+  let contentH = 0, myY = 0, scrollY = 0;
   const maxScroll = () => Math.max(0, contentH - vpH);
   const applyScroll = () => {
     scrollY = Math.max(0, Math.min(maxScroll(), scrollY));
@@ -522,7 +520,6 @@ export function openLeaguePanel(scene, opts = {}) {
 
   const renderRows = () => {
     content.removeChildren().forEach((ch) => ch.destroy({ children: true }));
-    liveDots = [];
     const rows = L.standings();
     let y = 6;
     const upLabel = st.tier === L.TOP ? 'CHAMPIONS' : `PROMOTION ZONE · ${L.tierInfo(st.tier + 1).name.toUpperCase()}`;
@@ -574,13 +571,6 @@ export function openLeaguePanel(scene, opts = {}) {
       const gpl = txt('GP', 10, 0xb9a8b8, { ax: 1, weight: '800' });
       gpl.position.set(rw - 12, cy + 1);
       c.addChild(gpl);
-      if (row.live) {
-        const dot = new PIXI.Graphics();
-        dot.beginFill(GREEN); dot.drawCircle(0, 0, 4); dot.endFill();
-        dot.position.set(rw - 40 - gp.width - 8, cy);
-        c.addChild(dot);
-        liveDots.push(dot);
-      }
       content.addChild(c);
       if (you) myY = y;
       y += RH;
@@ -609,16 +599,8 @@ export function openLeaguePanel(scene, opts = {}) {
     const sObj = { v: 0 };
     tween(sObj, { v: target }, 900, { delay: 450, ease: Ease.quadInOut, onUpdate: () => { if (!drag && !content.destroyed) { scrollY = sObj.v; applyScroll(); } } });
   }
-  // live dots pulse
-  const pulseTick = () => {
-    if (ov.destroyed) { cleanup(); return; } // the scene changed under the panel
-    const a = 0.45 + 0.55 * Math.abs(Math.sin(performance.now() / 380));
-    for (const d of liveDots) if (!d.destroyed) d.alpha = a;
-  };
-  G.app.ticker.add(pulseTick);
-  tickers.push(pulseTick);
-
-  // live updates: rivals keep playing while the panel is open
+  // Simulated points change over time. Avoid presence indicators for NPCs.
+  ov.once('destroyed', cleanup);
   const refresh = () => {
     if (ov.destroyed) { cleanup(); return; }
     if (L.leagueState().week !== openWeek) {

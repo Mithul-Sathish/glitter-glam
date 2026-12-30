@@ -288,6 +288,7 @@ function guideWardrobe(scene) {
   layer.addChild(glow);
   const guide = makeGuide('');
   layer.addChild(guide);
+  layer.visible = false;
   scene.root.addChild(layer);
   let mode = '';
   let glowFor = null;
@@ -313,7 +314,7 @@ function guideWardrobe(scene) {
     let target = null, dir = 'up', text = '', m = '';
     if (scene.preview && scene.preview.id === it.id && scene.tryBar && !scene.tryBar.destroyed) {
       target = findDeep(scene.tryBar, (n) => n.label && n.label instanceof PIXI.Text);
-      m = 'buy'; text = 'Buy it! It\'s yours to keep';
+      m = 'buy';
     } else if (scene.cat === it.cat) {
       target = findDeep(scene.gridBox || scene.root, (n) => n.itemId === it.id);
       m = 'card'; text = 'Try it on!';
@@ -321,7 +322,10 @@ function guideWardrobe(scene) {
       target = scene.tabs && scene.tabs.children.find((b) => b.catId === it.cat);
       m = 'tab'; text = 'Tap here';
     }
-    if (!target || target.destroyed || scene.modal) { layer.visible = false; return; }
+    if (!target || target.destroyed || scene.modal || (scene.preview && m !== 'buy')) {
+      layer.visible = false;
+      return;
+    }
     const p = G.pt(target.getGlobalPosition());
     // hide while the card is scrolled out of the grid
     if (m === 'card' && scene.gridArea) {
@@ -344,6 +348,9 @@ function guideWardrobe(scene) {
     }
     glow.position.set(p.x, p.y);
     glow.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 240);
+    // The price button now says Buy. Keep its glow but leave the outfit
+    // and category tabs clear if the player wants to keep browsing.
+    guide.visible = m !== 'buy';
     const tb = target.getLocalBounds();
     // Allow room for the hand and caption below the card on short phones.
     dir = p.y + tb.y + tb.height * 0.75 + 128 > G.H ? 'down' : 'up';

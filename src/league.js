@@ -277,7 +277,7 @@ export function standings(t = Date.now(), st = leagueState(t)) {
   const keep = rivals.slice().sort((a, b) => b.total - a.total).slice(0, GROUP_SIZE - 1 - real.length);
   const rows = [
     ...real,
-    ...keep.map((r) => ({ id: r.id, name: r.name, title: r.title, color: r.color, gp: planScore(r.plan, rel), kind: 'rival', pace: r.plan.pace, live: rel < WEEK && r.plan.sessions.some((ss) => rel > ss.s && rel < ss.e) })),
+    ...keep.map((r) => ({ id: r.id, name: r.name, title: r.title, color: r.color, gp: planScore(r.plan, rel), kind: 'rival', pace: r.plan.pace })),
     { id: 'me', name: 'You', title: account() ? account().name : 'That\'s you!', color: 0xff5f9e, gp: st.gp, kind: 'you' },
   ];
   // ties: the player goes first (she got there in real time, they are simulated)

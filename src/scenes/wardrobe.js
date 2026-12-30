@@ -584,7 +584,7 @@ export class WardrobeScene {
 
   makeTryBar(it, label, icon, color, note) {
     const bar = new PIXI.Container();
-    const w = Math.min(this.area.w - 8, 340);
+    const w = Math.min(this.area.w + 10, clamp(this.area.w - 8, 186, 340));
     const compact = w < 294;
     const buyWidth = compact ? Math.max(80, label.length * 9 + 34) : Math.max(112, label.length * 11 + 66);
     const buy = makeButton(label, {
@@ -597,14 +597,17 @@ export class WardrobeScene {
         else this.tryBuy(it);
       },
     });
+    // State the action inside the button, even when there is no room for
+    // a tutorial hand. The price stays in the same place for every item.
+    if (icon === 'coin') {
+      const action = new PIXI.Text('Buy', textStyle(12, 0xffffff, darken(color, 0.46), 2));
+      action.anchor.set(0.5);
+      action.position.set(buy.label.x + 4, -12);
+      buy.label.position.set(action.x, 5);
+      buy.label.parent.addChild(action);
+    }
     const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
-    const textW = Math.max(1, w - buy.width - 82);
-    const small = new PIXI.Text(note, { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
-    small.anchor.set(0, 0.5);
-    if (small.width > textW) small.scale.set(textW / small.width);
-    const name = new PIXI.Text(it.name, { ...textStyle(15, 0xffffff, 0x5a1f3c, 0), fontWeight: '900' });
-    name.anchor.set(0, 0.5);
-    if (name.width > textW) name.scale.set(textW / name.width);
+    const textW = w - buy.width - 74;
     const bg = new PIXI.Graphics();
     bg.beginFill(0x8a3060, 0.93);
     bg.drawRoundedRect(-w / 2, -30, w, 60, 22);
@@ -613,11 +616,30 @@ export class WardrobeScene {
     bg.drawRoundedRect(-w / 2, -30, w, 60, 22);
     bg.lineStyle(0);
     bar.addChild(bg);
-    small.position.set(-w / 2 + 16, -11);
-    name.position.set(-w / 2 + 16, 8);
-    bar.addChild(small, name);
+    if (textW < 24) {
+      buy.x = -24;
+    } else if (textW < 78) {
+      // On the shortest landscape phones a second line of text would
+      // shrink to just a few pixels. Show the selected piece instead.
+      const size = Math.min(44, textW + 2);
+      const x = -w / 2 + 12 + textW / 2;
+      bg.beginFill(0xffe0ec).drawCircle(x, 0, size / 2).endFill();
+      const thumb = itemThumb(it, size, () => makeIcon(CATS.find(c => c.id === it.cat).icon, size * 0.72));
+      thumb.position.set(x, 0);
+      bar.addChild(thumb);
+    } else {
+      const small = new PIXI.Text(note, { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
+      small.anchor.set(0, 0.5);
+      if (small.width > textW) small.scale.set(textW / small.width);
+      const name = new PIXI.Text(it.name, { ...textStyle(15, 0xffffff, 0x5a1f3c, 0), fontWeight: '900' });
+      name.anchor.set(0, 0.5);
+      if (name.width > textW) name.scale.set(textW / name.width);
+      small.position.set(-w / 2 + 12, -11);
+      name.position.set(-w / 2 + 12, 8);
+      bar.addChild(small, name);
+    }
     close.position.set(w / 2 - 28, 0);
-    buy.position.set(w / 2 - 54 - buy.width / 2, 0);
+    if (textW >= 24) buy.position.set(w / 2 - 54 - buy.width / 2, 0);
     bar.addChild(buy, close);
 
     bar.position.set(this.charSpot.x, Math.min(this.charSpot.feetY + 58, this.area.y + this.area.h - 34));
