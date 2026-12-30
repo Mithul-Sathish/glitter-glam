@@ -69,11 +69,13 @@ mode cards underneath (`src/scenes/menu.js`):
 - Tap your stylist on the home screen to cycle through a wink, a wave and a cheer. Each pose lasts about a second.
 - **Settings** (gear): sound, 🎵 music, 🌙 night mode, save code and (only
   when online play is configured, never on CrazyGames) the account.
-- **Music** (`src/music.js`) plays two [CC0 dance tracks by Holizna](vendor/music/CREDITS.md).
-  Tap **Next** in Settings to switch tracks. The first track loads after
-  a player gesture with music enabled. Playback is quieter at night and pauses in background
-  tabs, during ads, when the portal asks for silence and in Runway Rhythm and
-  Encore (they have their own beats), and has its own on/off in Settings.
+- **Music** (`src/music.js`) plays [three CC0 disco and funk recordings by
+  Fupi and Zane Little](vendor/music/CREDITS.md). Tap **Next** to switch
+  tracks and save your preferred starting track. The playlist advances on its
+  own without changing that preference. Playback is quieter at night and pauses
+  in background tabs, during ads, when the portal requests silence and during
+  Runway Rhythm and Encore. **Effects** and **Music** have separate switches.
+  Audio loads after a player gesture, one track and one small effects pack at a time.
 
 ## The loop
 
@@ -106,9 +108,11 @@ mode cards underneath (`src/scenes/menu.js`):
    an outfit, or **snap a photo** of your character to download.
 5. **Lifetime earnings level you up**. Each level pays a coin bonus, unlocks
    rarer tiers and earns stylist titles from Style Newbie to Queen of Glam.
-6. **Fashion Show**: you + 3 NPC rivals walk the red carpet; every judges'
-   rating is out of 10. **Style Battle** (below) is the bigger, themed
-   version against 7 rivals.
+6. **Fashion Show** puts you and three Glam Squad rivals on the red carpet.
+   When the gold corners appear, tap the stylist or **Snap!** to take a
+   portrait for the scorecard. Each shot adds 5 coins at the end, up to 20.
+   You can also sit back and watch. Photos use only the game artwork and
+   disappear when you leave. The judges still rate every outfit out of 10.
 
 ## 👑 Style Battle (headline mode)
 
@@ -254,7 +258,7 @@ of 20 for **Glam Points (GP)**.
   Their points grow through the week in play sessions at different paces
   (steady, early birds, weekend warriors, last-minute sprinters), seeded by
   the week and your save, and scaled to your own recent weeks so the race
-  stays close. A green dot shows who is "styling now".
+  stays close.
 - **Toasts** after each round: "+44 Glam Points · 12 to pass Coco", "You
   passed Bella!", "Promotion zone!". Coming back to the home screen after a
   while: a "Bella overtook you!" popup with the rivals zooming past you, and
@@ -270,7 +274,16 @@ of 20 for **Glam Points (GP)**.
 - Events: `league:points`, `league:rank`, `league:end`, `league:claim`. API:
   `addPoints(n, reason)`, `myStanding()`, `standings()`, `leagueState()`.
 
-## 🛍️ My Boutique (idle earnings) & 🐾 Pets
+## 🛍️ My Boutique & 🐾 Pets
+
+**Style Requests** lets you dress eight Glam Squad stylists for events
+like a cupcake shop opening or a rooftop stargazing party. Match the picture
+tags on a dress, hair accessory and bag to the customer's wishes. Each rack
+has multiple solutions, free hints and no timer. Borrowed pieces stay in the
+Boutique. The first successful look for each customer earns 35 coins and a
+thank-you card with the outfit you chose. Complete the album to earn the
+wearable Heart Halo, or 100 bonus coins if you own it. You can restyle any
+card for free. The plug-in and puzzles live in `src/requests/`.
 
 **My Boutique** (shop button on the home screen, `src/boutique.js` logic,
 `src/scenes/boutique.js` scene): a storefront with a chasing-bulb sign,
@@ -452,7 +465,8 @@ two, while the catalog, capsules and seasons keep long-term goals:
 | --- | --- |
 | Minigame round | about 80-170 (×2 for the Daily Featured Game, ×2 for the first 3 rounds ever) |
 | Style Battle | 65-260 by place + theme match (up to 80) + judge's eye (up to 40) + win streak + 120 for the first win of the day |
-| Fashion Show | 40-300 by place + a style bonus up to 150 |
+| Fashion Show | 40-300 by place + up to 150 for style and 20 for photos |
+| Style Requests | 35 per new card + Heart Halo or 100 coins for the full album |
 | Level-up | 100 + 50 × level (levels come from lifetime coins earned) |
 | Daily | about 40-210 a day (more at higher levels; a gift item on day 7) + challenges 60-110 each + a bonus for all three |
 | Boutique | about 20-200 an hour while away (till holds 4-8 h) + tips |
@@ -517,8 +531,9 @@ never shows an "online players" count.
 - Invites: `inviteLink(params)` / `getInviteParam(name)` use CrazyGames invite
   links on the portal and plain URL query parameters elsewhere.
 
-Run `node --test tests/portal.test.mjs` with Node 22.7+ to check delayed SDK
-startup, cloud saves and rewarded ads against a local SDK mock.
+Run `node --test tests/*.test.mjs` with Node 22.7+ for the full suite,
+including delayed SDK startup, cloud saves, ad muting and rewarded ads
+against a local SDK mock.
 
 **CrazyGames release checklist**
 
@@ -579,8 +594,13 @@ already have progress never see it.
 - ES modules, no bundler. Scenes live in `src/scenes/`, minigames share a
   base class (`minigame.js`) that provides intro cards, countdowns, scoring,
   results and coin payouts.
-- All art is Pixi `Graphics` (no image assets); effects are synthesized
-  with Web Audio. Include `vendor/music/` in static deployments.
+- All art uses Pixi `Graphics`. Canvas reuses vector paths for static
+  character geometry. WebGL uses Pixi's own batches. Include `vendor/music/`
+  in static deployments for the soundtrack and recorded Web Audio effects.
+- Scene changes use two moving panels in `src/curtain.js`. Live try-ons
+  trigger `src/glamfx.js` through `look:change`. Reduced motion uses a
+  short fade and simplifies celebrations. Fashion Show attaches its
+  optional portrait controls through `show:start` in `src/runwayphotos.js`.
 - Sparkles, confetti, floating hearts and coin flights run through one shared
   particle layer (`src/effects.js`); a mini tween engine (`src/tween.js`)
   drives every animation. Day/night theming lives in `src/theme.js`.

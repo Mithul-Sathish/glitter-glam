@@ -9,7 +9,8 @@ import { styleScore, randomOutfit, randomLook, SKINS } from '../items.js';
 import { makeButton, makeHUD, makePanel, makeIcon, iconButton, textStyle, PALETTE } from '../ui.js';
 import { characterAtHeight } from '../character.js';
 import { petForCharacter } from '../pets.js';
-import { sparkleBurst, confetti, floatHearts, floatText, coinFly } from '../effects.js';
+import { sparkleBurst, confetti, floatHearts, floatText, coinFly, reducedMotion } from '../effects.js';
+import { holdToasts } from '../toast.js';
 import { tween, Ease, delay, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { gameplayStart, gameplayStop, happytime, midgameAd } from '../portal.js';
@@ -35,7 +36,7 @@ export class FashionShowScene {
     this.clapping = false;
   }
 
-  dispose() { this.alive = false; }
+  dispose() { this.alive = false; holdToasts(false); }
 
   build(W, H) {
     this.W = W; this.H = H;
@@ -84,7 +85,8 @@ export class FashionShowScene {
     banner.addChild(bt);
     const short = H < 520; // sideways phones
     banner.position.set(W / 2, short ? 30 : (W < 560 ? 100 : 64));
-    if (short) banner.scale.set(0.7);
+    if (W < 560 && H < 680) banner.visible = false;
+    if (short && banner.visible) banner.scale.set(Math.min(0.7, (W - 370) / bw));
     r.addChild(banner);
     this.banner = banner;
     tween(banner.scale, { x: banner.scale.x * 1.03, y: banner.scale.y * 1.03 }, 900, { ease: Ease.sineInOut, yoyo: true, repeat: -1 });
@@ -178,6 +180,7 @@ export class FashionShowScene {
       p.baseY = crowdY + rand(-6, 6);
       p.phase = rand(0, Math.PI * 2);
       p.position.set(i * 70 + rand(-12, 12), p.baseY);
+      if (short && Math.abs(p.x - W / 2) <= 62) p.visible = false;
       this.crowd.addChild(p);
       this.crowdHeads.push(p);
     }
@@ -185,7 +188,8 @@ export class FashionShowScene {
 
     // ---------- applause meter ----------
     this.meter = new PIXI.Container();
-    const mw = Math.min(W * 0.6, 320);
+    const sideMeter = short && W >= 540;
+    const mw = sideMeter ? Math.min(240, W * 0.32) : Math.min(W * 0.6, 320);
     const mg = new PIXI.Graphics();
     mg.beginFill(0x2a1030, 0.8);
     mg.drawRoundedRect(-mw / 2 - 4, -16, mw + 8, 32, 16);
@@ -220,15 +224,19 @@ export class FashionShowScene {
       tl.position.set(fx, 25);
       this.meter.addChild(tl);
     }
-    this.meter.position.set(W / 2, short ? 118 : H * 0.28);
+    this.meter.position.set(sideMeter ? W * 0.225 : W / 2, sideMeter ? H * 0.49 : short ? 135 : H * 0.28);
     this.meter.alpha = 0;
     r.addChild(this.meter);
 
     // name tag for whoever is on the carpet
     this.nameTag = new PIXI.Text('', textStyle(24, 0xffffff, 0x8a1a5e, 5));
     this.nameTag.anchor.set(0.5);
-    this.nameTag.position.set(W / 2, short ? 68 : H * 0.66 - 130 - H * 0.30);
-    if (short) this.nameTag.scale.set(0.8);
+    this.nameTag.position.set(W / 2, short ? 77 : H * 0.66 - 130 - H * 0.30);
+    if (sideMeter) {
+      this.nameTag.position.set(this.meter.x, this.meter.y - 68);
+      this.nameTag.scale.set(Math.min(0.88, mw / 260));
+    } else if (short) this.nameTag.scale.set(0.8);
+    else if (!banner.visible) this.nameTag.y = this.meter.y - 67;
     // shorter portrait phones: no room between the banner and the rating bar,
     // so the name goes just under the rating bar instead of behind the banner
     else if (this.nameTag.y - 16 < this.banner.y + this.banner.height / 2 + 4) {
@@ -303,15 +311,19 @@ export class FashionShowScene {
     t.position.set(W / 2, H / 2 - 48);
     ov.addChild(t);
     const d = new PIXI.Text(
-      'Strut the red carpet against 3 rivals!\nJudges love rare, sparkly outfits —\ndress your best in the Wardrobe first.',
+      'Walk with 3 Glam Squad rivals!\nTap Snap! when each stylist poses.\nEach photo earns 5 bonus coins.',
       { ...textStyle(17, PALETTE.text, 0xffffff, 0), fontWeight: '600', align: 'center', lineHeight: 25 },
     );
     d.anchor.set(0.5);
+    if (d.width > pw - 24) d.scale.set((pw - 24) / d.width);
     d.position.set(W / 2, H / 2 + 12);
     ov.addChild(d);
     const go = makeButton('Start the show!', {
       w: 230, h: 60, color: PALETTE.gold,
       onTap: () => {
+        if (this.started) return;
+        this.started = true;
+        ov.eventMode = 'none';
         tween(ov, { alpha: 0 }, 250, { onDone: () => { ov.destroy({ children: true }); this.runShow(); } });
       },
     });
@@ -320,6 +332,13 @@ export class FashionShowScene {
     panel.scale.set(0.75);
     tween(panel.scale, { x: 1, y: 1 }, 380, { ease: Ease.backOut });
     this.root.addChild(ov);
+    const close = iconButton('close', 42, PALETTE.pink, async () => {
+      if (this.started) return;
+      const { MenuScene } = await import('./menu.js');
+      if (this.alive && !this.started) G.go(MenuScene);
+    });
+    close.position.set(W / 2 + pw / 2 - 29, H / 2 - 120);
+    ov.addChild(close);
   }
 
   wait(ms) {
@@ -327,9 +346,14 @@ export class FashionShowScene {
   }
 
   async runShow() {
-    Sfx.fanfare();
+    if (!this.alive) return;
+    // Daily and league notifications can cover a stylist's name and rating.
+    // Release them after judging, or immediately when leaving mid-show.
+    holdToasts(true, 30000);
+    emit('show:start', { scene: this });
+    Sfx.cheer();
     gameplayStart();
-    await this.wait(600);
+    await this.wait(240);
     for (const c of this.contestants) {
       if (!this.alive) return;
       await this.walkOne(c);
@@ -340,9 +364,10 @@ export class FashionShowScene {
 
   async walkOne(c) {
     const { W, H } = this;
-    // the model is the star: bigger on roomy screens (sideways phones keep 0.34 under the banner + rating bar)
-    const charH = Math.min(H * (H < 520 ? 0.34 : 0.42), this.tall ? 340 : 300);
-    const ch = characterAtHeight(c.eq, c.skin, charH, { look: c.look }); // outline weight suits the size
+    const sideMeter = this.meter.x !== W / 2;
+    const charH = Math.min(H * (sideMeter ? 0.55 : H < 390 ? 0.30 : H < 520 ? 0.37 : 0.42), this.tall ? 340 : 300);
+    const pose = choice(['wave', 'yay', 'peace', 'hips']);
+    const ch = characterAtHeight(c.eq, c.skin, charH, { look: c.look, pose, expr: pose === 'peace' ? 'wink' : 'happy' });
     if (c.isPlayer) petForCharacter(ch); // the companion pet struts along
     const s = charH / 560;
     ch.scale.set(s);
@@ -350,14 +375,14 @@ export class FashionShowScene {
     this.walkLayer.addChild(ch);
     this.curChar = ch;
 
-    this.nameTag.text = c.name;
+    this.nameTag.text = c.isPlayer ? c.name : c.name + ' · Glam Squad';
     this.nameTag.alpha = 0;
     tween(this.nameTag, { alpha: 1 }, 400);
 
     // walk in
     Sfx.whoosh();
     this.clapping = true;
-    const walkMs = 1700;
+    const walkMs = 1150;
     const startX = -80, endX = W / 2;
     await new Promise((res) => {
       tween({ t: 0 }, { t: 1 }, walkMs, {
@@ -375,9 +400,10 @@ export class FashionShowScene {
     // pose in the spotlight
     tween(this.spot, { alpha: 1 }, 300);
     ch.rotation = 0;
+    this.camera?.pose(c, ch);
     Sfx.sparkle();
     sparkleBurst(W / 2, this.carpetY - charH * 0.4, { n: 20, power: 1.2 });
-    floatHearts(W / 2, this.carpetY - charH * 0.5, 5);
+    for (const side of [-1, 1]) floatHearts(W / 2 + side * charH * 0.28, this.carpetY - charH * 0.36, 2);
     killTweensOf(ch.scale);
     tween(ch.scale, { x: s * 1.12, y: s * 1.12 }, 250, { ease: Ease.backOut });
     delay(500, () => !ch.destroyed && tween(ch.scale, { x: s, y: s }, 300));
@@ -404,17 +430,20 @@ export class FashionShowScene {
     });
     this.meterNum.text = c.rating.toFixed(1) + ' / 10';
     if (!this.alive) return;
-    floatText(W / 2, H * 0.28 + 64, this.applauseWord(frac), { size: 30, fill: 0xffe08a, stroke: 0x8a1a5e });
-    await this.wait(500);
+    const praise = this.root.toGlobal(new PIXI.Point(sideMeter ? W * 0.78 : W / 2, sideMeter ? H * 0.52 : this.nameTag.y));
+    this.nameTag.alpha = 0;
+    floatText(praise.x / G.S, praise.y / G.S, this.applauseWord(frac), { size: 23, fill: 0xffe08a, stroke: 0x8a1a5e });
+    await this.wait(650);
     if (!this.alive || ch.destroyed) return;
 
     // walk off
+    this.camera?.exit();
     tween(this.spot, { alpha: 0 }, 300);
     tween(this.meter, { alpha: 0 }, 300);
     tween(this.nameTag, { alpha: 0 }, 300);
     const offX = W + 90;
     await new Promise((res) => {
-      tween({ t: 0 }, { t: 1 }, 1200, {
+      tween({ t: 0 }, { t: 1 }, 720, {
         onUpdate: (e, p) => {
           if (ch.destroyed) return;
           ch.x = W / 2 + (offX - W / 2) * p;
@@ -436,6 +465,7 @@ export class FashionShowScene {
   }
 
   flash() {
+    if (reducedMotion()) return;
     const { W, H } = this;
     const f = new PIXI.Graphics();
     f.beginFill(0xffffff, 0.9);
@@ -449,6 +479,8 @@ export class FashionShowScene {
   async judging() {
     const { W, H } = this;
     if (!this.alive) return;
+    const photoBonus = this.camera?.finish() || 0;
+    holdToasts(true, 6200);
     Sfx.drum();
     tween(this.banner, { alpha: 0 }, 400);
 
@@ -496,7 +528,11 @@ export class FashionShowScene {
     const cardW = Math.min(W * 0.86, 420);
     const rowsC = new PIXI.Container();
     // (low enough that the winner title above the cards clears the coin/level HUD)
-    rowsC.position.set(W / 2, Math.max(H * 0.17, 150));
+    const columns = W > H * 1.3 && H < 640;
+    const rowScale = columns ? Math.min(1, (W * 0.5 - 24) / cardW, (H - 136) / 222)
+      : Math.min(1, (H - 130) * 0.43 / 222);
+    rowsC.scale.set(rowScale);
+    rowsC.position.set(columns ? W * 0.255 : W / 2, columns ? 72 + 26 * rowScale : Math.max(H * 0.17, H < 640 ? 136 : 150));
     this.root.addChild(rowsC);
     for (let i = 0; i < reveal.length; i++) {
       if (!this.alive) return;
@@ -516,6 +552,13 @@ export class FashionShowScene {
       const nm = new PIXI.Text(`${medal}  ${c.name}`, textStyle(20, 0x8a3060, 0xffffff, 0));
       nm.anchor.set(0, 0.5);
       nm.x = -cardW / 2 + 18;
+      const photo = this.camera?.photos.get(c);
+      if (photo) {
+        photo.position.set(-cardW / 2 + 30, 0);
+        nm.x += 37;
+        row.addChild(photo);
+      }
+      if (nm.width > cardW / 2 - nm.x - 110) nm.scale.set((cardW / 2 - nm.x - 110) / nm.width);
       row.addChild(nm);
       const sc = new PIXI.Text(c.rating.toFixed(1) + ' / 10', textStyle(22, place === 1 ? 0xc78a00 : 0xa66ae0, 0xffffff, 0));
       sc.anchor.set(1, 0.5);
@@ -533,6 +576,7 @@ export class FashionShowScene {
     // winner flourish
     const winner = ranked[0];
     await this.wait(300);
+    if (!this.alive) return;
     Sfx.fanfare();
     confetti(W, 100);
     for (const p of this.crowdHeads) floatHearts(p.x, H - 70, 1);
@@ -541,10 +585,11 @@ export class FashionShowScene {
       textStyle(Math.min(44, W * 0.085), 0xffe08a, 0xc2447c, 8),
     );
     wt.anchor.set(0.5);
-    wt.position.set(W / 2, Math.max(56, rowsC.y - 64));
+    wt.position.set(W / 2, columns ? 32 : Math.max(86, rowsC.y - 60));
+    const winScale = Math.min(1, (columns ? W - 386 : W - 30) / wt.width, (columns ? 42 : 46) / wt.height);
     wt.scale.set(0);
     this.root.addChild(wt);
-    tween(wt.scale, { x: 1, y: 1 }, 500, { ease: Ease.elasticOut });
+    tween(wt.scale, { x: winScale, y: winScale }, 380, { ease: Ease.backOut });
 
     // rewards
     save.shows++;
@@ -562,7 +607,7 @@ export class FashionShowScene {
     if (playerPlace === 1) happytime();
     const placeReward = [300, 150, 80, 40][playerPlace - 1];
     const styleBonus = Math.min(150, Math.round(this.contestants[0].style / 2));
-    const total = placeReward + styleBonus;
+    const total = placeReward + styleBonus + photoBonus;
     const { leveledUp, levels } = earnCoins(total);
     const lvBonus = levels.reduce((a, l) => a + l.reward, 0);
     emit('show:end', { rating: mine.rating, place: playerPlace, won: playerPlace === 1, field: this.contestants.length, theme: this.theme || null });
@@ -579,21 +624,27 @@ export class FashionShowScene {
     panel.addChild(rt);
     const coinRow = new PIXI.Container();
     coinRow.addChild(makeIcon('coin', 38));
-    const ct = new PIXI.Text(`+${fmt(total)}  (place ${fmt(placeReward)} + style ${fmt(styleBonus)})`, textStyle(19, 0xf5a91a, 0xffffff, 0));
+    const breakdown = `Place ${placeReward} · Style ${styleBonus}` + (photoBonus ? ' · Photos ' + photoBonus : '');
+    const ct = new PIXI.Text(`+${fmt(total)} coins`, textStyle(21, 0xd48a09, 0xffffff, 0));
     ct.anchor.set(0, 0.5);
     ct.x = 26;
     coinRow.addChild(ct);
-    coinRow.x = -coinRow.width / 2 + 12;
-    coinRow.y = -36;
+    coinRow.x = -coinRow.width / 2 + 19;
+    coinRow.y = -46;
     panel.addChild(coinRow);
+    const detail = new PIXI.Text(breakdown, textStyle(15, 0x803b77, 0xffffff, 0));
+    detail.anchor.set(0.5);
+    detail.y = -12;
+    if (detail.width > pw - 24) detail.scale.set((pw - 24) / detail.width);
+    panel.addChild(detail);
     // optional "watch a video: ×2 coins" (only where a rewarded ad exists)
-    placeDoubleCoins(panel, coinRow, { coins: total, hud: this.hud, maxW: pw - 24, onDone: () => { ct.text = `+${fmt(total * 2)}  (×2 bonus!)`; } });
+    placeDoubleCoins(panel, coinRow, { coins: total, hud: this.hud, maxW: pw - 24, onDone: () => { ct.text = `+${fmt(total * 2)} coins`; } });
     const tip = new PIXI.Text(
-      leveledUp ? `LEVEL UP! Lv ${level()}  +${fmt(lvBonus)} bonus coins` : playerPlace === 1 ? (save.winStreak > 1 ? `${save.winStreak} wins in a row! Your rating: ${mine.rating.toFixed(1)} / 10` : `Your rating: ${mine.rating.toFixed(1)} / 10`) : `Your rating: ${mine.rating.toFixed(1)} / 10 — rarer outfits score higher!`,
+      leveledUp ? `LEVEL UP! Lv ${level()}  +${fmt(lvBonus)} bonus coins` : playerPlace === 1 ? (save.winStreak > 1 ? `${save.winStreak} wins in a row! Your rating: ${mine.rating.toFixed(1)} / 10` : `Your rating: ${mine.rating.toFixed(1)} / 10`) : `Try a rarer piece for a higher score!`,
       textStyle(17, PALETTE.purple, 0xffffff, 0),
     );
     tip.anchor.set(0.5);
-    tip.y = 4;
+    tip.y = 12;
     if (tip.width > pw - 30) tip.scale.set((pw - 30) / tip.width);
     panel.addChild(tip);
     const again = makeButton('Encore!', { w: pw * 0.4, h: 56, color: PALETTE.gold, fontSize: 20, onTap: () => midgameAd().then(() => G.go(FashionShowScene)) });
@@ -608,34 +659,21 @@ export class FashionShowScene {
     });
     home.position.set(pw * 0.22, 66);
     panel.addChild(home);
-    showShareSticker(panel, pw, 250, { rating: mine.rating }); // "Challenge!" link (src/viral/challenge.js)
-    // Keep the reward panel clear of the score cards on every screen shape.
-    const rowsBottom = rowsC.y + 3 * 56 + 28;
-    let pk = 1;
-    if (rowsBottom + 284 <= H) {
-      // a little extra gap so the "Challenge!" sticker on its corner clears the last card
-      panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 155));
-    } else if (rowsBottom + 262 <= H) {
-      panel.position.set(W / 2, Math.max(H * 0.60, rowsBottom + 133));
-    } else if (W > H * 1.3) {
-      // short, wide screens (sideways phones): cards on the left, rewards on the right
-      const rk = Math.min(1, (W * 0.5 - 16) / cardW, (H - 70) / 200);
-      rowsC.scale.set(rk);
-      rowsC.position.set(W * 0.26, 66 + 26 * rk);
-      wt.position.set(W / 2, 28);
-      wt.scale.set(Math.min(0.7, (W - 440) / wt.width));
-      pk = Math.min(1, (H - 12) / 250, (W * 0.48 - 12) / pw);
-      panel.position.set(W * 0.74, H / 2);
-    } else {
-      pk = Math.max(0.6, Math.min(1, (H - rowsBottom - 8) / 250));
-      panel.position.set(W / 2, H - 4 - 125 * pk);
-    }
+    const challenge = showShareSticker(panel, pw, 250, { rating: mine.rating });
+    challenge.x -= 12;
+    // Reserve the sticker's entire height above the reward card.
+    const rowsBottom = rowsC.y + 196 * rowScale;
+    const pk = columns ? Math.min(1, (H - 78) / 286, (W * 0.48 - 12) / pw)
+      : Math.min(1, (H - rowsBottom - 12) / 286);
+    if (columns) panel.position.set(W * 0.745, Math.max(H / 2, 69 + 158 * pk));
+    else panel.position.set(W / 2, Math.max(H * 0.6, rowsBottom + 6 + 158 * pk));
     panel.scale.set(0);
     this.root.addChild(panel);
-    // the back (home) button stays tappable over the panel's corner on short phones
-    if (this.backBtn && !this.backBtn.destroyed) this.root.addChild(this.backBtn);
+    // Home remains available in the card when it covers the back button.
+    this.backBtn.visible = panel.y + 128 * pk < H - 68 || panel.x - pw * pk / 2 > 66;
     tween(panel.scale, { x: pk, y: pk }, 450, { ease: Ease.backOut });
-    coinFly(W / 2, H * 0.4, W - 130, 34, 10, () => this.hud.bumpCoin());
+    const target = this.hud.coinTarget();
+    coinFly(panel.x + coinRow.x * pk, panel.y + coinRow.y * pk, target.x, target.y, 10, () => this.hud.bumpCoin());
   }
 
   update(ms) {

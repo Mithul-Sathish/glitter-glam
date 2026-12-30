@@ -303,7 +303,7 @@ export class BoutiqueScene {
     persist();
     settle();
     r.addChild(makeBackground(W, H, 0xffe6d6, 0xffc7e0));
-    const portrait = H > W * 0.95 && H >= 490;
+    const portrait = H > W * 0.95 && H >= 440;
     this.portrait = portrait;
     const short = H < 520;
 
@@ -311,7 +311,8 @@ export class BoutiqueScene {
     let sr, pr;
     if (portrait) {
       const top = 64;
-      const rh = Math.max(156, Math.min(H * 0.44, 420, H - 64 - 10 - 78 - 274)); // keep room for the panel
+      const room = H - top - 10 - 78;
+      const rh = Math.max(Math.min(156, room * 0.38), Math.min(H * 0.44, 420, room - 274));
       sr = { x: 6, y: top, w: W - 12, h: rh };
       pr = { x: 12, y: top + rh + 10, w: W - 24, h: H - (top + rh + 10) - 78 };
     } else {

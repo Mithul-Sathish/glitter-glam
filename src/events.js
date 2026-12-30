@@ -4,11 +4,13 @@
 // Events emitted by the core game (payloads are plain objects):
 //   'coins:earned'  { n, source }               any coins added through earnCoins()
 //   'coins:spent'   { n }
+//   'look:change'  { model, height, id }         changed a live try-on preview
 //   'item:got'      { id, source }              'shop' | 'daily' | 'capsule' | 'pass' | ...
 //   'puzzle:solved'                            daily picture puzzle completed
 //   'cover:quest'  { index, items, coins }      first clear of an issue's three looks
 //   'cover:saved'  { id, first }                magazine issue saved or restyled
 //   'game:end'      { gameId, score, coins, isRecord }   a minigame round finished
+//   'show:start'    { scene }                   attach the camera for this Fashion Show
 //   'show:end'      { rating, place, won, field, theme }  a fashion show finished
 //   'scene:mounted' { scene }                   any scene was built (scene.constructor.name)
 //   'menu:built'    { scene }                   the home screen finished building
@@ -46,6 +48,8 @@
 //   'league:rank'   { rank, prev, tier, passed }  the player's league place changed (passed = names overtaken)
 //   'league:end'    { week, tier, newTier, rank, result, reward }  a league week finished ('up'|'down'|'stay')
 //   'league:claim'  { week, coins, dust, capsule, quiet }  week-end reward paid (coins source 'league')
+//   'boutique:built' { scene, width }          room for a Boutique activity beside Back
+//   'boutique:styled' { id, first, item, coins } a Glam Squad thank-you card saved or restyled
 //   'boutique:collect' { coins, doubled }       My Boutique's till emptied (src/boutique.js; coins source 'boutique')
 //   'boutique:upgrade' { kind, lv }             kind 'window'|'storage'|'manq'
 //   'boutique:tip'  { coins }                   a shopper's tip tapped in the boutique scene
