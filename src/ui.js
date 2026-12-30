@@ -1080,7 +1080,7 @@ function hudPill(g, w, h, edge) {
 }
 
 /** HUD with coins + level bar. Scene adds it last so it sits on top. */
-export function makeHUD(W) {
+export function makeHUD(W, leftInset = 0) {
   const c = new PIXI.Container();
 
   // coin pill
@@ -1097,7 +1097,10 @@ export function makeHUD(W) {
   pill.addChild(amount);
   const fitAmt = () => { amount.scale.set(1); if (amount.width > 92) amount.scale.set(92 / amount.width); };
   fitAmt();
-  pill.position.set(W - 162, 12);
+  // Keep the two pills apart even on a 320px phone.
+  const scale = Math.min(1, (W - leftInset - 34) / (168 + 150));
+  pill.scale.set(scale);
+  pill.position.set(W - 12 - 150 * scale, 12);
   c.addChild(pill);
 
   // level pill with progress
@@ -1143,10 +1146,11 @@ export function makeHUD(W) {
   bar.position.set(46, 27);
   bar.scale.x = Math.max(0.06, levelProgress());
   lp.addChild(bar);
-  lp.position.set(12, 12);
+  lp.scale.set(scale);
+  lp.position.set(12 + leftInset, 12);
   c.addChild(lp);
 
-  c.coinTarget = () => ({ x: pill.x + 25, y: pill.y + 23 });
+  c.coinTarget = () => ({ x: pill.x + coin.x * scale, y: pill.y + coin.y * scale });
   c.refresh = () => {
     amount.text = fmt(save.coins);
     fitAmt();

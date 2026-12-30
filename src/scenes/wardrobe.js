@@ -51,10 +51,13 @@ export class WardrobeScene {
     r.addChild(vg);
 
     const ch = portrait ? area.h * 0.96 : Math.min(H * 0.6, 460);
+    // Keep tall hair below the HUD on short landscape phones, with the
+    // purchase bar below her shoes. The figure occupies ~85% of its frame.
+    const feetY = portrait ? area.y + area.h * 0.95 : Math.min(area.y + area.h - 80, H * 0.5 + ch / 2);
     this.charSpot = {
       x: area.x + area.w / 2,
-      feetY: portrait ? area.y + area.h * 0.95 : Math.min(area.y + area.h - 96, H * 0.5 + ch / 2),
-      h: ch,
+      feetY,
+      h: portrait ? ch : Math.min(ch, (feetY - area.y - 8) / 0.86),
     };
     this.charBase = { ...this.charSpot };
     this.charLayer = new PIXI.Container();
@@ -134,10 +137,12 @@ export class WardrobeScene {
       const { MenuScene } = await import('./menu.js');
       G.go(MenuScene);
     });
-    back.position.set(38, H - 44);
+    // Reserve the top-left corner for Back, clear of the portrait item
+    // cards and the landscape purchase bar.
+    back.position.set(38, 34);
     r.addChild(back);
 
-    this.hud = makeHUD(W);
+    this.hud = makeHUD(W, 64);
     r.addChild(this.hud);
     // opened from a minigame's "next unlock" card: try that piece on right away
     const focus = this.params.focus && byId[this.params.focus];
@@ -491,7 +496,6 @@ export class WardrobeScene {
   }
 
   onCardTap(it) {
-    const mid = this.charMid();
     if (isOwned(it.id)) {
       // toggle equip
       const isOn = save.eq[it.cat] === it.id;
@@ -504,7 +508,6 @@ export class WardrobeScene {
       if (this.preview) this.clearPreview(false);
       equip(it.cat, isOn ? null : it.id);
       Sfx.equip();
-      sparkleBurst(mid.x, mid.y, { n: 16 });
       this.renderChar();
       this.scroller.updateRows(false, true);
       return;
@@ -512,7 +515,6 @@ export class WardrobeScene {
     // Not owned (locked or not): try it on first — dressing up IS the game.
     this.preview = it;
     Sfx.equip();
-    sparkleBurst(mid.x, mid.y, { n: 14 });
     this.renderChar();
     this.buildTryBar();
   }
@@ -582,8 +584,11 @@ export class WardrobeScene {
 
   makeTryBar(it, label, icon, color, note) {
     const bar = new PIXI.Container();
+    const w = Math.min(this.area.w - 8, 340);
+    const compact = w < 294;
+    const buyWidth = compact ? Math.max(80, label.length * 9 + 34) : Math.max(112, label.length * 11 + 66);
     const buy = makeButton(label, {
-      w: Math.max(112, label.length * 11 + 66), h: 44, color, fontSize: 18, icon,
+      w: buyWidth, h: 44, color, fontSize: compact ? 15 : 18, icon,
       onTap: () => {
         if (this.tryBar !== bar) return;
         if (isMythic(it)) this.openTrials(it);
@@ -593,15 +598,13 @@ export class WardrobeScene {
       },
     });
     const close = iconButton('close', 38, 0xb9a8b8, () => this.clearPreview());
-    const maxW = Math.min(this.area.w - 8, 340);
-    const textW = maxW - buy.width - 38 - 44;
+    const textW = Math.max(1, w - buy.width - 82);
     const small = new PIXI.Text(note, { ...textStyle(11, 0xffe08a, 0x5a1f3c, 0), fontWeight: '800' });
     small.anchor.set(0, 0.5);
     if (small.width > textW) small.scale.set(textW / small.width);
     const name = new PIXI.Text(it.name, { ...textStyle(15, 0xffffff, 0x5a1f3c, 0), fontWeight: '900' });
     name.anchor.set(0, 0.5);
     if (name.width > textW) name.scale.set(textW / name.width);
-    const w = maxW;
     const bg = new PIXI.Graphics();
     bg.beginFill(0x8a3060, 0.93);
     bg.drawRoundedRect(-w / 2, -30, w, 60, 22);
@@ -617,7 +620,7 @@ export class WardrobeScene {
     buy.position.set(w / 2 - 54 - buy.width / 2, 0);
     bar.addChild(buy, close);
 
-    bar.position.set(this.charSpot.x, Math.min(this.charSpot.feetY + 44, this.area.y + this.area.h - 34));
+    bar.position.set(this.charSpot.x, Math.min(this.charSpot.feetY + 58, this.area.y + this.area.h - 34));
     return bar;
   }
 
@@ -894,12 +897,16 @@ export class WardrobeScene {
     const box = this.looksBox;
     box.removeChildren().forEach((c) => c.destroy({ children: true }));
     const { x, y } = this.looksPos;
-    const size = 46, gap = 8;
+    // Preserve the number of slots, allowing room for the purchase bar
+    // before it opens so the buttons never move under the player's finger.
+    const fits = Math.max(2, Math.min(save.looks.length, Math.floor((this.area.h - 40) / 54)));
+    const room = this.area.h - 40 - 72;
+    const gap = room >= fits * 54 - 8 ? 8 : 4;
+    const size = clamp(Math.floor((room - (fits - 1) * gap) / fits), 30, 46);
     const title = new PIXI.Text('LOOKS', textStyle(11, 0xffffff, PALETTE.pinkDark, 3));
     title.anchor.set(0.5);
     title.position.set(x, y - 14);
     box.addChild(title);
-    const fits = Math.max(2, Math.min(save.looks.length, Math.floor((this.area.h - 40) / (size + gap))));
     for (let i = 0; i < fits; i++) {
       const look = save.looks[i];
       const slot = new PIXI.Container();
@@ -919,8 +926,9 @@ export class WardrobeScene {
         m.drawRoundedRect(-size / 2 + 2, -size / 2 + 2, size - 4, size - 4, 10);
         m.endFill();
         slot.addChild(m);
-        const p = characterAtHeight(look.eq, look.skin, 130, { look: look.look });
-        p.position.set(0, 352 * (130 / 560) + 4);
+        const portraitH = 130 * size / 46;
+        const p = characterAtHeight(look.eq, look.skin, portraitH, { look: look.look });
+        p.position.set(0, 352 * (portraitH / 560) + 4);
         p.mask = m;
         slot.addChild(p);
         const del = new PIXI.Graphics();
@@ -970,7 +978,6 @@ export class WardrobeScene {
           if (this.preview) this.clearPreview(false);
           Sfx.equip();
           floatText(mid.x, mid.y, `Look ${i + 1} on!`, { size: 22, fill: 0xffffff });
-          sparkleBurst(mid.x, mid.y, { n: 18 });
           this.renderChar();
           this.buildGrid();
         }
@@ -991,8 +998,6 @@ export class WardrobeScene {
     }
     persist();
     Sfx.sparkle();
-    const mid = this.charMid();
-    sparkleBurst(mid.x, mid.y, { n: 22, power: 1.2 });
     this.renderChar();
     this.buildGridKeepScroll();
   }
