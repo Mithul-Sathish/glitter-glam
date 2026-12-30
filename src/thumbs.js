@@ -8,7 +8,7 @@
 //     object or a function making one) until the thumbnail is ready, then
 //     fades the picture in. Thumbnails are rendered one new picture per frame from a
 //     queue (no hitch when a grid of 40 cards is built) and cached as textures
-//     per item + skin tone, so later visits are instant.
+//     per item and avatar, so later visits are instant.
 //
 // Pictures are round (baked with a circle mask), to sit in a card's swatch.
 // Falls back to the icon for good if texture rendering is unavailable.
@@ -79,6 +79,14 @@ function outfitFor(it) {
   return eq;
 }
 
+function thumbnailKey(it) {
+  const skin = save.skin || 0;
+  if (it.cat === 'shoes') return `${it.id}|${skin}`;
+  // Hair accessories use her current hairstyle. The face also seeds her
+  // stance, but the shop always previews a piece in its own colour.
+  return JSON.stringify([outfitFor(it), skin, { ...save.look, hairDye: 0 }]);
+}
+
 // The shoe crop ends well below both knees. Use the same leg silhouettes,
 // bare feet and shoe renderer without building the rest of a character.
 function shoePreview(it, skin) {
@@ -106,7 +114,7 @@ function shoePreview(it, skin) {
 
 function render(it) {
   const skin = save.skin || 0;
-  const key = `${it.id}|${skin}`;
+  const key = thumbnailKey(it);
   const hit = cached(key);
   if (hit) return hit;
   const look = { ...(save.look || {}), hairDye: 0 }; // shop pictures show the piece's own colours
@@ -136,14 +144,16 @@ function pump() {
   if (pumping) return;
   pumping = true;
   const step = () => {
-    // One character bake can already consume most of a phone's frame.
-    while (queue.length) {
-      const job = queue.shift();
-      if (job.box.destroyed) continue;
+    // A rapid tab switch can leave whole racks of hidden items ahead of
+    // the current one. Give the visible rack the next frame, then finish
+    // the rest in the background. Still only one new texture per frame.
+    while (queue[0]?.box.destroyed) queue.shift();
+    if (queue.length) {
+      const visible = queue.findIndex(({ box }) => !box.destroyed && box.worldVisible);
+      const job = visible > 0 ? queue.splice(visible, 1)[0] : queue.shift();
       let entry;
-      try { entry = render(job.it); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; break; }
-      place(job.box, entry, job.size, true);
-      break;
+      try { entry = render(job.it); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; }
+      if (entry) place(job.box, entry, job.size, true);
     }
     if (queue.length && !broken) requestAnimationFrame(step);
     else pumping = false;
@@ -171,7 +181,7 @@ function place(box, entry, size, fade) {
 /** A size x size picture of the item (see header). */
 export function itemThumb(it, size, fallback = null) {
   const box = new PIXI.Container();
-  const hit = it && cached(`${it.id}|${save.skin || 0}`);
+  const hit = it && cached(thumbnailKey(it));
   if (hit) {
     place(box, hit, size, false);
     return box;

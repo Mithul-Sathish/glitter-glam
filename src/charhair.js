@@ -8,7 +8,7 @@
 // colour for long / starfall / twin tails / pony tail). Ties (scrunchies, bun
 // band) use opts.tie.
 
-import { lerp, mix, clothPal, closed, lock, mirX, move, fillP, ink, clip, stroke, motif, toHsl, fromHsl, hairPal } from './charink.js';
+import { lerp, mix, clothPal, closed, lock, mirX, move, flat, fillP, ink, clip, stroke, motif, toHsl, fromHsl, hairPal } from './charink.js';
 
 // ------------------------------------------------------------------ hair
 // crown cap: smooth dome with a small dip at the parting (px)
@@ -324,7 +324,7 @@ export function buildBackHair(c0, H, item, hp) {
     const m = new PIXI.Container(); c.addChild(m); out.mass = m;
     c = m;
     const sh = drawHairGroup(c, H.back, hp, { perLock: true });
-    sh.beginFill(hp.shade, 0.5); for (const s of H.back) sh.drawPolygon(s.flatMap((p) => [p[0], p[1]])); sh.endFill();
+    sh.beginFill(hp.shade, 0.5); for (const s of H.back) sh.drawPolygon(flat(s)); sh.endFill();
     drawShine(sh, hp, H.shineBack);
     if (H.tipsFrom != null && hasTips) out.stars = hairTips(c, H.back, H.tipsFrom, item, hp, H.stars, { perLock: true, wash: true });
     const gs = new PIXI.Graphics(); c.addChild(gs);
@@ -335,7 +335,7 @@ export function buildBackHair(c0, H, item, hp) {
   for (const T of H.tails) {
     const tc = new PIXI.Container(); tc.pivot.set(T.pivot[0], T.pivot[1]); tc.position.set(T.pivot[0], T.pivot[1]); c0.addChild(tc);
     const sh = drawHairGroup(tc, T.shapes, hp, { perLock: true });
-    sh.beginFill(hp.shade, 0.5); for (const s of T.shapes) sh.drawPolygon(s.flatMap((p) => [p[0], p[1]])); sh.endFill();
+    sh.beginFill(hp.shade, 0.5); for (const s of T.shapes) sh.drawPolygon(flat(s)); sh.endFill();
     drawShine(sh, hp, T.shine || []);
     if (hasTips && T.tipsFrom != null) hairTips(tc, T.shapes, item.tipsFrom != null ? item.tipsFrom : T.tipsFrom, item, hp, null, { perLock: true, wash: true });
     const gs = new PIXI.Graphics(); tc.addChild(gs);

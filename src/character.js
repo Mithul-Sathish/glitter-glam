@@ -90,6 +90,7 @@
 
 import { byId, SKINS, DYES, EYE_COLORS, LIP_COLORS } from './items.js';
 import { save } from './save.js';
+import { cacheCanvasPaths } from './charpaths.js';
 import { rand, drawSparkle, lighten } from './util.js';
 import {
   GEO, LEGACY, FIG_SCALE, FIG_Y, HEAD_PIVOT_W, HEAD_SCALE, HEAD_INNER_Y,
@@ -115,6 +116,14 @@ export * from './charkit.js';
 export function playerOpts() { return { look: save.look }; }
 
 const DEFAULT_HAIR = { style: 'bun', c1: 0x5b3a29, c2: 0x7a513a };
+// Keep the fixed body curves and the finite set of hair/pose silhouettes.
+// Colour, ink weight, clothes and animated layers stay per model.
+const hairCurves = new Map();
+const armCurves = new Map();
+const legs = [legData(1), legData(-1)];
+const legShapes = legs.map(leg => legShape(leg));
+const withFeet = legShapes.concat(footSkins(legs));
+const torso = closed(TORSO, 5);
 const HIP_W = (GEO.HIP - FIG_Y) / FIG_SCALE; // breathing pivot in world units
 const rootToWorld = (x, y) => [x / FIG_SCALE, (y - FIG_Y) / FIG_SCALE];
 
@@ -237,17 +246,15 @@ function buildCharacter(eq, skinIdx, opts) {
   }
 
   // ---------- hair (back) ----------
-  const H = hairStyle(hairP.style);
+  if (!hairCurves.has(hairP.style)) hairCurves.set(hairP.style, hairStyle(hairP.style));
+  const H = hairCurves.get(hairP.style);
   const backArt = buildBackHair(hbi, H, hairP, hp);
 
   // ---------- legs + bare feet (lower), torso (upper): one skin look, two ink passes ----------
-  const legs = [legData(1), legData(-1)];
-  const legShapes = legs.map((l) => legShape(l));
   const bareFeet = !shoes || shoes.p.style !== 'boot';
-  group(L.legs, legShapes.concat(bareFeet ? footSkins(legs) : []), sp.base, sp.line, 1.45, 1.1);
+  group(L.legs, bareFeet ? withFeet : legShapes, sp.base, sp.line, 1.45, 1.1);
   const lg = new PIXI.Graphics(); L.legs.addChild(lg);
   for (const l of legs) { const k = l.knee; stroke(lg, [[k[0] - 3, k[1] + 2], [k[0] + 1, k[1] + 4.5], [k[0] + 4, k[1] + 2.5]], sp.soft, [[0, 0.2], [0.5, 1], [1, 0.2]], 0.6); }
-  const torso = closed(TORSO, 5);
   group(L.torso, [torso], sp.base, sp.line, 1.45, 1.1);
   // chin cast shadow on the neck
   const nc = clip(L.torso, [torso]);
@@ -384,7 +391,8 @@ function buildCharacter(eq, skinIdx, opts) {
       g.meta = { life: 700, t: 0 };
     }
     if (anim.lux) {
-      for (const g of [...anim.lux.children]) {
+      for (let i = anim.lux.children.length - 1; i >= 0; i--) {
+        const g = anim.lux.children[i];
         g.meta.t += ms;
         g.alpha = 1 - g.meta.t / g.meta.life;
         g.rotation += ms / 300;
@@ -409,18 +417,23 @@ function tieColour(c) {
   return h >= 300 || h < 15 ? 0xffd166 : 0xff7aa8;
 }
 
-/** One arm (+ hand, shoulder cap, sleeve) into `layer`; a = ARMS def (world units), s = -1 left / +1 right. */
-function drawArm(layer, a, s, sp, sleeves) {
+function armOutline(a, s) {
   const A = armData(a);
   const shapes = [armShape(A)];
-  let hand = null;
   const w = A.sp[A.sp.length - 1], w0 = A.sp[A.sp.length - 3];
   let ang = Math.atan2(w[1] - w0[1], w[0] - w0[0]) - Math.PI / 2;
   if (a.hand === 'hip') ang = s * 0.55; // fingers point down + in, wrist bent back
   if (a.hand === 'relax' || a.hand === 'grip') ang += s * -0.1;
-  hand = handShapes(a.hand, w[0], w[1], ang, s > 0 ? a.hand !== 'hip' : a.hand === 'hip');
+  const hand = handShapes(a.hand, w[0], w[1], ang, s > 0 ? a.hand !== 'hip' : a.hand === 'hip');
   shapes.push(...hand.shapes);
   shapes.push(ellipsePts(a.sh[0], a.sh[1] + 1, 8.6, 8.8, 20));
+  return { A, hand, shapes };
+}
+
+/** Each ARMS definition belongs to one side (s = -1 left / +1 right). */
+function drawArm(layer, a, s, sp, sleeves) {
+  if (!armCurves.has(a)) armCurves.set(a, armOutline(a, s));
+  const { A, hand, shapes } = armCurves.get(a);
   group(layer, shapes, sp.base, sp.line, 1.4, 1.0);
   const ag = new PIXI.Graphics(); layer.addChild(ag);
   for (const ln of hand.lines) stroke(ag, ln, sp.soft, [[0, 0.2], [0.5, 1.0], [1, 0.2]], 0.7);
@@ -476,6 +489,7 @@ function shareGeometries(node) {
     const geo = node._geometry;
     if (geo && geo.graphicsData && geo.graphicsData.length && !(node.batches && node.batches.length)) {
       const key = geoSig(geo);
+      cacheCanvasPaths(node);
       const hit = GEO_CACHE.get(key);
       if (hit && hit !== geo) {
         geo.refCount--; if (geo.refCount <= 0) geo.dispose();

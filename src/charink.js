@@ -158,6 +158,16 @@ export function xf(pts, x = 0, y = 0, rot = 0, sx = 1, sy = 1) {
 export const mirX = (cp) => cp.map((p) => (p.length > 2 ? [-p[0], p[1], p[2]] : [-p[0], p[1]]));
 export const move = (pts, dx, dy) => pts.map((p) => [p[0] + dx, p[1] + dy]);
 export function flat(pts) { const a = new Array(pts.length * 2); for (let i = 0; i < pts.length; i++) { a[2 * i] = pts[i][0]; a[2 * i + 1] = pts[i][1]; } return a; }
+// Offset the flat coordinates directly. The second outline pass used to create
+// (then immediately discard) a separate two-element array for every point.
+function offsetPolygon(pts, dx, dy) {
+  const a = new Array(pts.length * 2);
+  for (let i = 0; i < pts.length; i++) {
+    a[i * 2] = pts[i][0] + dx;
+    a[i * 2 + 1] = pts[i][1] + dy;
+  }
+  return a;
+}
 export function ellipsePts(cx, cy, rx, ry, n = 28, rot = 0) {
   const out = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push([rx * Math.cos(a), ry * Math.sin(a)]); }
   return xf(out, cx, cy, rot);
@@ -174,7 +184,7 @@ export function ink(g, shapes, color, w = 1.5, under = 1.1) {
   g.lineStyle({ width: w * 2, color, alpha: 1, join: 'miter', miterLimit: 2, cap: 'butt' });
   // strokes only (no filled silhouettes = no overdraw): the group's fills, drawn after, hide the inner half
   for (const s of shapes) g.drawPolygon(flat(s));
-  if (under > 0) for (const s of shapes) g.drawPolygon(flat(move(s, under * 0.45, under)));
+  if (under > 0) for (const s of shapes) g.drawPolygon(offsetPolygon(s, under * 0.45, under));
   g.lineStyle(0);
 }
 export function group(parent, shapes, fill, line, w, under) {
@@ -265,13 +275,14 @@ export function finalizeClips() {
     c.clear();
     const tris = [];
     for (const r of c._recv) for (const T of receiverPieces(r)) tris.push(T);
+    c._recv = null; // the model only needs the clipped geometry from here on
     for (const it of items) {
       if (it.pts.length < 3) continue;
       const b = bbox(it.pts);
       c.beginFill(it.color, it.alpha);
       for (const T of tris) {
         if (T.b[0] > b[2] || T.b[2] < b[0] || T.b[1] > b[3] || T.b[3] < b[1]) continue;
-        const q = clipConvex(it.pts, T.t, T.s);
+        const q = clipConvex(it.pts, T.t, T.s, b);
         if (q.length >= 3) c.drawPolygon(flat(q));
       }
       c.endFill();
@@ -305,22 +316,32 @@ export function softBlob(g, cx, cy, rx, ry, c, a, steps = 5) {
 
 // Sutherland-Hodgman: clip polygon `subject` by CONVEX polygon `clipP` (no masks needed)
 export function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
-export function clipConvex(subject, clipP, sg = polyArea(clipP) > 0 ? 1 : -1) {
+export function clipConvex(subject, clipP, sg = polyArea(clipP) > 0 ? 1 : -1, bounds = null) {
   // allocation-light: signed distance per vertex, intersection by parameter (hot path of finalizeClips)
   let out = subject; const n = clipP.length;
   for (let i = 0; i < n && out.length; i++) {
     const A = clipP[i], B = clipP[i + 1 < n ? i + 1 : 0], ax = A[0], ay = A[1], ex = (B[0] - ax) * sg, ey = (B[1] - ay) * sg;
-    const inp = out, m = inp.length; out = [];
-    let P = inp[m - 1], dP = ex * (P[1] - ay) - ey * (P[0] - ax), all = dP >= 0;
+    if (bounds) {
+      // The signed distance is linear. If the closest corner of the
+      // original polygon's box is inside, all remaining points are inside.
+      const x = bounds[ey > 0 ? 2 : 0], y = bounds[ex > 0 ? 1 : 3];
+      if (ex * (y - ay) - ey * (x - ax) > 1e-6) continue;
+    }
+    // Most edges don't cut the subject at all. Keep the original array until
+    // the first outside vertex, then copy only the accepted prefix once.
+    const inp = out, m = inp.length;
+    let P = inp[m - 1], dP = ex * (P[1] - ay) - ey * (P[0] - ax);
+    if (dP < 0) out = []; // the closing edge can enter at the first vertex
     for (let j = 0; j < m; j++) {
       const Q = inp[j], dQ = ex * (Q[1] - ay) - ey * (Q[0] - ax);
-      if (dQ >= 0) {
-        if (dP < 0) { const t = dP / (dP - dQ); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); all = false; }
-        out.push(Q);
-      } else { all = false; if (dP >= 0) { const t = dP / (dP - dQ); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); } }
+      if ((dP < 0) !== (dQ < 0)) {
+        if (out === inp) out = inp.slice(0, j);
+        const t = dP / (dP - dQ);
+        out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+      }
+      if (out !== inp && dQ >= 0) out.push(Q);
       P = Q; dP = dQ;
     }
-    if (all) out = inp; // every vertex inside this edge: keep the array as is
   }
   return out;
 }
