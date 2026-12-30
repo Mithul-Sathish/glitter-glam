@@ -724,7 +724,7 @@ export class OnboardingScene {
 
     // banner
     const banner = new PIXI.Container();
-    const bw = Math.min(W * 0.84, 420);
+    const bw = Math.min(portrait ? W * 0.84 : W - 132, 420);
     const bg2 = new PIXI.Graphics();
     bg2.beginFill(0xd1274b); bg2.drawRoundedRect(-bw / 2, -26, bw, 52, 26); bg2.endFill();
     bg2.lineStyle({ width: 3, color: 0xffd35c }); bg2.drawRoundedRect(-bw / 2, -26, bw, 52, 26); bg2.lineStyle(0);
@@ -978,7 +978,7 @@ export class OnboardingScene {
     this.rating = avg;
     const row = new PIXI.Container();
     const judgeY = side ? Math.max(this.meter.y + 10, H * 0.3) : Math.min(this.meter.y + 10, H * 0.22);
-    if (!side) tween(this.banner, { y: judgeY - 84 }, 250);
+    if (!side) tween(this.banner, { y: Math.max(33, judgeY - 84) }, 250);
     row.position.set(side ? W * 0.66 : W / 2, judgeY);
     this.root.addChild(row);
     for (let i = 0; i < 3; i++) {
@@ -1013,7 +1013,7 @@ export class OnboardingScene {
     happytime();
     confetti(W, 120);
     for (const p of this.crowd) if (Math.random() < 0.6) floatHearts(p.x, H - 70, 1);
-    const wt = new PIXI.Text('YOU WIN!', textStyle(Math.min(56, W * 0.13), 0xffe08a, 0xc2447c, 9));
+    const wt = new PIXI.Text('YOU WIN!', textStyle(Math.min(56, W * (side ? 0.095 : 0.13)), 0xffe08a, 0xc2447c, 9));
     wt.anchor.set(0.5);
     // In portrait the space between the score cards and her hair can vanish.
     const winY = Math.min(this.rw.feetY + 90, (this.rw.feetY + H - 60) / 2);
@@ -1122,8 +1122,9 @@ export class OnboardingScene {
     box.addChild(go);
     // landscape: beside her (she stepped aside for the judges), portrait: centred
     const side = !this.portrait;
-    const k = Math.min(1, (H - 16) / ph, (side ? W * 0.6 : W - 12) / pw);
-    box.position.set(side ? W * 0.66 : W / 2, H / 2);
+    // On short phones keep the trophy and the coin target in separate rows.
+    const k = Math.min(1, (H - 84) / ph, (side ? W * 0.6 : W - 12) / pw);
+    box.position.set(side ? W * 0.66 : W / 2, Math.max(H / 2, 72 + ph * k / 2));
     box.scale.set(0.01);
     ov.addChild(box);
     this.root.addChild(ov);
