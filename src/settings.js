@@ -11,7 +11,7 @@ import { openSaveCode } from './savecode.js';
 import { isNight, toggleTheme } from './theme.js';
 import { makeButton, makePanel, makeIcon, iconButton, textStyle, PALETTE } from './ui.js';
 import { Sfx, setSoundEnabled, soundEnabled } from './sound.js';
-import { musicEnabled, setMusicEnabled, nextTrack, trackTitle, syncMusic } from './music.js';
+import { musicEnabled, setMusicEnabled, nextTrack, trackTitle, trackArtist, syncMusic } from './music.js';
 import { on as listen } from './events.js';
 import { tween, Ease } from './tween.js';
 import { darken } from './util.js';
@@ -101,7 +101,7 @@ export function openSettings(scene, { onTheme, onClose } = {}) {
       const label = typeof row.label === 'function' ? row.label() : row.label;
       const track = row.id === 'track';
       if (track) {
-        const by = new PIXI.Text('HOLIZNA', textStyle(11, PALETTE.purple, 0xffffff, 0));
+        const by = new PIXI.Text(trackArtist().toUpperCase(), textStyle(12, PALETTE.purple, 0xffffff, 0));
         by.anchor.set(0, 0.5);
         by.position.set(-pw / 2 + 72, y - 11);
         box.addChild(by);

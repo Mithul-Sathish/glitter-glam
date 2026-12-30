@@ -4,12 +4,12 @@ import { emit } from './events.js';
 
 let ctx = null;
 let effectsBus = null;
-let lastCoin = -Infinity;
 let enabled = true;
 
 export function setSoundEnabled(v) {
   enabled = v;
   if (!enabled) silenceEffects();
+  else loadKit();
 }
 export function soundEnabled() { return enabled; }
 
@@ -22,6 +22,7 @@ export function setMuted(reason, on) {
   const muted = holds.size > 0;
   if (muted === wasMuted) return;
   if (muted) silenceEffects();
+  else loadKit();
   emit('audio:mute', { muted });
 }
 
@@ -33,7 +34,59 @@ function silenceEffects() {
   effectsBus.gain.setValueAtTime(effectsBus.gain.value, now);
   effectsBus.gain.linearRampToValueAtTime(0, now + 0.01);
   effectsBus = null;
-  lastCoin = -Infinity;
+  lastPlayed.clear();
+}
+
+// A single short PCM file decodes once, off the first-paint path. Slice the
+// decoded buffer at playback so a try-on or victory costs one source node.
+// Offsets and lengths are in seconds, independent of the device sample rate.
+const kit = {
+  //         offset   length   minimum gap
+  tap:       [0,      0.11,    0.035],
+  whoosh:    [0.11,   0.35,    0.12],
+  equip:     [0.46,   0.48,    0.07],
+  coin:      [0.94,   0.32,    0.105],
+  buy:       [1.26,   0.72,    0.18],
+  sparkle:   [1.98,   0.44,    0.08],
+  shutter:   [2.42,   0.23,    0.08],
+  clap:      [2.65,   0.52,    0.18],
+  cheer:     [3.17,   1.44,    0.85],
+  reveal:    [4.61,   1.06,    0.54],
+};
+const lastPlayed = new Map();
+let samples, requested = false;
+
+function loadKit() {
+  if (!ctx || requested || !enabled || holds.size) return;
+  requested = true;
+  fetch(new URL('../vendor/music/effects.wav', import.meta.url))
+    .then(response => response.arrayBuffer())
+    .then(bytes => ctx.decodeAudioData(bytes))
+    .then(buffer => { samples = buffer; })
+    .catch(() => { /* The short cues below also work offline without the kit. */ });
+}
+
+// False requests a fallback only while the kit is unavailable. Muted or
+// repeated events are handled silently, including simultaneous coin landings.
+function playSample(name, rate = 1, volume = 1) {
+  const out = effectsOutput();
+  if (!out) return true;
+  const [start, length, gap] = kit[name];
+  const now = ctx.currentTime;
+  if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return true;
+  lastPlayed.set(name, now);
+  if (!samples) return false;
+  const src = ctx.createBufferSource();
+  src.buffer = samples;
+  src.playbackRate.value = rate;
+  if (volume === 1) src.connect(out);
+  else {
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    src.connect(gain).connect(out);
+  }
+  src.start(now, start, length);
+  return true;
 }
 
 function effectsOutput() {
@@ -75,6 +128,7 @@ export function initSound() {
   const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
   const unlock = () => {
     const c = ac();
+    loadKit();
     if (c) emit('audio:unlock');
     if (c && c.state === 'running') evs.forEach((e) => window.removeEventListener(e, unlock, true));
   };
@@ -105,21 +159,24 @@ function tone(freq, dur = 0.12, type = 'sine', vol = 0.16, when = 0, slide = 0) 
   o.stop(t0 + dur + 0.05);
 }
 
+let noiseBuffer;
 function noise(dur = 0.15, vol = 0.08, when = 0) {
   const out = effectsOutput();
   if (!out) return;
   const c = out.context;
   const t0 = c.currentTime + when;
-  const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  if (!noiseBuffer) {
+    noiseBuffer = c.createBuffer(1, c.sampleRate * 0.4, c.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
   const src = c.createBufferSource();
-  src.buffer = buf;
+  src.buffer = noiseBuffer;
   const g = c.createGain();
   g.gain.setValueAtTime(vol, t0);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(g).connect(out);
-  src.start(t0);
+  src.start(t0, Math.random() * (noiseBuffer.duration - dur), dur);
 }
 
 // Streak pitch: climbs a major scale from D4, two octaves at most.
@@ -157,30 +214,23 @@ export const Sfx = {
     src.start(ctx.currentTime + Math.max(0, delayMs) / 1000);
     return src;
   },
-  tap() { tone(660, 0.06, 'sine', 0.1); },
+  tap() { if (!playSample('tap', 0.97 + Math.random() * 0.06)) tone(590, 0.06, 'sine', 0.08, 0, -180); },
   pop() { tone(520, 0.09, 'triangle', 0.18, 0, 400); noise(0.06, 0.05); },
-  sparkle() { tone(1320, 0.1, 'sine', 0.09); tone(1760, 0.12, 'sine', 0.07, 0.05); },
+  sparkle() { if (!playSample('sparkle')) tone(1320, 0.14, 'sine', 0.075, 0, 260); },
   good() { tone(784, 0.1, 'triangle', 0.14); tone(1047, 0.14, 'triangle', 0.12, 0.07); },
   perfect() { tone(1047, 0.09, 'triangle', 0.13); tone(1319, 0.09, 'triangle', 0.12, 0.06); tone(1568, 0.16, 'triangle', 0.12, 0.12); },
-  bad() { tone(220, 0.2, 'sawtooth', 0.08, 0, -80); },
+  bad() { tone(265, 0.2, 'triangle', 0.1, 0, -105); },
   miss() { tone(300, 0.12, 'sine', 0.07, 0, -120); },
-  coin() {
-    // Coin flights can land several coins on one frame. Play one soft chime.
-    if (!effectsOutput() || ctx.currentTime - lastCoin < 0.1) return;
-    lastCoin = ctx.currentTime;
-    tone(740, 0.09, 'triangle', 0.075);
-    tone(988, 0.15, 'sine', 0.06, 0.055);
-  },
-  buy() { tone(659, 0.08, 'triangle', 0.13); tone(880, 0.08, 'triangle', 0.13, 0.07); tone(1319, 0.2, 'triangle', 0.13, 0.14); },
-  equip() { tone(587, 0.09, 'sine', 0.085); tone(740, 0.14, 'sine', 0.065, 0.055); },
+  coin() { if (!playSample('coin', 0.96 + Math.random() * 0.08, 0.78)) tone(988, 0.15, 'sine', 0.06); },
+  buy() { if (!playSample('buy')) Sfx.perfect(); },
+  equip() { if (!playSample('equip', 0.95 + Math.random() * 0.1)) tone(587, 0.12, 'sine', 0.075, 0, 280); },
   flip() { tone(740, 0.07, 'sine', 0.09, 0, 200); },
   match() { tone(880, 0.09, 'triangle', 0.13); tone(1109, 0.09, 'triangle', 0.12, 0.07); tone(1319, 0.14, 'triangle', 0.12, 0.14); },
-  clap() { noise(0.09, 0.12); },
-  whoosh() { tone(200, 0.25, 'sine', 0.06, 0, 500); },
+  clap() { if (!playSample('clap')) noise(0.09, 0.08); },
+  whoosh() { if (!playSample('whoosh')) noise(0.18, 0.04); },
   fanfare() {
-    const seq = [523, 659, 784, 1047, 784, 1047, 1319];
-    seq.forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, i * 0.11));
-    tone(1568, 0.5, 'triangle', 0.14, seq.length * 0.11);
+    if (!playSample('reveal')) Sfx.perfect();
+    Sfx.cheer();
   },
   drum() { tone(120, 0.2, 'sine', 0.2, 0, -60); noise(0.1, 0.1); },
   note(i) { tone([523, 659, 784, 988][i % 4], 0.18, 'triangle', 0.14); },
@@ -188,13 +238,10 @@ export const Sfx = {
   countdown() { tone(660, 0.12, 'sine', 0.12); },
   go() { tone(990, 0.3, 'triangle', 0.15); },
   // Style Battle
-  reel() { tone(1200, 0.03, 'square', 0.035); },
-  shutter() { noise(0.04, 0.07); tone(2400, 0.03, 'square', 0.025, 0.01); },
-  urgent() { tone(988, 0.07, 'square', 0.07); tone(988, 0.07, 'square', 0.06, 0.12); },
-  cheer() {
-    for (let i = 0; i < 6; i++) noise(0.08, 0.06 + Math.random() * 0.05, i * 0.07 + Math.random() * 0.03);
-    tone(880, 0.12, 'triangle', 0.06, 0.05, 220); tone(1175, 0.16, 'triangle', 0.05, 0.16, 200);
-  },
+  reel() { if (!playSample('tap', 1.45, 0.5)) Sfx.tick(); },
+  shutter() { if (!playSample('shutter')) noise(0.04, 0.07); },
+  urgent() { tone(988, 0.07, 'triangle', 0.08); tone(988, 0.07, 'triangle', 0.07, 0.12); },
+  cheer() { if (!playSample('cheer', 0.98 + Math.random() * 0.06, 1.5)) Sfx.clap(); },
   drumroll(sec = 1.2) {
     const n = Math.round(sec / 0.06);
     for (let i = 0; i < n; i++) tone(140, 0.06, 'sine', 0.05 + 0.1 * (i / n), i * 0.06, -40);
@@ -208,13 +255,13 @@ export const Sfx = {
   rarityUp(i) { const b = [659, 880, 1175][Math.max(0, Math.min(2, i))]; tone(b, 0.12, 'triangle', 0.13); tone(b * 1.26, 0.12, 'triangle', 0.12, 0.08); tone(b * 1.5, 0.22, 'triangle', 0.12, 0.16); },
   crack() { noise(0.12, 0.14); tone(1400, 0.08, 'square', 0.05, 0, -600); tone(880, 0.25, 'triangle', 0.1, 0.06, 440); },
   legendary() {
-    const seq = [523, 659, 784, 1047, 1319, 1568, 2093];
-    seq.forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.08));
-    tone(1047, 0.8, 'sine', 0.1, 0.6); tone(1319, 0.8, 'sine', 0.08, 0.6); tone(1568, 0.9, 'sine', 0.08, 0.6);
+    if (!playSample('reveal', 0.8)) Sfx.perfect();
+    Sfx.sparkle();
+    Sfx.cheer();
   },
   // My Boutique + Pets
   ding() { tone(1568, 0.5, 'sine', 0.07); tone(2093, 0.6, 'sine', 0.04, 0.02); },
-  register() { noise(0.05, 0.08); tone(420, 0.05, 'square', 0.05, 0.04); tone(1568, 0.45, 'sine', 0.11, 0.1); tone(2093, 0.5, 'sine', 0.06, 0.12); },
+  register() { if (!playSample('buy', 1.18, 0.75)) Sfx.ding(); },
   munch() { for (let i = 0; i < 3; i++) { noise(0.05, 0.07, i * 0.13); tone(300 + i * 30, 0.05, 'triangle', 0.06, i * 0.13); } },
   petHappy() { tone(880, 0.08, 'sine', 0.11, 0, 300); tone(1175, 0.1, 'sine', 0.1, 0.09, 300); },
   // Minigame streaks (src/juice.js): each hit rings a note higher; milestones arpeggiate

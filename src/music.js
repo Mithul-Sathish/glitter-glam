@@ -8,10 +8,12 @@ import { on, emit } from './events.js';
 
 const QUIET_SCENES = new Set(['RhythmScene', 'SimonScene']);
 const tracks = [
-  { title: 'Love Love Love', file: 'love-love-love.mp3' },
-  { title: 'Back In The 80s', file: 'back-in-the-80s.mp3' },
+  { title: 'Funky Disco Beats', artist: 'Fupi', file: 'funky-disco.mp3' },
+  { title: 'Wednesday Night', artist: 'Zane Little', file: 'wednesday-night.mp3' },
+  { title: 'Rhythm Factory', artist: 'Zane Little', file: 'rhythm-factory.mp3' },
 ];
-let index = 0;
+const preferredIndex = () => Math.max(0, tracks.findIndex(track => track.file === save.musicTrack));
+let index = preferredIndex();
 let player, output;
 let attempt = 0;
 
@@ -23,11 +25,20 @@ export function setMusicEnabled(enabled) {
 }
 
 export function trackTitle() { return tracks[index].title; }
+export function trackArtist() { return tracks[index].artist; }
 
 export function nextTrack() {
-  index = (index + 1) % tracks.length;
+  select((index + 1) % tracks.length);
+  save.musicTrack = tracks[index].file;
+  persist();
+}
+
+function select(next) {
+  index = next;
+  attempt++;
   if (player) {
     player.pause();
+    output.gain.setValueAtTime(0, audioContext().currentTime);
     player.removeAttribute('src');
     player.load();
   }
@@ -42,7 +53,8 @@ function prepare(ctx) {
   output.gain.value = 0;
   output.connect(ctx.destination);
   ctx.createMediaElementSource(player).connect(output);
-  player.addEventListener('ended', nextTrack);
+  // Natural playlist changes leave the player's chosen starting track alone.
+  player.addEventListener('ended', () => select((index + 1) % tracks.length));
 }
 
 // Music and effects have independent switches. Pausing the element keeps the
@@ -57,7 +69,7 @@ export function syncMusic() {
     return;
   }
   if (!player) prepare(ctx);
-  output.gain.setTargetAtTime(isNight() ? 0.078 : 0.13, ctx.currentTime, 0.065);
+  output.gain.setTargetAtTime(isNight() ? 0.12 : 0.21, ctx.currentTime, 0.045);
   if (!player.paused) return;
   if (!player.hasAttribute('src')) {
     player.src = new URL('../vendor/music/' + tracks[index].file, import.meta.url).href;
@@ -76,6 +88,10 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', syncMusic);
   on('audio:unlock', syncMusic);
   on('scene:mounted', syncMusic);
-  on('save:restored', syncMusic);
+  on('save:restored', () => {
+    const preferred = preferredIndex();
+    if (index !== preferred) select(preferred);
+    else syncMusic();
+  });
   on('audio:mute', syncMusic);
 }
