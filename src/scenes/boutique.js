@@ -4,6 +4,7 @@
 // Logic: src/boutique.js. Also exports the "welcome back" collect popup.
 
 import { G } from '../game.js';
+import { emit } from '../events.js';
 import { save, level } from '../save.js';
 import {
   boutique, settle, pending, collect, capHours, capCoins, fullIn, rateParts, upgrades, buyUpgrade, tipsLeft, takeTip,
@@ -302,7 +303,7 @@ export class BoutiqueScene {
     persist();
     settle();
     r.addChild(makeBackground(W, H, 0xffe6d6, 0xffc7e0));
-    const portrait = H > W * 0.95;
+    const portrait = H > W * 0.95 && H >= 490;
     this.portrait = portrait;
     const short = H < 520;
 
@@ -310,13 +311,14 @@ export class BoutiqueScene {
     let sr, pr;
     if (portrait) {
       const top = 64;
-      const rh = Math.max(180, Math.min(H * 0.44, 420, H - 64 - 10 - 78 - 266)); // keep room for the panel
+      const rh = Math.max(156, Math.min(H * 0.44, 420, H - 64 - 10 - 78 - 274)); // keep room for the panel
       sr = { x: 6, y: top, w: W - 12, h: rh };
       pr = { x: 12, y: top + rh + 10, w: W - 24, h: H - (top + rh + 10) - 78 };
     } else {
-      const top = short ? 58 : 70;
-      const sw = Math.min(W * 0.58, 720);
-      sr = { x: 10, y: top, w: sw, h: H - top - 8 };
+      const top = short ? 64 : 70;
+      const sw = Math.min(W * 0.54, 720);
+      // Leave a strip under the storefront for Back and the styling activity.
+      sr = { x: 10, y: top, w: sw, h: H - top - 78 };
       pr = { x: sw + 22, y: top + 2, w: W - sw - 34, h: H - top - 12 };
     }
     // storefront fitted into its region
@@ -363,6 +365,15 @@ export class BoutiqueScene {
 
     this.panelRect = pr;
     this.panel = new PIXI.Container();
+    // Keep upgrade labels and prices clear of each other and the bottom
+    // buttons on short portrait phones and 320px-high landscape screens.
+    const k = Math.min(1, pr.h / 274, pr.w / 262);
+    if (k < 1) {
+      this.panel.scale.set(k);
+      this.panel.position.set(pr.x * (1 - k), pr.y * (1 - k));
+      pr.w /= k;
+      pr.h /= k;
+    }
     r.addChild(this.panel);
     this.renderPanel();
 
@@ -372,6 +383,7 @@ export class BoutiqueScene {
     });
     back.position.set(38, H - 44);
     r.addChild(back);
+    emit('boutique:built', { scene: this, width: portrait ? W : sr.w + 10 });
 
     this.hud = makeHUD(W);
     r.addChild(this.hud);
@@ -380,7 +392,9 @@ export class BoutiqueScene {
       delay(500, () => {
         if (!this.root || this.root.destroyed) return;
         Sfx.fanfare();
-        floatText(W / 2, H * 0.3, 'Your very own boutique!', { size: 28, fill: 0xffe08a, dur: 2600 });
+        floatText(sr.x + sr.w / 2, sr.y + sr.h * 0.72, 'Your very own boutique!', {
+          size: Math.min(24, sr.w / 15), fill: 0xffe08a, dur: 1700,
+        });
       });
     }
   }

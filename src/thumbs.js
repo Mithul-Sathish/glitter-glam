@@ -3,7 +3,8 @@
 // dress on her body, her feet for shoes...), so shop cards show what the item
 // actually looks like instead of a tinted category icon.
 //
-//   itemThumb(item, size, fallback?) -> PIXI.Container
+//   itemThumb(item, size, fallback?, model?) -> PIXI.Container
+//     Pass { skin, eq, look } to style a Boutique client instead of the player.
 //     A size x size box centred on (0,0). It shows `fallback` (any display
 //     object or a function making one) until the thumbnail is ready, then
 //     fades the picture in. Thumbnails are rendered one new picture per frame from a
@@ -69,22 +70,24 @@ const queue = [];
 let pumping = false;
 let broken = false;
 
-function outfitFor(it) {
+function outfitFor(it, model) {
   const eq = { hair: null, dress: null, shoes: null, hat: null, neck: null, bag: null, special: null };
   eq[it.cat] = it.id;
-  if (it.cat === 'hat' || it.cat === 'special') eq.hair = save.eq.hair || BASE_HAIR;
+  if (it.cat === 'hat' || it.cat === 'special') eq.hair = model.eq.hair || BASE_HAIR;
   // (necklaces sit on her plain white camisole, so the piece stands out)
   if (it.cat === 'special' || it.cat === 'bag') eq.dress = BASE_DRESS;
-  if (it.cat === 'special' || it.cat === 'bag') eq.shoes = save.eq.shoes || null;
+  if (it.cat === 'special' || it.cat === 'bag') eq.shoes = model.eq.shoes || null;
   return eq;
 }
 
-function thumbnailKey(it) {
-  const skin = save.skin || 0;
-  if (it.cat === 'shoes') return `${it.id}|${skin}`;
-  // Hair accessories use her current hairstyle. The face also seeds her
-  // stance, but the shop always previews a piece in its own colour.
-  return JSON.stringify([outfitFor(it), skin, { ...save.look, hairDye: 0 }]);
+function thumbnailModel(it, model) {
+  const skin = model.skin || 0;
+  if (it.cat === 'shoes') return { skin, key: `${it.id}|${skin}` };
+  // Queue the same snapshot we used for the cache key. The shop shows
+  // natural hair colours, but a client's hair dye is part of her portrait.
+  const eq = outfitFor(it, model);
+  const look = model === save ? { ...save.look, hairDye: 0 } : { ...model.look };
+  return { eq, skin, look, key: JSON.stringify([eq, skin, look]) };
 }
 
 // The shoe crop ends well below both knees. Use the same leg silhouettes,
@@ -112,13 +115,10 @@ function shoePreview(it, skin) {
   }
 }
 
-function render(it) {
-  const skin = save.skin || 0;
-  const key = thumbnailKey(it);
+function render(it, { eq, skin, look, key }) {
   const hit = cached(key);
   if (hit) return hit;
-  const look = { ...(save.look || {}), hairDye: 0 }; // shop pictures show the piece's own colours
-  const ch = it.cat === 'shoes' ? shoePreview(it, skin) : createCharacter(outfitFor(it), skin, { look });
+  const ch = it.cat === 'shoes' ? shoePreview(it, skin) : createCharacter(eq, skin, { look });
   const [cx, cy, r] = (it.p && it.p.style === 'wand' && BOX.wand) || BOX[it.cat] || BOX.special;
   const wrap = new PIXI.Container();
   const mask = new PIXI.Graphics();
@@ -152,7 +152,7 @@ function pump() {
       const visible = queue.findIndex(({ box }) => !box.destroyed && box.worldVisible);
       const job = visible > 0 ? queue.splice(visible, 1)[0] : queue.shift();
       let entry;
-      try { entry = render(job.it); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; }
+      try { entry = render(job.it, job.preview); } catch (e) { console.warn('[thumbs] falling back to icons', e); broken = true; queue.length = 0; }
       if (entry) place(job.box, entry, job.size, true);
     }
     if (queue.length && !broken) requestAnimationFrame(step);
@@ -179,9 +179,10 @@ function place(box, entry, size, fade) {
 }
 
 /** A size x size picture of the item (see header). */
-export function itemThumb(it, size, fallback = null) {
+export function itemThumb(it, size, fallback = null, model = save) {
   const box = new PIXI.Container();
-  const hit = it && cached(thumbnailKey(it));
+  const preview = it && thumbnailModel(it, model);
+  const hit = preview && cached(preview.key);
   if (hit) {
     place(box, hit, size, false);
     return box;
@@ -191,7 +192,7 @@ export function itemThumb(it, size, fallback = null) {
     box.addChild(box.fallback);
   }
   if (it && !broken && G.app?.renderer?.generateTexture) {
-    queue.push({ it, size, box });
+    queue.push({ it, size, box, preview });
     pump();
   }
   return box;
