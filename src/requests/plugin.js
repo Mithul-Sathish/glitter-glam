@@ -1,9 +1,10 @@
-import { registerFeatureInit } from '../features.js';
+import { registerFeatureInit, registerDebutAction } from '../features.js';
 import { on } from '../events.js';
 import { registerGoal } from '../goals.js';
 import { G } from '../game.js';
 import { makeButton } from '../ui.js';
 import { isOwned } from '../save.js';
+import { stylistById, stylistLook, stylistSkin } from '../battle/stylists.js';
 import { clients, count, nextClient, prize } from './orders.js';
 
 const rose = 0xe04685;
@@ -27,7 +28,22 @@ registerFeatureInit(() => on('boutique:built', ({ scene, width }) => {
   scene.root.addChild(button);
 }));
 
-// Offer a first visit through the existing goals banner. Claims come first.
+// A first client to style without spending any of the runway prize.
+let invited = false;
+registerDebutAction(() => {
+  if (nextClient() !== 0) return null;
+  invited = true;
+  const client = clients[0], stylist = stylistById[client.id];
+  return {
+    label: 'Style ' + stylist.name, note: 'For her cupcake shop opening',
+    portrait: { eq: { hair: client.hair }, skin: stylistSkin(stylist), look: stylistLook(stylist) },
+    go: scene => open(scene, false),
+  };
+});
+on('save:restored', () => { invited = false; });
+
+// Keep the invitation available on the first trip home, including after
+// a wardrobe detour. Once visited, normal goal priorities take over.
 registerGoal({
   id: 'requests',
   check() {
@@ -35,7 +51,7 @@ registerGoal({
     if (n === clients.length) return null;
     const reward = isOwned(prize) ? '100 bonus coins' : 'Heart Halo';
     return {
-      score: !n && !visited ? 88 : 67, tag: 'BOUTIQUE', icon: 'shop', color: rose,
+      score: !n && !visited ? (invited ? 105 : 88) : 67, tag: 'BOUTIQUE', icon: 'shop', color: rose,
       title: n ? 'Style the Glam Squad' : 'Style Coco for opening day!',
       sub: n ? n + '/' + clients.length + ' cards · collect ' + reward : 'Match the tags · earn 35 coins',
       progress: n / clients.length, go: scene => open(scene, false),

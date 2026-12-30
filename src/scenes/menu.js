@@ -170,6 +170,7 @@ export class MenuScene {
       this.orbitStars.push(st);
     }
     title.position.set(L.title.x, L.title.y);
+    title.visible = !L.noTitle;
     r.addChild(title);
     this.title = title;
 
@@ -247,10 +248,10 @@ export class MenuScene {
     cardDefs.forEach((def, i) => {
       const box = L.cards[i];
       // portrait: the hero card is full width, the other three sit side by side as tiles
-      const card = box.w ? this.makeTile(def, box.w, box.h) : this.makeCard(def, L.cw, box.h);
+      const card = box.w && box.h >= 72 ? this.makeTile(def, box.w, box.h) : this.makeCard(def, box.w || L.cw, box.h);
       card.position.set(box.x != null ? box.x : L.cardsX, box.y);
       r.addChild(card);
-      card.cardId = def.label; // lets plug-ins point at a card (e.g. the onboarding guide)
+      card.cardId = def.label; // identifies the mode for plug-ins
       this.cards.push(card);
       card.scale.set(0);
       tween(card.scale, { x: 1, y: 1 }, 420, { delay: 120 + i * 100, ease: Ease.backOut });
@@ -266,7 +267,7 @@ export class MenuScene {
 
     // Once a day, greet the player with their attendance reward.
     if (popupsHeld()) {
-      // first session: nothing pops over the guided onboarding
+      // Let a new player choose an activity without an automatic popup.
     } else if (dailyState().claimable && MenuScene.greeted !== todayStr()) {
       MenuScene.greeted = todayStr();
       holdToasts(true, 60000); // (released when the popup queue after it is done)
@@ -300,9 +301,12 @@ export class MenuScene {
     };
 
     if (portrait) {
-      const short = H < 720, tiny = H < 660;
+      const short = H < 720, tiny = H < 660, compact = H < 544;
       const cw = Math.min(400, W - 24);
-      const heroH = tiny ? 74 : short ? 80 : 92, tileH = tiny ? 82 : short ? 88 : 100, gap = short ? 12 : 14;
+      // Reserve three rows for the side buttons. Two rows would push a third
+      // column from each side onto the same touch targets at the centre.
+      const heroH = H < 480 ? 48 : compact ? 60 : tiny ? 74 : short ? 80 : 92;
+      const tileH = H < 480 ? 44 : compact ? 72 : tiny ? 82 : short ? 88 : 100, gap = short ? 12 : 14;
       const stack = heroH + gap + tileH;
       const cardsTop = H - (short ? 10 : 14) - stack;
       const bh = short ? 48 : 56;
@@ -311,9 +315,10 @@ export class MenuScene {
       const fs = Math.min(tiny ? 36 : short ? 40 : 50, W * 0.105);
       const titleY = (tiny ? 56 : 62) + fs * 0.62;
       L.noSub = tiny; // tiny phones drop the "dress up & shine" line for room
-      const titleBottom = titleY + fs * 0.62 + (tiny ? 0 : fs * 0.38 + 6);
+      L.noTitle = compact;
+      const titleBottom = compact ? 58 : titleY + fs * 0.62 + (tiny ? 0 : fs * 0.38 + 6);
       // rails run from under the title down to just above the goal banner
-      const R = rail(titleBottom + 30, bannerY - bh / 2 - 44);
+      const R = rail(titleBottom + 30, bannerY - bh / 2 - (compact ? 48 : 44));
       const railX = (side, col) => (side < 0 ? 32 + col * COL_W : W - 32 - col * COL_W);
       const innerL = railX(-1, Math.max(0, R.colsL - 1)) + 30;
       const innerR = railX(1, Math.max(0, R.colsR - 1)) - 30;
@@ -339,21 +344,25 @@ export class MenuScene {
     const bandL = railX(-1, Math.max(0, R.colsL - 1)) + 30 + 10;
     const bandR = railX(1, Math.max(0, R.colsR - 1)) - 30 - 10;
     const bandW = bandR - bandL;
-    const charColW = bandW * 0.44;
+    // Use spare room around the character for the mode labels and bonus ribbon.
+    const charColW = Math.min(bandW * 0.44, Math.max(134, bandW - 260));
     const cw = Math.min(420, bandW - charColW - 14);
     const cardsX = bandR - cw / 2;
-    const bh = short ? 48 : 58;
+    const narrow = cw < 220;
+    const tight = H < 350;
+    const bh = tight ? 44 : short ? 48 : 58;
     const top0 = short ? 64 : 72, bot0 = H - (short ? 8 : 18);
-    const bGap = short ? 14 : 22;
-    const base = [short ? 88 : 104, short ? 64 : 78, short ? 64 : 78, short ? 64 : 78];
-    const gap0 = short ? 9 : 14;
-    const stack = base.reduce((a, b) => a + b, 0) + gap0 * 3 + 5;
+    const bGap = tight ? 10 : short ? 14 : 22;
+    const base = tight ? [44, 44, 44, 44] : short ? [88, 64, 64, 64] : [104, 78, 78, 78];
+    const gap0 = tight ? 6 : short ? 9 : 14;
+    const extra = tight ? 0 : 5;
+    const stack = base.reduce((a, b) => a + b, 0) + gap0 * 3 + extra;
     const avail = bot0 - top0 - bh - bGap;
     const k = Math.max(0.6, Math.min(1, avail / stack));
     // the goal banner and the cards are one group, centred in the free height
     const bannerTop = top0 + Math.max(0, avail - stack * k) / 2;
     let y = bannerTop + bh + bGap;
-    const cards = base.map((h0, i) => { const h = h0 * k; const c = { y: y + h / 2, h }; y += h + (gap0 + (i ? 0 : 5)) * k; return c; });
+    const cards = base.map((h0, i) => { const h = h0 * k; const c = { y: y + h / 2, h }; y += h + (gap0 + (i ? 0 : extra)) * k; return c; });
     const charX = bandL + charColW / 2;
     const fs = Math.min(58, charColW / 5.2, H * 0.1);
     const titleY = (short ? 64 : 80) + fs * 0.5;
@@ -362,7 +371,9 @@ export class MenuScene {
     const charH = Math.max(140, Math.min(560, floorY - titleBottom - 8, charColW * 1.9));
     Object.assign(L, {
       W, H, cw, cardsX, cards, cardsL: cardsX - cw / 2,
-      banner: { x: cardsX, y: bannerTop + bh / 2, w: cw, h: bh },
+      // A narrow landscape banner borrows the title space to keep its goal legible.
+      noTitle: narrow,
+      banner: { x: narrow ? bandL + bandW / 2 : cardsX, y: bannerTop + bh / 2, w: narrow ? bandW : cw, h: bh },
       floorY, charX, charH, charColW,
       title: { x: charX, y: titleY, fs, maxW: charColW + 20 },
       rail: R, railX, railInnerL: bandL - 10, railInnerR: bandR + 10,
@@ -405,7 +416,7 @@ export class MenuScene {
     const box = new PIXI.Container();
     const { left, right } = this.railItems();
     this.pendingIcons = [];
-    // the first-session guide points at the Wardrobe: no red dots competing with it
+    // Keep badges quiet during the first visit.
     const quiet = popupsHeld();
     for (const [side, list] of [[-1, left], [1, right]]) {
       if (!list.length) continue;
@@ -557,7 +568,12 @@ export class MenuScene {
     tween(go.scale, { x: 1.08, y: 1.08 }, 650, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
 
     // text
-    const tx0 = -w / 2 + rad * 2 + 6;
+    const compact = w < 240;
+    if (compact) {
+      disc.visible = ic.visible = false;
+      tag.x = -w / 2 + tw / 2 + 14;
+    }
+    const tx0 = -w / 2 + (compact ? 14 : rad * 2 + 6);
     const maxW = (w / 2 - pw - h * 0.14 - 8) - tx0;
     const hasSub = !!goal.sub;
     const title = new PIXI.Text(goal.title, { ...textStyle(Math.min(19, h * 0.34), darken(col, 0.38), 0xffffff, 0), fontWeight: '900' });
@@ -629,7 +645,7 @@ export class MenuScene {
     g.lineStyle(0);
     c.addChild(g);
     const br = Math.min(h * 0.22, 22);
-    const iy = -h / 2 + br + 9;
+    const iy = -h / 2 + br + (h < 82 ? 5 : 9);
     const disc = new PIXI.Graphics();
     disc.beginFill(def.color); disc.drawCircle(0, 0, br); disc.endFill();
     disc.beginFill(0xffffff, 0.32); disc.drawEllipse(0, -br * 0.32, br * 0.66, br * 0.4); disc.endFill();
@@ -646,7 +662,7 @@ export class MenuScene {
     }
     const name = new PIXI.Text(def.label, { ...textStyle(Math.min(17, h * 0.19), darken(def.color, 0.35), 0xffffff, 0), fontWeight: '900' });
     name.anchor.set(0.5);
-    name.position.set(0, iy + br + 14);
+    name.position.set(0, iy + br + (h < 82 ? 11 : 14));
     if (name.width > w - 12) name.scale.set((w - 12) / name.width);
     c.addChild(name);
     const sub = new PIXI.Text(def.tileSub || def.sub, { ...textStyle(11, 0xa87aa0, 0xffffff, 0), fontWeight: '700' });
@@ -709,7 +725,8 @@ export class MenuScene {
     if (def.badge > 0) {
       // something to buy / claim inside: red count on the icon
       const rb = redBadge(def.badge);
-      rb.position.set(-w / 2 + h * 0.5 + br * 0.78, -br * 0.78);
+      if (w < 140) rb.position.set(-w / 2 + 6, -h / 2 + 6);
+      else rb.position.set(-w / 2 + h * 0.5 + br * 0.78, -br * 0.78);
       c.addChild(rb);
       tween(rb.scale, { x: 1.15, y: 1.15 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
     }
@@ -718,7 +735,8 @@ export class MenuScene {
     name.anchor.set(0, 0.5);
     name.position.set(-w / 2 + h * 0.95, -h * 0.17);
     c.addChild(name);
-    const sub = new PIXI.Text(def.sub, { ...textStyle(Math.max(11, h * 0.18), 0xa87aa0, 0xffffff, 0), fontWeight: '700' });
+    const compact = w < 190 || h < 46;
+    const sub = new PIXI.Text(compact ? def.ribbon || def.tileSub || def.sub : def.sub, { ...textStyle(Math.max(11, h * 0.18), 0xa87aa0, 0xffffff, 0), fontWeight: '700' });
     sub.anchor.set(0, 0.5);
     sub.position.set(-w / 2 + h * 0.95, h * 0.19);
     c.addChild(sub);
@@ -731,7 +749,21 @@ export class MenuScene {
     c.addChild(chev);
 
     let textMaxW = w / 2 - h * 0.6 - (-w / 2 + h * 0.95);
-    if (def.hero) {
+    if (compact) {
+      chev.visible = false;
+      if (w < 140) {
+        badge.visible = ic.visible = false;
+        name.anchor.x = sub.anchor.x = 0.5;
+        name.x = sub.x = 0;
+      }
+      textMaxW = w - (w < 140 ? 12 : h * 0.95 + 8);
+      if (sub.width * 0.8 > textMaxW) { sub.visible = false; name.y = 0; }
+      // The featured game plug-in adds a ribbon across this card's top edge.
+      if (def.label === 'Minigames' && w < 190) {
+        name.y = 0;
+        sub.y = h * 0.29;
+      }
+    } else if (def.hero) {
       // the headline mode: glowing halo + a bouncing PLAY pill instead of the chevron
       chev.visible = false;
       const halo = new PIXI.Graphics();
@@ -765,7 +797,7 @@ export class MenuScene {
     }
     if (name.width > textMaxW) name.scale.set(textMaxW / name.width);
     if (sub.width > textMaxW) sub.scale.set(textMaxW / sub.width);
-    if (def.ribbon) {
+    if (def.ribbon && !compact) {
       // a little gold ribbon on the top edge (e.g. today's first-win bonus)
       const rt = new PIXI.Text(def.ribbon, textStyle(11, 0xffffff, darken(PALETTE.gold, 0.4), 3));
       rt.anchor.set(0.5);

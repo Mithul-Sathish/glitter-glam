@@ -58,14 +58,7 @@ export function allGoals() {
 
 /** The ONE goal the home screen shows (null while the first-session guide runs). */
 export function nextGoal() {
-  if (popupsHeld() && !save.onboard?.done) {
-    // the first-session guide is pointing at the Wardrobe: the banner says the same thing
-    const o = save.onboard;
-    if (o && !o.done && o.step === 'shop') {
-      return { id: 'onboard-shop', score: 1000, tag: 'START HERE', title: `Spend your ${fmt(save.coins)} coins!`, sub: 'Pick something pretty in the Wardrobe', icon: 'dress', color: 0xa66ae0, go: goTo('wardrobe') };
-    }
-    return null;
-  }
+  if (popupsHeld() && !save.onboard?.done) return null;
   return allGoals()[0] || null;
 }
 

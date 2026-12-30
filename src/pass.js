@@ -783,7 +783,9 @@ registerFeatureInit(() => {
     if (source !== 'shop') return;
     bump('buy', 1);
     const it = byId[id];
-    addXp(20 + (it ? Math.min(6, it.rar) * 5 : 0), 'New style', { delayMs: 500 });
+    // Let the first purchase celebration stand on its own. Stacked XP
+    // toasts can follow players Home and hide the next activity.
+    addXp(20 + (it ? Math.min(6, it.rar) * 5 : 0), 'New style', { delayMs: 500, quiet: popupsHeld() });
   });
 
   on('capsule:open', () => {
@@ -800,14 +802,14 @@ registerFeatureInit(() => {
   on('menu:built', ({ scene }) => {
     const st = passState();
     const d = localDay();
-    // (G.scene is still the previous scene while the menu builds; the first-session
-    // guide holds popups until the first purchase, so the visit XP waits for that too)
+    // G.scene is still the previous scene while the menu builds.
+    // Award the visit after a debut or skip, even on a quiet home screen.
     if (st.login !== d && (save.onboard?.done || !popupsHeld())) {
       st.login = d;
       persist();
       bump('days', 1);
       // A visit toast would cover the next-goal button on landscape phones.
-      addXp(50, 'Daily visit', { delayMs: 900, quiet: G.W > G.H && G.H < 536 });
+      addXp(50, 'Daily visit', { delayMs: 900, quiet: popupsHeld() || (G.W > G.H && G.H < 536) });
     }
     import('./passui.js').then((m) => m.addMenuNameplate(scene)).catch((e) => console.warn('[pass]', e));
   });

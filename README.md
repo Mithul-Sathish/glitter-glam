@@ -46,8 +46,8 @@ mode cards underneath (`src/scenes/menu.js`):
   daily quest one step from done: 70-89), then close progress ("Pass tier 7
   is 40 XP away", "12 GP to reach Gold League!", "You can buy Ruby Heels!":
   45-69), then longer goals (saving up, next level, theme crowns, mythics).
-  Tapping it goes straight there. During the first-session guide it says the
-  same thing as the guide ("Spend your 570 coins!").
+  Tapping it goes straight there. After a first runway, the banner offers
+  Coco's opening-day request until the player visits or ends the session.
 - **Popups on arrival** (`registerMenuPopup`): at most one per visit, with the daily
   greeting first and other notices in priority order (boutique earnings, league
   results, last season's leftovers, the new season, "X overtook you!",
@@ -479,9 +479,9 @@ two, while the catalog, capsules and seasons keep long-term goals:
 | Pets | 500-1,800; accessories 150-900 |
 | Boutique upgrades | 400-4,000 |
 
-A brand-new player buys her first piece within about two minutes (the guided
-start pays 570 coins), opens a free capsule and adopts a free pet after her
-first rounds, and is around level 6-8 after an hour.
+A new player starts with 120 coins. Completing the debut earns 250 and
+reaching level 2 adds another 200. Players can keep all 570 coins, shop
+for pieces, or adopt an affordable pet.
 
 ## 🌐 Online server (optional)
 
@@ -549,31 +549,37 @@ against a local SDK mock.
 
 ## The first minute (new players)
 
-New players skip the menu and get a quick, skippable guided start
-(`src/scenes/onboarding.js`, state in `src/onboarding.js`):
+New players enter the studio directly. **Skip** is available throughout
+styling and the playable part of the runway.
 
-1. **"Hi! I'm you!"** — pick a skin tone and a hairstyle (2 taps).
-2. **Welcome gift** — mix three dresses with three hair accessories.
-   Each dress suggests a matching accessory. Pick your own to keep it selected
-   as you try on the other dresses. Wear both pieces for free.
-3. **Runway debut** — tap or swipe through sparkles to fill the WOW meter (the crowd warms
-   up on its own too, so nobody can lose), the judges hold up 9+ cards,
-   *YOU WIN!*, +250 coins and the first level-up.
-4. **Go shopping!** — opens the Wardrobe directly on an affordable
-   accessory. A pointing hand guides the player through trying it on and
-   buying it. Confetti celebrates the first purchase.
+1. **The mirror.** Choose a skin tone and hair, tap the model for a pose, or
+   try a complete look with **Mix it!**. Mixing keeps the chosen skin tone,
+   any manually selected hair and a pinned accessory.
+2. **Your free outfit.** Tap a dress or hair accessory to preview a pair.
+   Pick a different piece or go back to change hair. **Wear both!** keeps
+   the final pieces for free. The studio remembers unfinished choices across
+   reloads without adding preview items to the wardrobe.
+3. **Runway debut.** Swipe through the five stars in either direction or
+   tap them in any order. Each one adds 0.2 to the score, up to 10.0.
+   Eight seconds of inactivity advances to judging. Everyone earns the same
+   coin prize and gets a snapshot of their outfit in the first free look
+   slot, if available. Existing looks are never overwritten.
+4. **Choose what to do next.** Style Coco for her cupcake shop opening,
+   try an affordable piece in the Wardrobe, or go Home. No purchase or ad
+   is required. The Boutique plug-in provides the Coco button through
+   `registerDebutAction`.
 
-The daily reward and every other home-screen popup wait until the guided
-start is finished. After Skip or a first purchase, automatic popups wait for
-the first completed round or a new session. Daily gifts remain available from
-the home screen (`registerPopupHold` in `src/features.js`). Saves that
-already have progress never see it.
+The first trip Home stays free of automatic popups, including after a
+request. Daily gifts are still available manually. Normal popups resume
+after a completed activity and that first visit, or on a new session.
+Returning players with progress bypass the studio. Older saves waiting for
+a first purchase keep their existing rewards and go straight Home.
 
 ## For developers: plugging in a feature
 
 - `src/plugins.js` imports every feature module once (one line each).
 - `src/features.js`: `registerSideButton`, `registerMenuPopup`,
-  `registerFeatureInit`, `registerPopupHold`.
+  `registerFeatureInit`, `registerPopupHold`, `registerDebutAction`.
 - `src/goals.js`: `registerGoal({ id, check() })` returns
   `{ score, title, sub, icon, color, progress, go(scene) }` for the home
   screen's next-goal banner (urgency bands are documented in the file).

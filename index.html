@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#ff8fc7" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff5f9e'/%3E%3Cpath fill='white' d='M16 2Q18 14 30 16Q18 18 16 30Q14 18 2 16Q14 14 16 2'/%3E%3C/svg%3E" />
   <title>Glitter &amp; Glam — Dress Up!</title>
+  <!-- These three imports fan out into most of the initial module graph.
+       Fetch them alongside Pixi without executing any plug-ins early. -->
+  <link rel="modulepreload" href="src/plugins.js" />
+  <link rel="modulepreload" href="src/character.js" />
+  <link rel="modulepreload" href="src/scenes/menu.js" />
   <meta name="claude:search" content="Glitter &amp; Glam is a girly dress-up game built with PixiJS. Dress for a surprise theme in Style Battles against 7 rival stylists, play six arcade minigames to earn coins, collect sparkly outfits, capsule-machine exclusives and season-pass pieces, adopt pets, run a boutique, climb weekly style leagues and challenge friends with a link. Similar to Dress to Impress or Miss Fashion.">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -42,12 +47,22 @@
       background: linear-gradient(#ffd9ec, #ffabd3);
       font-family: 'GameFont', 'Comic Sans MS', 'Chalkboard SE', sans-serif;
       color: #c2447c;
-      transition: opacity .5s;
+      transition: opacity .18s, visibility 0s .18s;
     }
-    #splash.hidden { opacity: 0; pointer-events: none; }
+    #splash.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
     #splash .heart { font-size: 64px; animation: beat 1s ease-in-out infinite; }
+    #splash.hidden .heart, #splash.failed .heart { animation: none; }
     #splash h1 { font-size: 28px; margin-top: 12px; text-shadow: 0 2px 0 #fff; }
-    #splash p { margin-top: 6px; font-size: 15px; opacity: .8; }
+    #splash p { margin: 6px 16px 0; font-size: 16px; text-align: center; color: #8e285c; }
+    #retry {
+      margin-top: 16px; min-height: 48px; padding: 0 28px; cursor: pointer;
+      border: 3px solid white; border-radius: 28px; background: #b0256c;
+      box-shadow: 0 4px #852159; color: white; font: 700 19px 'GameFont', sans-serif;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #splash { transition: none; }
+      #splash .heart { animation: none; }
+    }
     @keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }
   </style>
 </head>
@@ -55,21 +70,32 @@
   <div id="splash">
     <div class="heart">💖</div>
     <h1>Glitter &amp; Glam</h1>
-    <p>lacing up the sparkles…</p>
+    <p role="status">Lacing up the sparkles…</p>
+    <button type="button" id="retry" hidden>Try again</button>
   </div>
   <div id="game"></div>
   <script>
-    // If startup fails, say so on the splash instead of spinning forever.
-    window.__bootFail = function (msg) {
-      var s = document.getElementById('splash');
-      if (!s || s.classList.contains('hidden')) return;
-      var p = s.querySelector('p');
-      if (p) p.textContent = 'Oops, the game could not start (' + msg + '). Try reloading.';
-    };
-    window.addEventListener('error', function (e) { window.__bootFail((e && e.message) || 'script error'); });
-    window.addEventListener('unhandledrejection', function (e) { window.__bootFail(String(e && e.reason && e.reason.message || e && e.reason)); });
+    (() => {
+      const splash = document.getElementById('splash');
+      const retry = document.getElementById('retry');
+      retry.addEventListener('click', () => location.reload());
+      window.__bootFail = () => {
+        if (splash.classList.contains('hidden')) return;
+        splash.classList.add('failed');
+        splash.querySelector('p').textContent = 'The game couldn’t load.';
+        retry.hidden = false;
+      };
+      // A failed module download fires a non-bubbling script error.
+      // Optional scripts such as a blocked portal SDK have their own fallback.
+      window.addEventListener('error', e => {
+        if (e.target === window || e.target.matches?.('script[data-boot]')) window.__bootFail();
+      }, true);
+      window.addEventListener('unhandledrejection', window.__bootFail);
+    })();
   </script>
-  <script src="vendor/pixi.min.js"></script>
-  <script type="module" src="src/main.js"></script>
+  <!-- Defer preserves Pixi-before-main execution order while allowing the
+       browser to discover module dependencies during the Pixi download. -->
+  <script data-boot defer src="vendor/pixi.min.js"></script>
+  <script data-boot type="module" src="src/main.js"></script>
 </body>
 </html>

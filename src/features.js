@@ -98,6 +98,11 @@ let dailyAction;
 export function registerDailyAction(factory) { dailyAction = factory; }
 export function dailyActivity() { return dailyAction?.(); }
 
+// A plug-in can offer a playable next step on the debut scorecard.
+let debutAction;
+export function registerDebutAction(factory) { debutAction = factory; }
+export function debutActivity() { return debutAction?.(); }
+
 // A plug-in invite may take the player straight to a scene, even on a fresh save.
 const inviteRoutes = [];
 export function registerInviteRoute(route) { inviteRoutes.push(route); }

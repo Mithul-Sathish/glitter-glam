@@ -22,8 +22,8 @@
 //   'ad:start'      { kind }                    'rewarded' | 'midgame' ad began (game audio muted)
 //   'ad:end'        { kind, ok }                ad over; ok = watched to the end
 //   'save:restored' { from }                    a richer cloud save replaced the local one ('cloud')
-//   'onboard:step'  { step }                    first-session flow: 'intro'|'gift'|'runway'|'shop'
-//   'onboard:done'  { skipped }                 first-session flow finished (first purchase) or skipped
+//   'onboard:step'  { step }                    first-session flow: 'intro'|'gift'|'runway'
+//   'onboard:done'  { skipped }                 first-session flow finished (runway prize) or skipped
 //   (coins/items granted by the first-session flow use source 'onboard'; rewarded videos use 'ad')
 //   'battle:dressing' { ui }                    attach tools for this dressing phase
 //   'battle:edit'   { ui, previous, undo }       one outfit change, including a whole remix

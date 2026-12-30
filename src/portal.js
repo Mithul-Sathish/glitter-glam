@@ -93,7 +93,7 @@ export function portalInit() {
       if (s.environment === 'disabled') return false;
       ready = true;
       // Boot can time out before init completes. Report only a still-active round.
-      if (inGameplay) call('game.gameplayStart');
+      syncGameplay();
       try { applySettings(s.game && s.game.settings); } catch (e) { /* ignore */ }
       try { if (s.game && s.game.addSettingsChangeListener) s.game.addSettingsChangeListener(applySettings); } catch (e) { /* ignore */ }
       try {
@@ -120,18 +120,31 @@ function call(path, ...args) {
 }
 
 export function loadingStart() { if (!loading) { loading = true; call('game.loadingStart'); } }
-export function loadingStop() { if (loading) { loading = false; call('game.loadingStop'); } }
+export function loadingStop() {
+  if (!loading) return;
+  loading = false;
+  call('game.loadingStop');
+  syncGameplay();
+}
 
 // Start/stop are paired and idempotent (CrazyGames QA checks this): a second
 // start without a stop is ignored, and main.js stops any running session when
 // the scene changes (e.g. the player quits a round with the close button).
-let inGameplay = false;
+let inGameplay = false, reportedPlay = false;
+
+// A saved runway can start during the initial scene build. Wait for the
+// load signal before reporting it, and omit rounds that already ended.
+function syncGameplay() {
+  if (!ready || loading || inGameplay === reportedPlay) return;
+  reportedPlay = inGameplay;
+  call(inGameplay ? 'game.gameplayStart' : 'game.gameplayStop');
+}
 
 /** A play session (minigame round / fashion show) begins. */
-export function gameplayStart() { if (!inGameplay) { inGameplay = true; call('game.gameplayStart'); } }
+export function gameplayStart() { inGameplay = true; syncGameplay(); }
 
 /** The play session ended (results screen, back to menus). */
-export function gameplayStop() { if (inGameplay) { inGameplay = false; call('game.gameplayStop'); } }
+export function gameplayStop() { inGameplay = false; syncGameplay(); }
 
 /** A celebratory moment: level up, fashion-show win, new record. */
 export function happytime() { call('game.happytime'); }

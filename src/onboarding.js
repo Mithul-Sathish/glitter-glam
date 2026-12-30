@@ -1,17 +1,6 @@
-// First-session flow ("the first 60 seconds"), state + home/wardrobe guides.
-//
-//   intro   -> "Hi! I'm you!" quick picker (skin tone + hair)   } OnboardingScene
-//   gift    -> mix a free dress and hair accessory                } (scenes/onboarding.js)
-//   runway  -> a short tap-or-swipe runway debut: a sure win + big payout
-//   shop    -> Wardrobe (or home guide if the player backs out), where an
-//              affordable piece is highlighted until the first purchase
-//   done
-//
-// Saved in ext('onboard'). Saves that already have progress skip all of it.
-// While the flow runs in this session no home-screen popup (daily reward,
-// other features) may open (features.registerPopupHold).
-//
-// Events: 'onboard:step' { step }, 'onboard:done' { skipped }.
+// The first session starts in the studio. After the runway, players can
+// style a customer, try items in the wardrobe or explore the menu freely.
+// Events and optional guides live here, studio choices and rewards in firstlook.js.
 
 import { G } from './game.js';
 import { save, ext, persist, level, isOwned } from './save.js';
@@ -19,19 +8,15 @@ import { on, emit } from './events.js';
 import { registerFeatureInit, registerPopupHold } from './features.js';
 import { ITEMS, byId, isMythic, isCapsule, isPassItem } from './items.js';
 import { textStyle, PALETTE } from './ui.js';
-import { confetti, floatText, sparkleBurst } from './effects.js';
-import { tween } from './tween.js';
+import { confetti, floatText, sparkleBurst, reducedMotion } from './effects.js';
 import { Sfx } from './sound.js';
 import { happytime } from './portal.js';
 import { holdToasts } from './toast.js';
-import { darken, fmt } from './util.js';
+import { darken } from './util.js';
 
-const DEFAULTS = { step: '', done: false, skipped: false, paid: false, target: null, gamesHint: false, t0: 0 };
-const HOLD_MAX_MS = 4 * 60 * 1000; // popups come back after this long on the home screen anyway
+const DEFAULTS = { step: '', done: false, skipped: false, paid: false };
 
 export function onboard() { return ext('onboard', DEFAULTS); }
-
-let landedAt = 0;
 
 /** A save with no real progress yet (a brand-new player). */
 export function isFreshSave() {
@@ -41,7 +26,13 @@ export function isFreshSave() {
 /** Should the OnboardingScene run now (instead of the home screen)? */
 export function needsOnboarding() {
   const o = save.onboard;
-  if (o && (o.done || o.step === 'shop')) return false;
+  if (o?.done) return false;
+  // Earlier builds left the tutorial open until a purchase. Keep the
+  // player's rewards and let them choose what to do next.
+  if (o?.step === 'shop' || o?.paid) {
+    finishOnboarding();
+    return false;
+  }
   if (!(o && o.step) && !isFreshSave()) {
     // an existing player from before onboarding existed: never show it
     const ob = onboard();
@@ -57,7 +48,7 @@ export function setStep(step) {
   const o = onboard();
   if (!o.t0) o.t0 = Date.now();
   o.step = step;
-  if (step === 'shop') { o.target = pickTarget(); landedAt = 0; }
+  if (step === 'runway') delete o.draft;
   persist();
   emit('onboard:step', { step });
 }
@@ -65,6 +56,7 @@ export function setStep(step) {
 export function finishOnboarding(skipped = false) {
   const o = onboard();
   if (o.done) return;
+  delete o.draft;
   o.done = true;
   o.skipped = !!skipped;
   o.step = 'done';
@@ -205,67 +197,6 @@ export function makeGlow(w, h, r = 18, color = 0xffd35c) {
   return g;
 }
 
-// ------------------------------ home screen guide ------------------------------
-
-function findCard(scene, id) {
-  if (scene.cards) { const c = scene.cards.find((k) => k.cardId === id); if (c) return c; }
-  return null;
-}
-
-/** Points the finger at a home-screen card until the scene changes. */
-function guideCard(scene, cardId, text, sticker) {
-  const card = findCard(scene, cardId);
-  if (!card || !scene.root || scene.root.destroyed) return null;
-  const layer = new PIXI.Container();
-  layer.eventMode = 'none';
-  const b = card.getLocalBounds();
-  const glow = makeGlow(b.width - 4, b.height - 8, b.height / 2.6);
-  glow.position.set(card.x, card.y);
-  layer.addChild(glow);
-  let stick = null;
-  // (a narrow tile has no room for the sticker: the home screen's goal banner says it instead)
-  if (sticker && b.width >= 200) {
-    stick = new PIXI.Container();
-    const tx = new PIXI.Text(sticker, textStyle(14, 0xffffff, 0xb36b00, 4));
-    tx.anchor.set(0.5);
-    const w = tx.width + 22;
-    const bg = new PIXI.Graphics();
-    bg.beginFill(PALETTE.gold);
-    bg.drawRoundedRect(-w / 2, -15, w, 30, 15);
-    bg.endFill();
-    bg.lineStyle({ width: 2.5, color: 0xffffff });
-    bg.drawRoundedRect(-w / 2, -15, w, 30, 15);
-    bg.lineStyle(0);
-    stick.addChild(bg, tx);
-    // top-left corner of the card, clear of the finger on the right
-    stick.position.set(card.x - b.width / 2 + w / 2 + 14, card.y - b.height / 2 - 2);
-    stick.rotation = -0.05;
-    layer.addChild(stick);
-  }
-  const fx = card.x + b.width * 0.3;
-  // in portrait the cards sit low: point down from above when there's no room below
-  const below = card.y + b.height * 0.2 + 150 < G.H;
-  const guide = makeGuide(below ? text : '');
-  layer.addChild(guide);
-  // just above the HUD: popups (daily reward...) opened by the menu stay above the guide
-  const hudIdx = scene.hud && scene.hud.parent === scene.root ? scene.root.getChildIndex(scene.hud) + 1 : scene.root.children.length;
-  scene.root.addChildAt(layer, Math.min(hudIdx, scene.root.children.length));
-  guide.pointAt(fx, below ? card.y + b.height * 0.2 : card.y - b.height * 0.05, below ? 'up' : 'down');
-  let t = 0;
-  const tick = () => {
-    if (layer.destroyed || !scene.root || scene.root.destroyed) { G.app.ticker.remove(tick); return; }
-    const ms = G.app.ticker.deltaMS;
-    t += ms;
-    guide.tick(ms);
-    glow.alpha = 0.55 + 0.45 * Math.sin(t / 240);
-    if (stick) stick.scale.set(1 + Math.sin(t / 300) * 0.06);
-  };
-  G.app.ticker.add(tick);
-  layer.alpha = 0;
-  tween(layer, { alpha: 1 }, 300, { delay: 550 });
-  return layer;
-}
-
 // ------------------------------ wardrobe guide ------------------------------
 
 function findDeep(root, pred) {
@@ -279,8 +210,7 @@ function findDeep(root, pred) {
 }
 
 function guideWardrobe(scene) {
-  const o = onboard();
-  const it = o.target && byId[o.target];
+  const it = byId[scene.params.debutItem];
   if (!it || isOwned(it.id)) return;
   const layer = new PIXI.Container();
   layer.eventMode = 'none';
@@ -294,33 +224,19 @@ function guideWardrobe(scene) {
   let glowFor = null;
   const setMode = (m, text) => { if (mode !== m) { mode = m; guide.setText(text); } };
 
-  // open the right tab for them
-  if (scene.cat !== it.cat) {
-    setTimeout(() => {
-      if (!scene.root || scene.root.destroyed || scene.cat === it.cat) return;
-      const tab = scene.tabs && scene.tabs.children.find((b) => b.catId === it.cat);
-      if (tab) tab.emit('pointertap');
-    }, 450);
-  }
-
   const tick = () => {
-    if (layer.destroyed || !scene.root || scene.root.destroyed || onboard().done) {
+    if (layer.destroyed || !scene.root || scene.root.destroyed || !scene.params.debutItem || scene.cat !== it.cat) {
       G.app.ticker.remove(tick);
       if (!layer.destroyed) layer.destroy({ children: true });
       return;
     }
-    const ms = G.app.ticker.deltaMS;
-    guide.tick(ms);
-    let target = null, dir = 'up', text = '', m = '';
+    let target = null, text = '', m = '';
     if (scene.preview && scene.preview.id === it.id && scene.tryBar && !scene.tryBar.destroyed) {
       target = findDeep(scene.tryBar, (n) => n.label && n.label instanceof PIXI.Text);
       m = 'buy';
-    } else if (scene.cat === it.cat) {
+    } else {
       target = findDeep(scene.gridBox || scene.root, (n) => n.itemId === it.id);
       m = 'card'; text = 'Try it on!';
-    } else {
-      target = scene.tabs && scene.tabs.children.find((b) => b.catId === it.cat);
-      m = 'tab'; text = 'Tap here';
     }
     if (!target || target.destroyed || scene.modal || (scene.preview && m !== 'buy')) {
       layer.visible = false;
@@ -347,15 +263,18 @@ function guideWardrobe(scene) {
       glow.pivot.set(-(b.x + w / 2), -(b.y + h / 2));
     }
     glow.position.set(p.x, p.y);
-    glow.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 240);
+    glow.alpha = reducedMotion() ? 1 : 0.65 + 0.35 * Math.sin(performance.now() / 240);
     // The price button now says Buy. Keep its glow but leave the outfit
     // and category tabs clear if the player wants to keep browsing.
-    guide.visible = m !== 'buy';
+    guide.visible = m !== 'buy' && !reducedMotion();
+    if (!guide.visible) return;
+    guide.tick(G.app.ticker.deltaMS);
     const tb = target.getLocalBounds();
-    // Allow room for the hand and caption below the card on short phones.
-    dir = p.y + tb.y + tb.height * 0.75 + 128 > G.H ? 'down' : 'up';
+    // If the caption would cover the category tabs, keep just the glow.
+    const dir = p.y + tb.y + tb.height * 0.75 + 128 > G.H ? 'down' : 'up';
     const tipY = dir === 'up' ? p.y + tb.y + tb.height * 0.75 : p.y + tb.y + tb.height * 0.2;
-    guide.pointAt(p.x + tb.width * 0.18, tipY, dir);
+    if (dir === 'down' && tipY - 128 < scene.gridArea?.y) guide.visible = false;
+    guide.pointAt(p.x, tipY, dir);
     if (scene.root.children[scene.root.children.length - 1] !== layer) scene.root.addChild(layer);
   };
   G.app.ticker.add(tick);
@@ -376,51 +295,46 @@ function celebrateFirstBuy(id) {
 
 // ------------------------------ wiring ------------------------------
 
-// Skip and the first purchase should lead straight to a playable menu.
-// Session-only so returning tomorrow still brings up the daily greeting.
-let beforeFirstRound = false;
-on('onboard:done', () => { beforeFirstRound = !save.plays && !save.shows; });
-on('game:end', () => { beforeFirstRound = false; });
-on('show:end', () => { beforeFirstRound = false; });
-on('save:restored', () => { beforeFirstRound = false; });
-
-registerPopupHold(() => {
-  if (beforeFirstRound) return true;
-  const o = save.onboard;
-  if (!o || o.done) return false;
-  return !(landedAt && Date.now() - landedAt > HOLD_MAX_MS);
+// Keep the first return home clear, even after a styling request. After
+// that, the first completed activity or a new session releases the hold.
+// All manual buttons (including Daily) remain available throughout.
+let quietHome = false, firstHome = null, played = false;
+on('onboard:done', () => {
+  quietHome = !save.plays && !save.shows;
+  firstHome = null;
+  played = false;
 });
+function completed() {
+  played = true;
+  if (firstHome) quietHome = false;
+}
+on('game:end', completed);
+on('show:end', completed);
+on('boutique:styled', completed);
+on('menu:built', ({ scene }) => {
+  if (quietHome) firstHome = scene.params;
+});
+on('scene:mounted', ({ scene }) => {
+  // Rotation rebuilds the same home screen with its original params.
+  if (firstHome && played && scene.params !== firstHome) {
+    quietHome = false;
+    firstHome = null;
+  }
+});
+registerPopupHold(() => quietHome || !!(save.onboard && !save.onboard.done));
 
 registerFeatureInit(() => {
-  // a day later the shopping tour has served its purpose: popups resume as usual
-  const o0 = save.onboard;
-  if (o0 && !o0.done && o0.step === 'shop' && o0.t0 && Date.now() - o0.t0 > 24 * 3600 * 1000) finishOnboarding(true);
-  on('menu:built', ({ scene }) => {
-    const o = save.onboard;
-    if (beforeFirstRound && o && !o.skipped && !o.gamesHint) {
-      o.gamesHint = true;
-      persist();
-      guideCard(scene, 'Minigames', 'Earn more coins!', null);
-    }
-    if (!o || o.done || o.step !== 'shop') return;
-    if (!landedAt) landedAt = Date.now();
-    if (!o.target || isOwned(o.target)) { o.target = pickTarget(); persist(); }
-    if (!o.target) { finishOnboarding(); return; }
-    guideCard(scene, 'Wardrobe', 'Go shopping!', `${fmt(save.coins)} coins to spend!`);
-  });
   on('scene:mounted', ({ scene }) => {
-    const o = save.onboard;
-    if (!o || o.done || o.step !== 'shop') return;
-    if (scene && scene.constructor && scene.constructor.name === 'WardrobeScene' && scene.tabs) guideWardrobe(scene);
+    if (scene.params?.debutItem && scene.tabs) guideWardrobe(scene);
   });
   on('item:got', ({ id, source }) => {
-    const o = save.onboard;
-    if (!o || o.done || o.step !== 'shop' || source !== 'shop') return;
-    finishOnboarding(false);
+    if (source !== 'shop' || !G.scene?.params?.debutItem) return;
+    delete G.scene.params.debutItem;
     celebrateFirstBuy(id);
   });
-  // a cloud save with real progress arrived: no tutorial for a returning player
   on('save:restored', () => {
-    if (!isFreshSave() && !(save.onboard && save.onboard.done)) finishOnboarding(true);
+    if (!isFreshSave() && !save.onboard?.done) finishOnboarding(true);
+    quietHome = false;
+    if (G.scene?.params) delete G.scene.params.debutItem;
   });
 });

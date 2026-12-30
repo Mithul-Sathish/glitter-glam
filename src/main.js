@@ -44,6 +44,7 @@ function renderDensity() {
 }
 const app = new PIXI.Application({
   resizeTo: window,
+  autoStart: false, // Don't redraw an empty canvas while waiting for fonts and portal data.
   forceCanvas: !accelerated,
   antialias: true,
   backgroundColor: 0xffd9ec,
@@ -86,6 +87,11 @@ let current = null;
 let switching = false;
 
 function mount(SceneClass, params) {
+  // A late cloud restore can finish the tutorial during the curtain cut.
+  if (SceneClass === OnboardingScene && save.onboard?.done) {
+    SceneClass = MenuScene;
+    params = {};
+  }
   if (current) {
     gameplayStop(); // leaving a round mid-way still ends the portal's gameplay session
     if (current.dispose) current.dispose();
@@ -124,6 +130,7 @@ function startGame() {
   booted = true;
   const sdk = portalReady();
   if (sdk) { loadingStart(); reconcileCloudSave(); }
+  app.start();
   startFeatures();
   // opened from a friend's challenge / look link: her splash first (src/viral/challenge.js)
   let viral = null;
@@ -208,7 +215,12 @@ function onResize() {
       current.root.position.set(0, 0);
       return;
     }
-    if (current.resizeMode === 'scale') {
+    // Some rounds can lay out their controls again without restarting
+    // gameplay. A short non-interactive animation can still opt to scale.
+    if (current.relayout?.(G.W, G.H)) {
+      current.builtW = G.W;
+      current.builtH = G.H;
+    } else if (current.resizeMode === 'scale') {
       // Keep the running scene; letterbox-scale it into the new viewport.
       const s = Math.min(G.W / current.builtW, G.H / current.builtH);
       current.root.scale.set(s);

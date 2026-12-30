@@ -8,6 +8,8 @@ let finishInit;
 const sdk = {
   init: () => new Promise(resolve => { finishInit = resolve; }),
   game: {
+    loadingStart: () => calls.push('loading'),
+    loadingStop: () => calls.push('loaded'),
     gameplayStart: () => calls.push('start'),
     gameplayStop: () => calls.push('stop'),
   },
@@ -35,6 +37,15 @@ test('a round in progress at SDK startup sends one matching pair', async () => {
   portal.gameplayStop();
   portal.gameplayStop();
   assert.deepEqual(calls, ['start', 'stop']);
+});
+
+test('resuming straight into a runway reports play only after loading finishes', () => {
+  const from = calls.length;
+  portal.loadingStart();
+  portal.gameplayStart();
+  portal.loadingStop();
+  portal.gameplayStop();
+  assert.deepEqual(calls.slice(from), ['loading', 'loaded', 'start', 'stop']);
 });
 
 test('failed reads preserve the remote slot until a valid save can be merged', () => {

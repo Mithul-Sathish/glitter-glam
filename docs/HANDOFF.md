@@ -13,7 +13,8 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 ## Where things stand
 
 - [GitHub Pages](https://mithul-sathish.github.io/glitter-glam/) publishes the static game from [main](https://github.com/Mithul-Sathish/glitter-glam/tree/main).
-- The latest additions include untimed Boutique Style Requests, an eight-card album and optional Fashion Show portraits. Both activities work offline. See the README for rewards and controls.
+- New players can mix a complete outfit in one tap, preview free pieces, swipe through five runway stars and save their first look. The prize screen offers Coco’s Boutique request, Wardrobe and Home. All three choices work offline.
+- The studio and runway send separate paired SDK gameplay signals. The studio starts on the first interaction. Rotating during the runway keeps the stars already collected and the same SDK session.
 - Local Chromium checks use a mock of CrazyGames SDK v3. Real portal and physical device checks are still pending.
 
 ## Tech stack and architecture
@@ -23,7 +24,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 - **Audio** uses three local CC0 recordings and one short effects pack. Keep [the credits](../vendor/music/CREDITS.md) and the CC0 notice in deployments. `src/sound.js` and `src/music.js` share one context. Player settings are separate from temporary ad and portal mutes.
 - **Boot:** `index.html` → `src/main.js`.
   - It waits for the fonts and the portal SDK, then shows the onboarding scene for new saves and `MenuScene` for everyone else.
-  - Boot errors are shown on the splash screen through `window.__bootFail`.
+  - The app ticker waits until boot. Failed game scripts show a retry button through `window.__bootFail`.
 - **Scenes** are classes with `build(W, H)`. Draw into `this.root`, and switch scenes with `G.go(SceneClass, params)`.
   - `G` lives in `src/game.js`.
   - `G.S` is the UI scale; `G.W` and `G.H` are the logical size.
@@ -33,6 +34,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
     - `registerMenuPopup`: a queue that shows at most one automatic popup per menu visit
     - `registerFeatureInit`
     - `registerPopupHold`
+    - `registerDebutAction` for the first playable follow-up on the runway result
   - `src/events.js`: an `on`/`off`/`emit` bus. Events include `coins:earned`, `item:got`, `game:end`, `show:end`, `battle:start`, `battle:end`, `scene:mounted`, `menu:built`, `save:restored`, and others.
   - `src/save.js`: `ext(key, defaults)` gives each feature its own save namespace. `earnCoins`, `spendCoins` and `ownItem` emit events. Saves live in localStorage under `glitterglam_save_v1`, with a backup copy.
   - `src/requests/plugin.js` adds the Boutique activity via `boutique:built`. Saved cards in `styleRequests` contain only item IDs. `src/runwayphotos.js` uses `show:start` for temporary scorecard pictures and destroys the textures with the scene.
@@ -103,7 +105,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 2. **Submit to CrazyGames.** Use a short title and good thumbnails. Screenshots of Style Battle and the wardrobe sell the game best.
 3. **After launch,** watch the CrazyGames retention numbers and tune:
    - **Economy:** coin payouts are in the battle and minigame files, and prices are in the item lists.
-   - **First minute:** `src/onboarding.js` and `src/scenes/onboarding.js`.
+   - **First minute.** See `src/scenes/onboarding.js` for play and layout, `src/debut.js` for star placement and judging, `src/firstlook.js` for draft validation and one-time payment, and `src/onboarding.js` for migration and popup timing. Test interrupted studio drafts and older shop saves alongside fresh and returning saves.
    - **Popup pacing:** the `MAX_POPUPS_PER_VISIT` setting in `src/features.js`.
 4. Multiplayer is planned for a future update. Keep `ONLINE_API` empty until then.
 

@@ -23,7 +23,7 @@ import { sparkleBurst, confetti, floatHearts, floatText } from '../effects.js';
 import { tween, Ease, delay } from '../tween.js';
 import { Sfx } from '../sound.js';
 import { darken, rand } from '../util.js';
-import { needsOnboarding, setStep } from '../onboarding.js';
+import { needsOnboarding, finishOnboarding } from '../onboarding.js';
 import { THEMES, themeById, themeScore } from '../battle/themes.js';
 import { drawStageBg, themePill, stamp } from '../battle/widgets.js';
 import { safeName } from './codec.js';
@@ -83,9 +83,8 @@ export function viralBoot() {
 }
 
 export async function startChallenge(ch) {
-  // challenge links skip the guided start: the battle is the tutorial, and the
-  // home screen then points at the Wardrobe for the first purchase
-  if (needsOnboarding()) setStep('shop');
+  // A friend challenge serves as the first round for new players.
+  if (needsOnboarding()) finishOnboarding(true);
   emit('challenge:start', { from: ch.name, theme: ch.theme, rating: ch.rating });
   const { StyleBattleScene } = await import('../battle/scene.js');
   G.go(StyleBattleScene, { challenge: ch });
