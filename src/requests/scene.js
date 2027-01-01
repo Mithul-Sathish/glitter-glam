@@ -1,6 +1,6 @@
 import { G } from '../game.js';
 import { byId } from '../items.js';
-import { equip, isOwned } from '../save.js';
+import { equip, isOwned, save } from '../save.js';
 import { stylistById, stylistLook, stylistSkin } from '../battle/stylists.js';
 import { makeButton, iconButton, textStyle, makeIcon, makeBackground } from '../ui.js';
 import { tween, Ease } from '../tween.js';
@@ -8,10 +8,11 @@ import { Sfx } from '../sound.js';
 import { confetti, prizeGlow, reducedMotion } from '../effects.js';
 import { drawSparkle, lighten } from '../util.js';
 import { gameplayStart, gameplayStop, happytime } from '../portal.js';
+import { requestPhoto } from '../features.js';
 import { holdToasts } from '../toast.js';
 import { previewLook } from '../lookpreview.js';
 import { itemThumb } from '../thumbs.js';
-import { clients, symbols, tags, count, nextClient, portrait, deal, matches, hint, deliver, prize } from './orders.js';
+import { clients, symbols, tags, count, nextRequests, portrait, deal, matches, hint, remix, deliver, prize } from './orders.js';
 
 const ink = 0x592d69, rose = 0xe04685, violet = 0x8860de, mint = 0x138d7a;
 const rowIcons = ['dress', 'bow', 'bag'];
@@ -53,6 +54,17 @@ export class RequestScene {
     this.draw();
   }
 
+  // Changing phone orientation isn't the end of a round. Keep the same
+  // rack, comparison and highlighted hint without a portal stop/start.
+  relayout(W, H) {
+    const hinted = !!this.hintBox;
+    for (const child of this.root.removeChildren()) child.destroy({ children: true });
+    this.view = null;
+    this.build(W, H);
+    if (hinted) this.showHint();
+    return true;
+  }
+
   async leave(home = false) {
     const back = this.params.fromShop && !home
       ? (await import('../scenes/boutique.js')).BoutiqueScene
@@ -73,9 +85,9 @@ export class RequestScene {
     else this.studio();
   }
 
-  button(text, x, y, w, color, onTap, h = 46) {
+  button(text, x, y, w, color, onTap, h = 46, icon = null) {
     const view = this.view;
-    const button = makeButton(text, { w, h, color, fontSize: Math.min(19, h * 0.4),
+    const button = makeButton(text, { w, h, color, icon, fontSize: Math.min(19, h * 0.4),
       onTap: () => { if (!view.destroyed) onTap(); },
     });
     button.label.resolution = view.textResolution;
@@ -111,7 +123,6 @@ export class RequestScene {
     const { view, params, wide, h, w, client, stylist } = this;
     params.rows ??= deal(client);
     params.picks ??= [null, null, null];
-    if (params.picks.some(Boolean)) gameplayStart();
     label(view, 'Style Requests', w / 2 - (wide ? 0 : 26), 30, 28, w - 186, 0xffffff);
     this.button('Album ' + count() + '/' + clients.length, w - 58, 29, 96, violet, () => {
       const saved = clients.findIndex(portrait);
@@ -131,7 +142,7 @@ export class RequestScene {
     paper.beginFill(0xe2bfdb);
     for (let x = -75; x < 76; x += 10) paper.drawCircle(x, stageH * 0.475, 1.5);
     paper.endFill();
-    label(view, 'GLAM SQUAD', cx, y + 19, 12, 105, 0x834971);
+    label(view, client.event, cx, y + 19, 14, 105, 0x834971);
     label(view, stylist.name, cx, y + 46, 27, 152, 0xcf3c76);
     label(view, client.ask, cx, y + stageH * 0.36, 17, 170);
     label(view, 'Match these tags', cx, y + stageH * 0.55, 16, 164, 0x7548a7);
@@ -150,13 +161,26 @@ export class RequestScene {
     });
 
     const mid = wide ? 524 : 180;
-    label(view, 'Choose one piece in each row', mid, h - 298, 18, 326, 0xffffff);
+    this.instruction = label(view, 'Choose one piece in each row', mid, h - 298, 18, 326, 0xffffff);
     this.buttons = params.rows.map((row, i) => row.map((id, j) =>
       this.piece(id, i, mid + (j - 1) * 113, h - 245 + i * 69)));
     this.hintButton = this.button('Hint', mid + 112, h - 39, 100, violet, () => this.showHint());
-    this.sendButton = this.button('Show ' + stylist.name + '!', mid, h - 39, 254, mint, () => this.submit());
+    this.sendButton = this.button('Show ' + stylist.name + '!', mid - 56, h - 39, 210, mint, () => this.submit());
+    this.remixButton = this.button('Remix', mid + 112, h - 39, 100, violet, () => {
+      const next = params.original || remix(client, params.rows, params.picks);
+      if (!next) return;
+      params.original = params.original ? null : params.picks;
+      params.picks = next;
+      this.refresh('remix');
+    });
     this.status = label(view, 'Pick 3 pieces', mid - 54, h - 38, 18, 206, 0xffffff);
+    this.missing = put(view, new PIXI.Container(), mid - 54, h - 38);
+    for (const tag of client.want) {
+      const chip = this.missing.addChild(new PIXI.Graphics().beginFill(0xfff8ee).drawCircle(0, 0, 11).endFill());
+      chip.addChild(tagIcon(tag, 17));
+    }
     this.refresh();
+    gameplayStart();
   }
 
   piece(id, row, x, y) {
@@ -176,14 +200,14 @@ export class RequestScene {
     tile.hitArea = new PIXI.Rectangle(-54, -32, 108, 64);
     tile.on('pointertap', () => {
       if (tile.destroyed || this.params.picks[row] === id) return;
-      gameplayStart();
+      this.params.original = null;
       this.params.picks[row] = id;
-      this.refresh(true);
+      this.refresh('pick');
     });
     return { id, tile, selected };
   }
 
-  refresh(changed = false) {
+  refresh(changed) {
     this.hintBox?.destroy({ children: true });
     this.hintBox = null;
     const { picks } = this.params;
@@ -200,12 +224,25 @@ export class RequestScene {
     });
     this.buttons.forEach((row, i) => row.forEach(b => { b.selected.visible = b.id === picks[i]; }));
     this.status.visible = this.hintButton.visible = !ready;
-    const prompts = ['Choose a dress', 'Pick a hair piece', 'Pick a bag'];
-    this.status.text = selected < 3 ? prompts[picks.indexOf(null)] : left + (left === 1 ? ' tag left' : ' tags left');
-    this.sendButton.visible = ready;
+    this.instruction.text = selected < 3 ? 'Choose one piece in each row'
+      : left ? 'Swap a piece to match the tags'
+      : this.params.original ? 'New look! Undo to switch back'
+      : 'All matched! Try a remix?';
+    const prompts = left ? ['Choose a dress', 'Pick a hair piece', 'Pick a bag']
+      : ['Any dress!', 'Any hair piece!', 'Any bag!'];
+    this.status.text = selected < 3 ? prompts[picks.indexOf(null)] : 'Need';
+    this.missing.visible = selected === 3 && !ready;
+    this.status.x = this.missing.x - (this.missing.visible ? left * 12 + 5 : 0);
+    let x = 33 - (left - 1) * 12;
+    this.missing.children.forEach((chip, i) => {
+      chip.visible = !have[i];
+      if (chip.visible) { chip.x = x; x += 24; }
+    });
+    this.sendButton.visible = this.remixButton.visible = ready;
+    this.remixButton.label.text = this.params.original ? 'Undo' : 'Remix';
     this.model(picks, ready ? 'peace' : selected ? 'hips' : 'wave');
     if (changed) {
-      if (ready) Sfx.perfect();
+      if (ready && changed === 'pick') Sfx.perfect();
       else Sfx.equip();
     }
   }
@@ -217,6 +254,8 @@ export class RequestScene {
     const { tile } = this.buttons.flat().find(b => b.id === suggested);
     this.hintBox = tile.addChild(new PIXI.Graphics().lineStyle(4, 0xffd347).drawRoundedRect(-52, -30, 104, 60, 15));
     put(this.hintBox, makeIcon('wand', 28), -39, -14);
+    this.missing.visible = false;
+    this.status.x = this.missing.x;
     this.status.text = 'Try the gold one!';
   }
 
@@ -224,7 +263,7 @@ export class RequestScene {
     const { index, picks } = this.params;
     const reward = deliver(this.client, picks);
     if (!reward) return;
-    Object.assign(this.params, { album: index, reward, picks: null, rows: null });
+    Object.assign(this.params, { album: index, reward, picks: null, rows: null, original: null });
     this.draw();
     confetti(G.W, reward.item ? 56 : 22);
     if (reward.first) happytime();
@@ -238,7 +277,7 @@ export class RequestScene {
     const picks = portrait(client);
     const x = wide ? 182 : 180;
     const mid = wide ? 518 : x;
-    const photoH = wide ? 300 : h - 311;
+    const photoH = wide ? 242 : h - 376;
     label(view, 'Thank-you cards', w/2, 29, 26, w - 116, 0xffffff);
     this.mirror(x, 66, 212, photoH);
     this.model(picks || [], picks ? 'yay' : 'wave');
@@ -264,12 +303,35 @@ export class RequestScene {
       wrap.scale.x = -side;
       wrap.addChild(arrow);
     }
-    const top = wide ? 88 : h - 232;
+    const start = index => {
+      Object.assign(params, { index, album: null, reward: null, picks: null, rows: null, original: null });
+      this.draw();
+    };
+    const actionsY = wide ? 345 : h - 277;
+    if (picks) {
+      if (!params.rows) this.button('Restyle', x - 91, actionsY, 132, violet, () => start(album), 44);
+      this.button('Duo photo', params.rows ? x : x + 73, actionsY, 168, mint, () => requestPhoto(this, client.id), 44, 'camera');
+    } else {
+      // Preview a future challenge without replacing the player's current rack.
+      [...client.want].forEach((tag, i) => {
+        const chip = put(view, new PIXI.Graphics(), x + (i - (client.want.length - 1) / 2) * 43, actionsY);
+        chip.beginFill(0xfff8ee).drawCircle(0, 0, 19).endFill();
+        chip.addChild(tagIcon(tag, 26));
+      });
+    }
+    const top = wide ? 88 : h - 240;
     view.addChild(new PIXI.Graphics().beginFill(0x3f144c, 0.22).drawRoundedRect(mid - 161, top + 5, 322, 156, 20).endFill()
       .beginFill(0xfff8ee).drawRoundedRect(mid - 161, top, 322, 156, 20).endFill());
-    label(view, 'GLAM SQUAD   ·   ' + (album + 1) + '/' + clients.length, mid, top + 18, 13, 270, 0x7548a7);
-    label(view, stylist.name, mid, top + 44, 25, 250, rose);
-    label(view, picks ? client.thanks : client.ask, mid, top + 84, 18, 292);
+    // Show actual collected cards, including gaps when clients are styled out of order.
+    clients.forEach((other, i) => {
+      const dot = put(view, new PIXI.Graphics(), mid + (i - (clients.length - 1) / 2) * 29, top + 20);
+      const saved = portrait(other);
+      if (i === album) dot.lineStyle(2, rose).drawCircle(0, 0, 12).lineStyle(0);
+      dot.beginFill(saved ? mint : 0xe9d9ef).drawCircle(0, 0, 9).endFill();
+      if (saved) dot.addChild(makeIcon('check', 11, 0xffffff));
+    });
+    label(view, stylist.name, mid, top + 49, 24, 250, rose);
+    label(view, picks ? client.thanks : client.ask, mid, top + 87, 18, 292);
     const n = count();
     const bonus = isOwned(prize) ? '100 bonus coins' : byId[prize].name;
     let caption = n === clients.length ? 'Album complete!' : n + '/' + clients.length + ' cards for ' + bonus;
@@ -277,11 +339,7 @@ export class RequestScene {
     if (reward?.coins) caption = '+' + reward.coins + ' coins · ' + caption;
     else if (reward) caption = 'New portrait saved!';
     label(view, caption, mid, top + 130, 17, 292, mint);
-    const y = wide ? 310 : h - 40;
-    const start = index => {
-      Object.assign(params, { index, album: null, reward: null, picks: null, rows: null });
-      this.draw();
-    };
+    const y = wide ? 310 : h - 43;
     if (params.rows) {
       this.button('Resume', mid - 101, y, 118, violet, () => {
         params.album = null;
@@ -289,14 +347,25 @@ export class RequestScene {
       });
       const title = album === params.index ? 'New rack' : (picks ? 'Restyle ' : 'Style ') + stylist.name;
       this.button(title, mid + 65, y, 190, rose, () => start(album));
+    } else if (n < clients.length) {
+      const choices = nextRequests(album);
+      choices.forEach((index, i) => {
+        const next = clients[index], name = stylistById[next.id].name;
+        const offset = choices.length === 1 ? 0 : (i ? 84 : -84);
+        const button = this.button('Style ' + name, mid + offset, y, offset ? 156 : 228,
+          i ? 0x6565d9 : rose, () => start(index), 60);
+        button.label.y = -12;
+        const face = button.label.parent;
+        face.textResolution = view.textResolution;
+        label(face, next.event, 0, 11, 15, 133, 0xffffff);
+      });
     } else {
-      this.button(picks ? 'Restyle' : 'Style', mid - 101, y, 118, violet, () => start(album));
-      if (n < clients.length) this.button('Next request', mid + 65, y, 190, rose, () => start(nextClient()));
-      else if (reward?.item) this.button('Wear my halo', mid + 65, y, 190, rose, () => {
-        equip('special', reward.item);
+      const wearable = isOwned(prize) && save.eq.special !== prize;
+      this.button('Done', wearable ? mid - 101 : mid, y, wearable ? 118 : 190, violet, () => this.leave());
+      if (wearable) this.button('Wear my halo', mid + 65, y, 190, rose, () => {
+        equip('special', prize);
         this.leave(true);
       });
-      else this.button('Done', mid + 65, y, 190, rose, () => this.leave());
     }
   }
 

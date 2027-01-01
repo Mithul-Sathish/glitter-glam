@@ -14,7 +14,7 @@
 // quests. Players far behind the season pace get a x1.5 catch-up boost.
 //
 // Season end: rewards reached but not claimed stay claimable for GRACE_DAYS
-// (a home-screen popup offers "Claim all"); then a new-season popup shows.
+// (a home-screen popup offers "Claim all"). The season reveal waits for Pass.
 //
 // Save: ext('pass') (see DEF). Events emitted:
 //   'pass:xp'    { n, reason, xp, tier }   Glam XP was added (n after boosts)
@@ -826,8 +826,17 @@ registerSideButton({
   },
   badge: () => passSummary().badge,
   onTap: async (scene) => {
-    const { openPassPanel } = await import('./passui.js');
-    openPassPanel(scene, {});
+    const { openPassPanel, openSeasonPopup } = await import('./passui.js');
+    if (scene !== G.scene || !scene?.root || scene.root.destroyed) return;
+    const st = passState();
+    // A season intro belongs to the player's first Pass visit, never a Home return.
+    if (st.seen !== st.season && (!st.prev || st.prevNag === localDay())) {
+      openSeasonPopup(scene, () => scene.refreshGoal?.(), { first: !st.seen });
+      st.seen = st.season;
+      persist();
+    } else {
+      openPassPanel(scene);
+    }
   },
 });
 
@@ -845,24 +854,5 @@ registerMenuPopup({
     persist();
     const { openLeftoversPopup } = await import('./passui.js');
     openLeftoversPopup(scene, done);
-  },
-});
-
-// A new season (or the very first one): a big reveal of its theme and rewards.
-registerMenuPopup({
-  id: 'pass-season',
-  priority: 68,
-  ready: () => {
-    const st = passState();
-    // after last season's leftovers were offered (they come first)
-    return st.seen !== st.season && (!st.prev || st.prevNag === localDay());
-  },
-  open: async (scene, done) => {
-    const st = passState();
-    const first = !st.seen; // this player's very first look at the Glam Pass
-    st.seen = st.season;
-    persist();
-    const { openSeasonPopup } = await import('./passui.js');
-    openSeasonPopup(scene, done, { first });
   },
 });

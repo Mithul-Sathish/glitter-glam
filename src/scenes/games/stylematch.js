@@ -13,7 +13,7 @@ const STYLES = [
   { icon: 'heart', name: 'Sweet Heart', color: 0xff5f9e },
   { icon: 'bow', name: 'Cherry Bow', color: 0xe0596d },
   { icon: 'shoe', name: 'Ruby Heels', color: 0xd1274b },
-  { icon: 'bag', name: 'Star Bag', color: 0xf5a91a },
+  { icon: 'bag', name: 'Orange Bag', color: 0xf5a91a },
   { icon: 'gem', name: 'Ocean Gem', color: 0x5ba8ec },
   { icon: 'crown', name: 'Royal Crown', color: 0xf5a91a },
   { icon: 'flower', name: 'Daisy Bloom', color: 0xff8fc7 },

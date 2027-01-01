@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { clients, symbols, tags, categories, deal, matches, hint, deliver, portrait, prize, nextClient, count } from '../src/requests/orders.js';
+import { clients, symbols, tags, categories, deal, matches, hint, remix, deliver, portrait, prize, nextClient, nextRequests, count } from '../src/requests/orders.js';
 import { byId } from '../src/items.js';
 import { stylistById } from '../src/battle/stylists.js';
 import { save, loadSaveData, exportSave, importSave, ownItem } from '../src/save.js';
@@ -62,6 +62,29 @@ test('a tag counts once and hints can recover from any combination in at most th
   }
 });
 
+test('remix only previews solved outfits, maximizes variety and never delivers or mutates the original', () => {
+  for (const client of clients) {
+    const rack = deal(client);
+    const wins = winners(client, rack);
+    assert.equal(remix(client, rack, [null, null, null]), null);
+    for (const win of wins) {
+      const original = win.slice();
+      const alt = remix(client, rack, win);
+      assert.deepEqual(win, original);
+      assert.notDeepEqual(alt, original);
+      assert.ok(alt.every((id, row) => rack[row].includes(id)));
+      assert.ok(matches(client, alt).every(Boolean));
+      const changes = picks => picks.filter((id, row) => id !== original[row]).length;
+      assert.equal(changes(alt), Math.max(...wins.map(changes)));
+      if (wins.some(picks => changes(picks) === changes(alt) && picks[0] !== original[0])) {
+        assert.notEqual(alt[0], original[0]);
+      }
+    }
+  }
+  assert.equal(count(), 0);
+  assert.equal(save.earned, initial.earned);
+});
+
 test('the album survives save transfer and restyling replaces the portrait without repaying tips', t => {
   const events = [];
   t.after(on('boutique:styled', data => events.push(data)));
@@ -81,6 +104,24 @@ test('the album survives save transfer and restyling replaces the portrait witho
   assert.equal(nextClient(), -1);
   assert.deepEqual(save.owned, [...initial.owned, prize]);
   assert.deepEqual(save.eq, initial.eq);
+  assert.equal(save.earned, initial.earned + clients.length * 35);
+});
+
+test('choosing the second story keeps skipped clients available after reload and avoids duplicate requests', () => {
+  const finish = i => deliver(clients[i], winners(clients[i], deal(clients[i]))[0]);
+  finish(0);
+  assert.deepEqual(nextRequests(0).map(i => clients[i].event), ['Flower parade', 'Star party']);
+  finish(2);
+  assert.ok(importSave(exportSave()));
+  assert.equal(nextClient(), 1);
+  assert.deepEqual(nextRequests(2), [1, 3]);
+  assert.deepEqual(nextRequests(5), [5, 1]);
+  assert.deepEqual(nextRequests(1), [1, 3]);
+  for (let i = 3; i < clients.length; i++) finish(i);
+  assert.deepEqual(nextRequests(0), [1]);
+  assert.deepEqual(nextRequests(1), [1]);
+  finish(1);
+  assert.deepEqual(nextRequests(1), []);
   assert.equal(save.earned, initial.earned + clients.length * 35);
 });
 

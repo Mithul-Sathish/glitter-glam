@@ -42,6 +42,7 @@ import { todayStr } from './daily.js';
 import { floatHearts, sparkleBurst } from './effects.js';
 import { tween, Ease, killTweensOf } from './tween.js';
 import { Sfx } from './sound.js';
+import { holdToasts } from './toast.js';
 import { textStyle, makeIcon } from './ui.js';
 import { rand, choice, drawHeart, starPoints, darken, lighten } from './util.js';
 
@@ -900,7 +901,24 @@ registerSideButton({
     if (!ownedPets().length) return milestonesReady().length ? 1 : 0;
     return careNeeded();
   },
-  onTap: () => goParlor(),
+  onTap: async (scene) => {
+    const { PetScene, openStarterPicker } = await import('./scenes/pets.js');
+    if (scene !== G.scene || !scene?.root || scene.root.destroyed) return;
+    const st = petState();
+    // After "Maybe later", the same three free choices stay in the parlor.
+    if (st.starterSeen || ownedPets().length) return G.go(PetScene);
+    const picker = openStarterPicker(scene, (go) => {
+      if (go) G.go(PetScene);
+      else if (equippedPet()) {
+        homePet(scene);
+        scene.buildSideButtons?.();
+      }
+    });
+    holdToasts(true);
+    picker.once('destroyed', () => holdToasts(false));
+    st.starterSeen = true;
+    persist();
+  },
 });
 
 registerFeatureInit(() => {
@@ -921,29 +939,6 @@ registerFeatureInit(() => {
     };
     setTimeout(() => show(0), 450);
   });
-});
-
-/** "Pick your first pet!" (after the first round, never during onboarding). */
-registerMenuPopup({
-  id: 'pets-starter',
-  priority: 26,
-  ready: () => {
-    const onboarded = !save.onboard || save.onboard.done;
-    const st = petState();
-    return onboarded && !st.starterSeen && !ownedPets().length && (save.plays || 0) + (save.shows || 0) >= 1;
-  },
-  open: async (scene, done) => {
-    petState().starterSeen = true;
-    persist();
-    try {
-      const { openStarterPicker } = await import('./scenes/pets.js');
-      openStarterPicker(scene, (go) => {
-        done();
-        if (go) goParlor();
-        else { homePet(scene); if (scene.buildSideButtons) scene.buildSideButtons(); }
-      });
-    } catch (e) { console.warn('[pets] starter', e); done(); }
-  },
 });
 
 /** A milestone pet (panda, unicorn) was earned: adopt it with a celebration. */

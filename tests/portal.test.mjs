@@ -39,6 +39,34 @@ test('a round in progress at SDK startup sends one matching pair', async () => {
   assert.deepEqual(calls, ['start', 'stop']);
 });
 
+test('fresh and resumed studios start on mount, with no gesture or rotation restart', async () => {
+  globalThis.PIXI = { Container: class {} };
+  const { OnboardingScene } = await import('../src/scenes/onboarding.js');
+  for (const step of ['intro', 'gift']) {
+    const from = calls.length;
+    save.onboard = { step };
+    portal.loadingStart();
+    const scene = new OnboardingScene({});
+    scene.root = { removeChildren: () => [] };
+    const controls = [];
+    for (const fn of ['buildStudio', 'showIntro', 'showDressPick', 'buildTopBar']) {
+      scene[fn] = () => controls.push(fn);
+    }
+    scene.build(390, 844);
+    assert.deepEqual(controls, ['buildStudio', step === 'intro' ? 'showIntro' : 'showDressPick', 'buildTopBar']);
+    assert.deepEqual(calls.slice(from), ['loading']);
+    portal.loadingStop();
+    assert.deepEqual(calls.slice(from), ['loading', 'loaded', 'start']);
+    assert.equal(scene.relayout(844, 390), true);
+    scene.checkpoint();
+    portal.gameplayStop();
+    scene.dispose();
+    assert.deepEqual(calls.slice(from), ['loading', 'loaded', 'start', 'stop']);
+  }
+  delete save.onboard;
+  delete globalThis.PIXI;
+});
+
 test('resuming straight into a runway reports play only after loading finishes', () => {
   const from = calls.length;
   portal.loadingStart();

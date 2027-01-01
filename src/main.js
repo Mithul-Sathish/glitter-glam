@@ -137,10 +137,10 @@ function startGame() {
   try { viral = viralBoot() || inviteScene(); } catch (e) { console.warn('[viral] boot', e); }
   if (viral) mount(viral.scene, viral.params);
   else mount(needsOnboarding() ? OnboardingScene : MenuScene, {});
-  if (sdk) loadingStop();
-  // Hide the HTML splash.
+  // Give the player control before releasing any queued gameplayStart.
   const splash = document.getElementById('splash');
   if (splash) splash.classList.add('hidden');
+  if (sdk) loadingStop();
 }
 // PIXI.Text draws with whatever font is loaded at that moment, so wait (briefly)
 // for the bundled game font before building the first scene.

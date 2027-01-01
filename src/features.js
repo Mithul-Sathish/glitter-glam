@@ -103,6 +103,11 @@ let debutAction;
 export function registerDebutAction(factory) { debutAction = factory; }
 export function debutActivity() { return debutAction?.(); }
 
+// The request album supplies the client and keeps its place during the photo.
+let photoAction;
+export function registerRequestPhoto(open) { photoAction = open; }
+export function requestPhoto(scene, id) { return photoAction?.(scene, id); }
+
 // A plug-in invite may take the player straight to a scene, even on a fresh save.
 const inviteRoutes = [];
 export function registerInviteRoute(route) { inviteRoutes.push(route); }

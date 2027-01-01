@@ -361,7 +361,8 @@ function sideKey() {
   return m > 1 ? `${m}m` : '<1m';
 }
 
-/** First visit: "your first capsule is free"; later: "a new set is in the machine". */
+// First visits go straight to the free crank via the Home button. Only
+// returning collectors get news when the featured set changes.
 registerMenuPopup({
   id: 'capsule-news',
   priority: 20,
@@ -369,18 +370,16 @@ registerMenuPopup({
     const onboarded = !save.onboard || save.onboard.done;
     if (!onboarded) return false;
     const st = capsuleState();
-    if (!st.introSeen) return (save.plays || 0) + (save.shows || 0) >= 2;
-    return st.pulls > 0 && st.seenWeek !== weekIndex();
+    // Gift capsules can count as pulls before a player visits the machine.
+    return st.pulls > 0 && st.seenWeek >= 0 && st.seenWeek !== weekIndex();
   },
   open: async (scene, done) => {
     const st = capsuleState();
-    const intro = !st.introSeen;
-    st.introSeen = true;
     st.seenWeek = weekIndex();
     persist();
     try {
       const { openCapsuleNews } = await import('./scenes/capsule.js');
-      openCapsuleNews(scene, intro, (go) => { done(); if (go) goMachine(); });
+      openCapsuleNews(scene, false, (go) => { done(); if (go) goMachine(); });
     } catch (e) { console.warn('[capsule] popup', e); done(); }
   },
 });

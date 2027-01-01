@@ -76,6 +76,11 @@ export class MenuScene {
     this.L = L;
     const portrait = L.portrait;
     this.portrait = portrait;
+    // A single notice can use the title band or the gap between HUD pills.
+    // Neither region contains the next goal, mode cards or side buttons.
+    this.toastSlot = portrait
+      ? { x: (L.railInnerL + L.railInnerR) / 2, y: 64, w: L.railInnerR - L.railInnerL - 8 }
+      : { x: W / 2 + 28, y: 9, w: W - 406 };
     r.addChild(makeBackground(W, H, 0xffd9ec, 0xffabd3));
 
     // ---------- night sky extras ----------
@@ -171,6 +176,7 @@ export class MenuScene {
     }
     title.position.set(L.title.x, L.title.y);
     title.visible = !L.noTitle;
+    if (portrait && title.visible) this.toastSlot.title = title;
     r.addChild(title);
     this.title = title;
 
@@ -267,7 +273,9 @@ export class MenuScene {
 
     // Once a day, greet the player with their attendance reward.
     if (popupsHeld()) {
-      // Let a new player choose an activity without an automatic popup.
+      // A quiet debut should not defer the greeting to the next activity's
+      // return. The Daily button still works and the gift stays unclaimed.
+      MenuScene.greeted = todayStr();
     } else if (dailyState().claimable && MenuScene.greeted !== todayStr()) {
       MenuScene.greeted = todayStr();
       holdToasts(true, 60000); // (released when the popup queue after it is done)

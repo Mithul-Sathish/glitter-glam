@@ -14,7 +14,9 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 
 - [GitHub Pages](https://mithul-sathish.github.io/glitter-glam/) publishes the static game from [main](https://github.com/Mithul-Sathish/glitter-glam/tree/main).
 - New players can mix a complete outfit in one tap, preview free pieces, swipe through five runway stars and save their first look. The prize screen offers Coco’s Boutique request, Wardrobe and Home. All three choices work offline.
-- The studio and runway send separate paired SDK gameplay signals. The studio starts on the first interaction. Rotating during the runway keeps the stars already collected and the same SDK session.
+- The studio and runway send separate paired SDK gameplay signals. The first studio starts when its controls are ready, immediately after loading ends, even before a touch. Rotation keeps the SDK session and the draft or collected stars.
+- After Coco, thank-you cards offer a choice of upcoming events, optional outfit comparisons and a two-character photo. The next trip Home highlights an unfinished request. Opening Pass or Pets shows its introduction on demand. Daily remains available on the first visit.
+- Local Style Battle previews the theme before the timer starts, shows your look first and offers a Vote grid during the runway. Keep the full show available and preserve already cast votes.
 - Local Chromium checks use a mock of CrazyGames SDK v3. Real portal and physical device checks are still pending.
 
 ## Tech stack and architecture
@@ -37,7 +39,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
     - `registerDebutAction` for the first playable follow-up on the runway result
   - `src/events.js`: an `on`/`off`/`emit` bus. Events include `coins:earned`, `item:got`, `game:end`, `show:end`, `battle:start`, `battle:end`, `scene:mounted`, `menu:built`, `save:restored`, and others.
   - `src/save.js`: `ext(key, defaults)` gives each feature its own save namespace. `earnCoins`, `spendCoins` and `ownItem` emit events. Saves live in localStorage under `glitterglam_save_v1`, with a backup copy.
-  - `src/requests/plugin.js` adds the Boutique activity via `boutique:built`. Saved cards in `styleRequests` contain only item IDs. `src/runwayphotos.js` uses `show:start` for temporary scorecard pictures and destroys the textures with the scene.
+  - `src/requests/plugin.js` adds the Boutique activity via `boutique:built`. Saved cards in `styleRequests` contain only item IDs. The lazy Duo photo editor stores one outfit and pose recipe per earned card in `duoPhotos`. `src/runwayphotos.js` uses `show:start` for temporary scorecard pictures and destroys the textures with the scene.
 - **Character** (public API, used by about 20 files — keep it exactly as is):
   - `createCharacter(eq, skinIdx, opts)` returns a container that has `root.charUpdate(ms)`.
   - `characterAtHeight(eq, skin, heightPx, opts)`.
@@ -87,6 +89,8 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 - **Syntax check:** run `node --check <file>` on every JS file you edit.
 - Run the full automated suite with `node --test tests/*.test.mjs` on Node 22.7+.
 - **Check in a real browser.** We used Playwright (Chromium) at 390×844, 844×390 and 1280×720, with both a fresh save and a returning save. Watch for page errors and console errors, and look at the screenshots.
+- **Short landscape regression.** At 568×320, finish a Style Battle and tap Wardrobe immediately on returning Home. Reward notices should stay between the HUD pills. Return Home twice, open Pass and Pets manually, defer each and check that the free pet choices are still available.
+- **Reload regression.** Check that a fresh studio sends one start before any input and a returning Home stays idle. On warm reload compare the network log with the running game. A cache hit can report zero bytes in Resource Timing. The CrazyGames Safari preview still needs independent verification.
 - **Before shipping art changes,** build every item in every pose (`undefined`, `wave`, `hips`, `yay`, `peace`) and check:
   - nothing throws an exception
   - every character stays within its bounds

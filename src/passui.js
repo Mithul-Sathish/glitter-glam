@@ -10,6 +10,7 @@ import { characterAtHeight, playerOpts } from './character.js';
 import { sparkleBurst, confetti, coinFly, floatText, shake } from './effects.js';
 import { tween, Ease, killTweensOf } from './tween.js';
 import { Sfx } from './sound.js';
+import { holdToasts } from './toast.js';
 import { darken, lighten, mixColor, fmt, clamp, drawSparkle, starPoints } from './util.js';
 import * as P from './pass.js';
 
@@ -1426,7 +1427,7 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
   const k3 = txt(th.blurb, 12, lighten(th.color, 0.75), { weight: '800', maxW: pw - 40 });
   k3.position.set(0, T + 87);
   box.addChild(k1, k2, k3);
-  tween(k2.scale, { x: 1.05, y: 1.05 }, 700, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
+  tween(k2.scale, { x: k2.scale.x * 1.05, y: k2.scale.y * 1.05 }, 700, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
 
   // star piece on your character + the other pieces
   const items = P.seasonItems(se.k);
@@ -1463,7 +1464,10 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
   // facts + item strip
   const fx = portrait ? 0 : L + charW + (pw - charW) / 2 - 8;
   const fw = portrait ? pw - 40 : pw - charW - 30;
-  let fy = portrait ? bodyTop + charH + 22 : bodyTop + 20;
+  // Keep the swatches clear of the action row on short landscape phones.
+  const factsH = portrait ? bodyH - charH : bodyH;
+  const compact = factsH < 158;
+  let fy = bodyTop + (portrait ? charH : 0) + (compact ? 10 : 20);
   const facts = [
     `${P.TIERS} tiers · ${items.length} exclusive pieces · 4 titles`,
     'Earn Glam XP from every game, battle and show',
@@ -1474,7 +1478,7 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
     const t = txt(f, portrait ? 13 : 14, f.startsWith('Ends') ? th.color : PALETTE.text, { weight: '800', maxW: fw });
     t.position.set(fx, fy);
     box.addChild(t);
-    fy += portrait ? 21 : 26;
+    fy += Math.min(portrait ? 21 : 26, (factsH - 44) / facts.length);
   }
   const n = Math.min(items.length, portrait ? 7 : 8);
   const sw = Math.min(42, fw / n);
@@ -1499,12 +1503,14 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
       },
     });
   };
-  const go = makeButton("Let's go!", { w: Math.min(210, pw * 0.52), h: 56, color: th.color, fontSize: 21, onTap: () => finish(true) });
-  go.position.set(portrait ? -pw * 0.14 : pw * 0.12, ph / 2 - 42);
+  const goW = Math.min(210, pw * 0.52), laterW = Math.min(110, pw * 0.27);
+  const center = portrait ? 0 : Math.max(0, (pw - goW - laterW) / 2 - 30);
+  const go = makeButton("Let's go!", { w: goW, h: 56, color: th.color, fontSize: 21, onTap: () => finish(true) });
+  go.position.set(center - laterW / 2 - 10, ph / 2 - 42);
   box.addChild(go);
   tween(go.scale, { x: 1.06, y: 1.06 }, 560, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
-  const later = makeButton('Later', { w: Math.min(110, pw * 0.27), h: 48, color: 0xb9a8b8, fontSize: 17, onTap: () => finish(false) });
-  later.position.set(portrait ? pw * 0.3 : pw * 0.38, ph / 2 - 42);
+  const later = makeButton('Later', { w: laterW, h: 48, color: 0xb9a8b8, fontSize: 17, onTap: () => finish(false) });
+  later.position.set(center + goW / 2 + 10, ph / 2 - 42);
   box.addChild(later);
 
   const fit = Math.min(1, (H - 10) / ph, (W - 10) / pw);
@@ -1513,6 +1519,9 @@ export function openSeasonPopup(scene, done, { first = false } = {}) {
   ov.alpha = 0;
   tween(ov, { alpha: 1 }, 220);
   scene.root.addChild(ov);
+  // A pending daily XP toast can cover the season name on portrait phones.
+  holdToasts(true);
+  ov.once('destroyed', () => holdToasts(false));
   setTimeout(() => { if (!ov.destroyed) { confetti(W, 60); try { Sfx.fanfare(); } catch (e) { /* audio locked */ } } }, 350);
 }
 

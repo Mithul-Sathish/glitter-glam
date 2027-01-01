@@ -56,7 +56,8 @@ export class VoteUI {
     head.anchor.set(0.5);
     head.position.set(W / 2, portrait ? 78 : (short ? 26 : 40));
     this.root.addChild(head);
-    const sub = new PIXI.Text('Rate the stylists you missed', textStyle(short ? 13 : 15, 0xffffff, 0x3a1030, 4));
+    const sub = new PIXI.Text('Tap a look to zoom or tap stars to vote', textStyle(short ? 13 : 15, 0xffffff, 0x3a1030, 4));
+    if (sub.width > W - 24) sub.scale.set((W - 24) / sub.width);
     sub.anchor.set(0.5);
     sub.position.set(W / 2, head.y + (short ? 24 : 32));
     this.root.addChild(sub);
@@ -71,15 +72,16 @@ export class VoteUI {
       const rows = Math.ceil(rivals.length / cols);
       const cw = (aw - (cols - 1) * gap) / cols;
       const chh = (ah - (rows - 1) * gap) / rows;
-      const w = Math.min(cw, chh * 0.82, 170);
-      if (!best || w > best.w) best = { cols, rows, w, h: Math.min(chh, w / 0.82) };
+      const w = Math.min(cw, chh * 1.18, 170), h = Math.min(chh, w * 1.9);
+      if (!best || w * h > best.w * best.h) best = { cols, rows, w, h };
     }
-    const { cols, w, h } = best;
+    const { cols, rows, w, h } = best;
+    const margin = (ah - rows * h - (rows - 1) * gap) / 2;
     rivals.forEach((p, i) => {
       const row = Math.floor(i / cols);
       const inRow = Math.min(cols, rivals.length - row * cols);
       const x = W / 2 + ((i % cols) - (inRow - 1) / 2) * (w + gap);
-      const y = top + row * (h + gap) + h / 2;
+      const y = top + margin + row * (h + gap) + h / 2;
       this.root.addChild(this.card(p, x, y, w, h));
     });
     const done = makeButton('Done', { w: 180, h: short ? 48 : 56, color: PALETTE.mint, fontSize: 22, icon: 'check', onTap: () => this.room.doneVoting() });
@@ -103,10 +105,12 @@ export class VoteUI {
     const feetY = -h / 2 + 6 + chH * 0.86;
     const nm = new PIXI.Text(p.name, textStyle(Math.min(16, w * 0.13), 0xffffff, darken(p.color, 0.4), 3));
     nm.anchor.set(0.5);
+    if (nm.width > w - 8) nm.scale.set((w - 8) / nm.width);
     nm.y = h / 2 - h * 0.22;
     c.addChild(nm);
-    const rating = starRating(Math.min(24, (w - 16) / 6), (n) => {
+    const rate = (n) => {
       if (this.room.vote(p.id, n)) {
+        rating.set(n);
         g.clear();
         g.beginFill(0x2a0f3a, 0.75);
         g.drawRoundedRect(-w / 2, -h / 2, w, h, 18);
@@ -115,14 +119,51 @@ export class VoteUI {
         g.drawRoundedRect(-w / 2, -h / 2, w, h, 18);
         floatHearts(x, y - h * 0.2, n);
       }
-    });
+    };
+    const rating = starRating(Math.min(24, (w - 12) / 6, h * 0.145), rate);
     rating.y = h / 2 - h * 0.09;
     if (rated) rating.set(this.room.myVotes[p.id]);
     c.addChild(rating);
+    g.eventMode = 'static';
+    g.cursor = 'pointer';
+    g.on('pointertap', () => this.zoom(p, rate));
     if (!rated) tween(c.scale, { x: 1.03, y: 1.03 }, 600, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
     // the girls are built one per frame in update() (7 at once is a hitch on phones)
     (this.pending || (this.pending = [])).push({ c, p, chH, feetY });
     return c;
+  }
+
+  // The grid stays one-tap. For small screens a tap on the outfit itself
+  // opens a closer look with a thumb-sized set of stars.
+  zoom(p, rate) {
+    const { W, H } = this.scene;
+    const overlay = new PIXI.Container();
+    this.scene.backBtn.visible = false;
+    const close = () => {
+      this.scene.backBtn.visible = true;
+      overlay.destroy({ children: true });
+    };
+    const dim = new PIXI.Graphics();
+    dim.beginFill(0x2a0f3a, 0.96).drawRect(0, 0, W, H).endFill();
+    dim.eventMode = 'static';
+    dim.on('pointertap', close);
+    overlay.addChild(dim);
+    const title = new PIXI.Text(p.isChallenger ? p.name + ' · Saved look' : p.name, textStyle(23, 0xffffff, darken(p.color, 0.45), 4));
+    title.anchor.set(0.5);
+    title.position.set(W / 2, 32);
+    if (title.width > W - 144) title.scale.set((W - 144) / title.width);
+    const size = Math.min(48, (W - 24) / 6);
+    const rating = starRating(size, n => { rate(n); close(); });
+    rating.set(this.room.myVotes[p.id] || 0);
+    rating.position.set(W / 2, H - 42);
+    const chH = Math.min(H - 142, W * 1.45);
+    const ch = gridFigure(p, chH);
+    ch.position.set(W / 2, (H - 26) / 2 + chH * 0.4);
+    const back = iconButton('close', 44, PALETTE.pink, close);
+    back.position.set(32, 32);
+    overlay.addChild(ch, title, rating, back);
+    this.root.addChild(overlay);
+    this.root.addChild(this.timer);
   }
 
   buildNextChar() {

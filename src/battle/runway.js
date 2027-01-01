@@ -1,7 +1,7 @@
 // Style Battle — the runway. Stylists strut toward the camera one by one,
 // strike poses, the crowd reacts, and you rate each rival with 1-5 stars.
 
-import { textStyle, PALETTE } from '../ui.js';
+import { makeButton, textStyle, PALETTE } from '../ui.js';
 import { createCharacter } from '../character.js';
 import { petForCharacter } from '../pets.js';
 import { sparkleBurst, floatText, floatHearts } from '../effects.js';
@@ -36,6 +36,7 @@ export class RunwayUI {
     const short = H < 520;
     this.y0 = portrait ? H * 0.25 : H * (short ? 0.26 : 0.22);
     this.y1 = portrait ? H * 0.77 : H * 0.9;
+    if (portrait && this.room.openBallot) this.y1 = Math.min(this.y1, H - 192);
     this.topHalf = portrait ? W * 0.1 : W * 0.06;
     this.botHalf = portrait ? W * 0.36 : W * 0.2;
     this.charH = portrait ? Math.min(H * 0.42, W * 0.98) : H * (short ? 0.6 : 0.62);
@@ -181,6 +182,15 @@ export class RunwayUI {
     if (portrait) this.ratePanel.position.set(W / 2, H - ph / 2 - 10);
     else this.ratePanel.position.set(W - pw / 2 - 12, H * 0.62);
     r.addChild(this.ratePanel);
+    if (this.room.openBallot) {
+      this.ratePanel.y = Math.min(this.ratePanel.y, H - ph / 2 - 72);
+      const grid = makeButton('Vote grid', {
+        w: Math.min(190, pw), h: 44, fontSize: 18, color: PALETTE.purple, icon: 'star',
+        onTap: () => this.room.openBallot(),
+      });
+      grid.position.set(this.ratePanel.x, this.ratePanel.y + ph / 2 + 36);
+      r.addChild(grid);
+    }
   }
 
   addHead(x, y, size) {
@@ -297,12 +307,15 @@ export class RunwayUI {
       s.y = 22;
       if (s.width > pw - 20) s.scale.set((pw - 20) / s.width);
       c.addChild(s);
-      tween(t.scale, { x: 1.08, y: 1.08 }, 500, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
+      const fit = Math.min(1, (pw - 20) / (t.width * 1.08));
+      t.scale.set(fit);
+      tween(t.scale, { x: 1.08 * fit, y: 1.08 * fit }, 500, { yoyo: true, repeat: -1, ease: Ease.sineInOut });
       return;
     }
     const q = new PIXI.Text(`Rate ${p.name}'s look!`, textStyle(19, 0xffffff, 0x3a1030, 4));
     q.anchor.set(0.5);
     q.y = -32;
+    if (q.width > pw - 16) q.scale.set((pw - 16) / q.width);
     c.addChild(q);
     const size = Math.min(46, (pw - 40) / 6);
     const rating = starRating(size, (n, pts) => this.rate(p, n, pts));
@@ -317,6 +330,7 @@ export class RunwayUI {
     if (!this.room.vote(p.id, n)) return;
     this.rating.lock();
     this.rateQ.text = `You gave ${p.name} ${'★'.repeat(n)}`;
+    if (this.rateQ.width > this.rateW - 16) this.rateQ.width = this.rateW - 16;
     const w = this.walkers.find((x) => x.p === p && !x.exiting);
     const tx = w ? w.ch.x : this.cx, ty = w ? w.ch.y - this.charH * 0.8 : this.y1 - this.charH;
     pts.slice(0, n).forEach((pt, i) => this.flyStar(pt.x, pt.y, tx + rand(-30, 30), ty + rand(-20, 20), i * 70));

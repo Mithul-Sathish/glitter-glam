@@ -42,23 +42,15 @@ export class OnboardingScene {
     if (!params.pick) Object.assign(params, studioChoices(onboard().draft));
   }
 
-  startStyling() {
-    if (!this.alive || this.styling || onboard().done) return;
-    this.styling = true;
-    gameplayStart();
-  }
-
   checkpoint() {
     if (!this.alive || this.leaving) return;
-    this.startStyling();
     checkpointStudio(this.params);
   }
 
   dispose() {
     this.alive = false;
-    if (this.styling) gameplayStop();
     if (this.offRestore) this.offRestore();
-    if (this.running) { this.running = false; gameplayStop(); }
+    this.running = false;
   }
 
   build(W, H) {
@@ -74,15 +66,34 @@ export class OnboardingScene {
       this.root.eventMode = 'none';
       goMenu();
     });
-    if (step === 'runway') { this.resizeMode = 'scale'; this.buildRunway(); }
-    else {
-      // A phone rotation rebuilds the studio with the same scene params.
-      this.tryDress = this.params.tryDress;
-      this.buildStudio();
-      if (step === 'gift') this.showDressPick();
-      else this.showIntro();
+    this.resizeMode = 'scale';
+    if (step === 'runway') {
+      this.buildRunway();
+      this.buildTopBar(step);
+    } else {
+      this.relayout = this.layoutStudio;
+      this.layoutStudio(W, H);
+      // The mirror and rack are already playable. The SDK adapter queues
+      // this until loadingStop. Audio still waits for a real gesture.
+      gameplayStart();
     }
+  }
+
+  // Rotation only replaces the controls. Keep the same SDK session and
+  // draft, including when returning directly to the free outfit rack.
+  layoutStudio(W, H) {
+    if (this.leaving) return false;
+    for (const child of this.root.removeChildren()) child.destroy({ children: true });
+    this.box = null;
+    this.W = W; this.H = H;
+    this.portrait = H > W * 0.95;
+    const step = onboard().step;
+    this.tryDress = this.params.tryDress;
+    this.buildStudio();
+    if (step === 'gift') this.showDressPick();
+    else this.showIntro();
     this.buildTopBar(step);
+    return true;
   }
 
   // ------------------------------ shared bits ------------------------------
@@ -122,6 +133,7 @@ export class OnboardingScene {
     if (!this.alive || this.leaving || this.finaleStarted || onboard().done) return;
     this.leaving = true;
     this.root.eventMode = 'none';
+    gameplayStop();
     if (onboard().step !== 'runway') this.commitLook();
     finishOnboarding(true);
     goMenu();
@@ -198,7 +210,6 @@ export class OnboardingScene {
     this.charLayer.cursor = 'pointer';
     this.charLayer.on('pointertap', () => {
       if (this.leaving) return;
-      this.startStyling();
       this.renderChar(false, this.pose === 'yay' ? 'peace' : 'yay');
       Sfx.sparkle();
       if (!reducedMotion()) floatHearts(x, feetY - h * 0.42, 3);
@@ -540,7 +551,7 @@ export class OnboardingScene {
   wearGift(id) {
     if (!GIFTS.includes(id) || !EXTRAS.includes(this.params.extra) || this.leaving) return;
     this.leaving = true;
-    this.startStyling();
+    gameplayStop();
     this.commitLook();
     ownItem(id, 'onboard');
     ownItem(this.params.extra, 'onboard');

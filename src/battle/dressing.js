@@ -632,7 +632,7 @@ export class DressingUI {
     const tk = this.tokens[playerId];
     if (tk && !tk.destroyed) {
       tk.setReady(true);
-      if (playerId !== this.room.meId) Sfx.tick();
+      if (!this.lockedIn && playerId !== this.room.meId) Sfx.tick();
     }
     this.updateReadyLabel();
   }

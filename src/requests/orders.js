@@ -7,27 +7,35 @@ import { emit } from '../events.js';
 
 export const clients = [
   { id: 'coco', want: 'hhh', hair: 'hair_twin_honey', shoes: 'shoes_flat_pink',
+    event: 'Cupcake shop',
     ask: 'It’s opening day at\nmy cupcake shop!',
     thanks: 'We sold every cupcake!\nI saved one for you.' },
   { id: 'posie', want: 'fffh', hair: 'hair_bun_rose', shoes: 'shoes_flat_lilac',
+    event: 'Flower parade',
     ask: 'Help me dress for\nthe flower parade!',
     thanks: 'A butterfly landed on me\nand rode the whole way!' },
   { id: 'nova', want: 'sssg', hair: 'hair_curls_lav', shoes: 'shoes_boot_white',
+    event: 'Star party',
     ask: 'I’m hosting a rooftop\nstargazing party!',
     thanks: 'We saw a shooting star!\nI wished for a telescope.' },
   { id: 'aria', want: 'hhggf', hair: 'hair_bun_platinum', shoes: 'shoes_flat_lilac',
+    event: 'Ballet solo',
     ask: 'My first solo! Can I\ntry a ballet look?',
     thanks: 'I did my big spin! I could\nhear you cheering.' },
   { id: 'luna', want: 'ssggh', hair: 'hair_pony_ruby', shoes: 'shoes_heel_glass',
+    event: 'School play',
     ask: 'I play the moon in\nour school play!',
     thanks: 'My little brother thought\nI lit up the whole sky!' },
   { id: 'stella', want: 'hhhssg', hair: 'hair_bob_berry', shoes: 'shoes_boot_star',
+    event: 'Park concert',
     ask: 'It’s my band’s first\nshow in the park!',
     thanks: 'The whole park sang along!\nEven the ducks joined in.' },
   { id: 'jade', want: 'gggffh', hair: 'hair_long_mermaid', shoes: 'shoes_heel_gold',
+    event: 'Art gallery',
     ask: 'My sea glass art is\nin a gallery today!',
     thanks: 'Everyone loved my mosaic.\nCan we make one together?' },
   { id: 'mimi', want: 'hhffss', hair: 'hair_twin_candy', shoes: 'shoes_sneaker_gum',
+    event: 'Surprise party',
     ask: 'A surprise party for\nmy best friend!',
     thanks: 'Surprise! The party is for YOU!\nLove, the Glam Squad' },
 ];
@@ -59,7 +67,7 @@ export function matches(client, picks) {
   });
 }
 
-const solved = (client, picks) => Array.isArray(picks) && picks.length === categories.length
+export const solved = (client, picks) => Array.isArray(picks) && picks.length === categories.length
   && categories.every((cat, row) => typeof picks[row] === 'string' && byId[picks[row]]?.cat === cat && tags[picks[row]])
   && matches(client, picks).every(Boolean);
 
@@ -90,6 +98,14 @@ export function hint(client, rows, picks) {
   return best.find((id, i) => picks[i] !== id);
 }
 
+// After solving a rack, try the most different look that still fits.
+// Prefer a new dress if two alternatives change the same number of pieces.
+export function remix(client, rows, picks) {
+  if (!solved(client, picks)) return null;
+  const difference = win => 2 * win.filter((id, i) => picks[i] !== id).length + (win[0] !== picks[0] ? 1 : 0);
+  return solutions(client, rows).sort((a, b) => difference(b) - difference(a))[0];
+}
+
 const book = () => ext('styleRequests', {});
 export function portrait(client) {
   const picks = book()[client.id];
@@ -97,6 +113,16 @@ export function portrait(client) {
 }
 export const count = () => clients.filter(portrait).length;
 export const nextClient = () => clients.findIndex(client => !portrait(client));
+
+// Offer two stories at a time. An unfinished card the player browsed to
+// always gets its own button, even if it is later in the album.
+export function nextRequests(album) {
+  const choices = clients[album] && !portrait(clients[album]) ? [album] : [];
+  for (let i = 0; i < clients.length && choices.length < 2; i++) {
+    if (i !== album && !portrait(clients[i])) choices.push(i);
+  }
+  return choices;
+}
 
 export function deliver(client, picks) {
   if (!clients.includes(client) || !solved(client, picks)) return null;

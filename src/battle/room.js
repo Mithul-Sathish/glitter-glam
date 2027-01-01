@@ -26,7 +26,7 @@
 //
 // ---------------------------------------------------------------- methods
 //   room.on(evt, fn) -> unsubscribe fn
-//   room.start()               begin (lobby fills, then the theme is drawn)
+//   room.start()               begin (local: pass {previewed: true} after showing room.preview)
 //   room.update(ms)            call every frame; local rooms use it as their
 //                              clock (so a hidden tab pauses the match)
 //   room.timeLeft()            ms left in the current phase / current walk
@@ -34,6 +34,7 @@
 //   room.submitLook(avatar)    lock in my look (ready)
 //   room.vote(playerId, stars) rate a rival 1..5 (runway or vote phase, never yourself)
 //   room.doneVoting()          I've finished rating — speed up the vote phase
+//   room.openBallot()          local only: switch from runway to voting on all looks
 //   room.leave()               quit; the room closes and emits 'closed'
 //
 // ---------------------------------------------------------------- events
@@ -164,6 +165,11 @@ class LocalRoom extends Emitter {
       this.bots.splice(2 + Math.floor(Math.random() * 3), 0, this.challenger);
     }
     this.joinQueue = [me, ...this.bots];
+    // Local matches can show the brief before the timer starts, without
+    // simulating matchmaking. Challenge links always keep their own theme.
+    const avoid = new Set(opts.recentThemes || []);
+    const pool = THEMES.filter((t) => !avoid.has(t.id));
+    this.preview = THEMES.find((t) => t.id === opts.themeId) || pool[Math.floor(Math.random() * pool.length)] || THEMES[0];
   }
 
   // ------------------------------------------------------------ clock
@@ -192,9 +198,16 @@ class LocalRoom extends Emitter {
   }
 
   // ------------------------------------------------------------ lobby
-  start() {
-    if (this.started) return;
+  start({ previewed = false } = {}) {
+    if (this.started || this.phase === 'closed') return;
     this.started = true;
+    if (previewed) {
+      this.revealMs = 0;
+      this.players = this.joinQueue.slice();
+      for (const player of this.players) this.emit('join', { player });
+      this.drawTheme();
+      return;
+    }
     this.joinQueue.forEach((p, i) => this.at(i === 0 ? 0 : 250 + i * this.T.joinMs, () => {
       this.players.push(p);
       this.emit('join', { player: p });
@@ -203,9 +216,7 @@ class LocalRoom extends Emitter {
   }
 
   drawTheme() {
-    const avoid = new Set(this.opts.recentThemes || []);
-    const pool = THEMES.filter((t) => !avoid.has(t.id));
-    this.theme = (this.opts.themeId && THEMES.find((t) => t.id === this.opts.themeId)) || pool[Math.floor(Math.random() * pool.length)] || THEMES[0];
+    this.theme = this.preview;
     this.rack = battleRack(this.theme, this.opts.owned || [], this.lv);
     this.myPool = ITEMS.filter((it) => (this.opts.owned || []).includes(it.id) || this.rack.includes(it.id));
     this.planBots();
@@ -267,13 +278,12 @@ class LocalRoom extends Emitter {
     const me = this.players.find((p) => p.isMe);
     if (me.ready) return;
     this.draft = structuredClone(avatar);
-    this.draftSubmitted = true;
     me.ready = true;
     this.emit('ready', { playerId: me.id, count: this.players.filter((p) => p.ready).length });
-    // the rest of the squad hurries up, then the show starts
-    let k = 0;
-    for (const b of this.bots) if (!b.ready) this.at(250 + 220 * k++, () => this.botReady(b));
-    this.endsAt = Math.min(this.endsAt, this.t + 600 + 220 * k + 700);
+    // Computer looks are already planned. Leave just enough time for the
+    // lock-in animation, without waiting for each stylist in turn.
+    for (const b of this.bots) this.botReady(b);
+    this.endsAt = Math.min(this.endsAt, this.t + 600);
   }
 
   endDress() {
@@ -284,11 +294,9 @@ class LocalRoom extends Emitter {
     for (const b of this.bots) { b.ready = true; b.avatar = { ...b.avatar, eq: b.finalEq }; }
     // scores are fixed now
     for (const p of this.players) p.score = themeScore(p.avatar.eq, this.theme, p.avatar.look).score;
-    // runway order: shuffled, with me somewhere in the middle for drama
+    // Open with the player's finished look, even on a quick round.
     const others = this.bots.map((b) => b.id).sort(() => Math.random() - 0.5);
-    const myIdx = 2 + Math.floor(Math.random() * 4);
-    others.splice(myIdx, 0, me.id);
-    this.order = others;
+    this.order = [me.id, ...others];
     this.walkIdx = -1;
     this.phase = 'runway';
     this.emit('phase', { phase: 'runway', endsIn: this.order.length * this.T.walkMs });
@@ -298,16 +306,22 @@ class LocalRoom extends Emitter {
   // ------------------------------------------------------------ runway
   nextWalk() {
     this.walkIdx++;
-    if (this.walkIdx >= this.order.length) {
-      this.walker = null;
-      const unrated = this.bots.filter((b) => !this.myVotes[b.id]).length;
-      this.setPhase('vote', unrated ? this.T.voteMs : this.T.tallyMs);
-      return;
-    }
+    if (this.walkIdx >= this.order.length) return this.openBallot();
     this.walker = this.order[this.walkIdx];
     this.walkStartedAt = this.t;
     this.endsAt = this.t + this.T.walkMs;
     this.emit('walk', { playerId: this.walker, index: this.walkIdx, endsIn: this.T.walkMs });
+  }
+
+  openBallot() {
+    if (this.phase !== 'runway') return;
+    this.walker = null;
+    const unrated = this.bots.some((b) => !this.myVotes[b.id]);
+    // Give the player time to inspect looks they skipped, up to another
+    // ballot's worth. Done still goes straight to the tally.
+    const skipped = Math.max(0, this.order.length - this.walkIdx - 1);
+    const extra = Math.min(this.T.voteMs, skipped * this.T.walkMs);
+    this.setPhase('vote', unrated ? this.T.voteMs + extra : this.T.tallyMs);
   }
 
   vote(playerId, stars) {
@@ -321,9 +335,7 @@ class LocalRoom extends Emitter {
     this.emit('voted', { from: this.meId, to: playerId, stars: this.myVotes[playerId] });
     if (this.phase === 'runway' && playerId === this.walker) {
       // Even an instant tap should let the stylist reach the front and pose.
-      // The first walk waits for the dressing screen to fade (see onPhase).
-      const transition = this.walkIdx === 0 ? (this.draftSubmitted ? 200 : 900) : 0;
-      const firstPose = this.walkStartedAt + transition + 2400;
+      const firstPose = this.walkStartedAt + 2400;
       this.endsAt = Math.min(this.endsAt, Math.max(firstPose, this.t + this.T.walkAfterVoteMs));
     }
     if (this.phase === 'vote' && this.bots.every((b) => this.myVotes[b.id])) this.doneVoting();

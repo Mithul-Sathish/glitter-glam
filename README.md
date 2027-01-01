@@ -48,14 +48,17 @@ mode cards underneath (`src/scenes/menu.js`):
   45-69), then longer goals (saving up, next level, theme crowns, mythics).
   Tapping it goes straight there. After a first runway, the banner offers
   Coco's opening-day request until the player visits or ends the session.
+  After styling a client, the next trip Home highlights an unfinished
+  request by name and occasion, with the current card count.
 - **Popups on arrival** (`registerMenuPopup`): at most one per visit, with the daily
   greeting first and other notices in priority order (boutique earnings, league
-  results, last season's leftovers, the new season, "X overtook you!",
-  feature intros, new pets, the capsule machine's weekly set); the rest wait
-  for the next visit. Toasts wait while a popup is open. Nothing pops over the
-  first-session guide. Toasts can be tapped (to open the pass or league) only
-  on the home screen and the game hub; everywhere else taps go straight
-  through them to the buttons underneath.
+  results, last season's leftovers, "X overtook you!", earned pets and
+  the capsule machine's new weekly set). Pass and Pets wait for a tap
+  before showing their introductions. The free capsule opens directly
+  from its button. Home uses a single short reward notice above the activity
+  cards. On very small screens without space for that notice, the rail
+  badges still show available rewards. Toasts can open the pass or league on
+  Home and the game hub. Elsewhere taps go through to the controls beneath.
 - **Cover Star** (COVERS camera button) lets you borrow studio looks for
   six illustrated magazine issues. Pick a dress, hairstyle and accessory,
   then tap the cover to switch poses. Saving an issue for the first time
@@ -120,11 +123,9 @@ The big card on the home screen. You against 7 **Glam Squad** stylists:
 recurring in-game characters with their own names, faces and signature looks,
 always marked with a "GLAM SQUAD" ribbon. They are not real players.
 
-1. **Lobby**: the squad walks into 8 booths, then a slot-machine reel spins
-   and lands on the **theme** (27 of them: Royal Ball, Beach Day, Pop Star,
-   Winter Wonderland, Y2K, Fairy Garden, Gothic Night, Candy Land, Mermaid
-   Lagoon, Red Carpet, Cottagecore, Galaxy Dreams, Unicorn Dreams...) with a
-   "Think: ..." hint and a 3-2-1.
+1. **Theme preview.** Local battles show the theme and styling hint up
+   front. Take as long as you like to read them. **Let's battle!** opens
+   the rack and starts the clock.
 2. **Dressing** (75 s, 90 s on your first battle): your own wardrobe plus a
    **battle rack** of free on-theme loaners (marked LOAN), so brand-new
    players can compete. **Remix** keeps your dress and tries up to three
@@ -133,10 +134,10 @@ always marked with a "GLAM SQUAD" ribbon. They are not real players.
    categories keep their scroll positions. A live THEME MATCH meter fills star by star, a
    stylist HINT wand (2-3 per battle) points at your best upgrade, and the
    last 10 seconds tick red. Tap READY to lock in early.
-3. **Runway**: everyone walks toward the camera, poses and twirls; the crowd
-   claps, cheers and flashes cameras harder for better looks. **Rate each
-   rival 1-5 stars** while she walks. Then a final-votes grid covers anyone
-   you missed.
+3. **Runway.** Your look walks first. Rate rivals as they walk or tap
+   **Vote grid** to see the remaining looks together. Tap a portrait to
+   inspect the outfit and give 1–5 stars. Earlier votes count either way.
+   **Done** ends voting even if you leave some looks unrated.
 4. **Results**: drumroll, podium for the top 3, your place and stars, coins
    for your place + theme match + "judge's eye" (voting like the crowd) + win
    streak + first win of the day, a ×2 rewarded video on CrazyGames only,
@@ -231,7 +232,7 @@ Everything is free: nothing in it is sold for money.
   and 3 daily quests (new at local midnight). Finished quests you forget to
   claim are paid when they reset.
 - **Season end**: rewards reached but not claimed stay claimable for 3 days
-  (a home-screen popup offers Claim all), then the next season's reveal popup.
+  (a home-screen popup offers Claim all). Open Pass to see the season reveal.
 - Events: `pass:xp`, `pass:tier`, `pass:claim`, `pass:quest`, `pass:gold`,
   `pass:title`. API: `addXp(n, reason)`, `passSummary()`, `equippedTitle()`.
   `toast(text, { icon, color, sub, bar, onTap })` in `src/toast.js` is a
@@ -279,11 +280,19 @@ of 20 for **Glam Points (GP)**.
 **Style Requests** lets you dress eight Glam Squad stylists for events
 like a cupcake shop opening or a rooftop stargazing party. Match the picture
 tags on a dress, hair accessory and bag to the customer's wishes. Each rack
-has multiple solutions, free hints and no timer. Borrowed pieces stay in the
-Boutique. The first successful look for each customer earns 35 coins and a
-thank-you card with the outfit you chose. Complete the album to earn the
+has multiple solutions, free hints and no timer. Missing tags stay visible.
+Once the look fits, compare it with another solution using **Remix** and
+**Undo**. The first successful look for each customer earns 35 coins and a
+thank-you card with the outfit you chose. Choose between two upcoming events
+when at least two customers are waiting. Complete the album to earn the
 wearable Heart Halo, or 100 bonus coins if you own it. You can restyle any
 card for free. The plug-in and puzzles live in `src/requests/`.
+
+**Duo photo** on an earned card lets you pose together, try matching
+outfits and pick one of six backdrops. **Snap photo** saves one picture per
+client as outfit and pose choices. The game draws it again when you return.
+Retaking only replaces the previous picture when you confirm. No camera,
+upload or wardrobe changes are involved. Loan pieces stay in the Boutique.
 
 **My Boutique** (shop button on the home screen, `src/boutique.js` logic,
 `src/scenes/boutique.js` scene): a storefront with a chasing-bulb sign,
@@ -314,9 +323,10 @@ Pet Parlor): kitten, puppy, bunny, fox, penguin, panda, unicorn and baby
 dragon, all drawn procedurally (idle bob, blinking, tail wag, happy hop,
 sad face with a tear when neglected).
 
-- **Getting them**: a free starter (kitten, puppy or bunny) offered after the
-  first round; the Pet Shop for coins (500-1800); milestones (panda: 7-day
-  daily streak, unicorn: Level 6); Glam Capsules: every capsule has a 6%
+- **Getting them**: open Pets for a free starter (kitten, puppy or bunny).
+  **Maybe later** keeps those choices free in the Pet Parlor. Other sources
+  include the Pet Shop for coins (500-1800) and milestones (panda at a 7-day
+  daily streak, unicorn at Level 6). Every Glam Capsule has a 6%
   bonus chance (Royal 12%) to hatch a pet you don't have yet, and the baby
   dragon only hatches there (the odds are shown in the parlor).
 - **Daily care**: happiness drops 20 a day. Feed once a day (a treat flies
@@ -550,7 +560,8 @@ against a local SDK mock.
 ## The first minute (new players)
 
 New players enter the studio directly. **Skip** is available throughout
-styling and the playable part of the runway.
+styling and the playable part of the runway. On CrazyGames the studio
+reports gameplay as soon as the controls are ready and loading ends.
 
 1. **The mirror.** Choose a skin tone and hair, tap the model for a pose, or
    try a complete look with **Mix it!**. Mixing keeps the chosen skin tone,
@@ -570,8 +581,9 @@ styling and the playable part of the runway.
    `registerDebutAction`.
 
 The first trip Home stays free of automatic popups, including after a
-request. Daily gifts are still available manually. Normal popups resume
-after a completed activity and that first visit, or on a new session.
+request. Daily gifts are available through **Daily** throughout that session.
+The automatic greeting waits for a later session or another day. Other
+notices resume after a completed activity and that first visit, or on reload.
 Returning players with progress bypass the studio. Older saves waiting for
 a first purchase keep their existing rewards and go straight Home.
 
@@ -579,7 +591,7 @@ a first purchase keep their existing rewards and go straight Home.
 
 - `src/plugins.js` imports every feature module once (one line each).
 - `src/features.js`: `registerSideButton`, `registerMenuPopup`,
-  `registerFeatureInit`, `registerPopupHold`, `registerDebutAction`.
+  `registerFeatureInit`, `registerPopupHold`, `registerDebutAction`, `registerRequestPhoto`.
 - `src/goals.js`: `registerGoal({ id, check() })` returns
   `{ score, title, sub, icon, color, progress, go(scene) }` for the home
   screen's next-goal banner (urgency bands are documented in the file).

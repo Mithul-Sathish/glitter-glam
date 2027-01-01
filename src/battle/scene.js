@@ -43,7 +43,6 @@ export class StyleBattleScene {
     this.layer = new PIXI.Container();
     this.top = new PIXI.Container();
     r.addChild(this.bgLayer, this.layer, this.top);
-    this.setBackdrop(null, false);
 
     // leave button (always top-left)
     this.backBtn = iconButton('back', 44, PALETTE.pink, () => this.askLeave());
@@ -79,12 +78,16 @@ export class StyleBattleScene {
       room.on('mode', (e) => this.onMode(e)),
     );
 
-    this.lobby = new Lobby(this);
-    this.ui = this.lobby;
-    this.layer.addChild(this.lobby.root);
+    this.setBackdrop(room.preview || null, false);
+    if (room.preview) {
+      this.showBrief(room.preview, st.played === 0);
+    } else {
+      this.lobby = new Lobby(this);
+      this.ui = this.lobby;
+      this.layer.addChild(this.lobby.root);
+      delay(450, () => { if (this.alive) room.start(); });
+    }
     gameplayStart();
-    if (st.played === 0) this.showHowTo(() => room.start());
-    else delay(450, () => { if (this.alive) room.start(); });
     emit('battle:start', { room });
   }
 
@@ -107,6 +110,7 @@ export class StyleBattleScene {
       old.alive = false;
       if (old.dispose) old.dispose();
       const oldRoot = old.root;
+      oldRoot.eventMode = 'none';
       tween(oldRoot, { alpha: 0 }, 260, { onDone: () => !oldRoot.destroyed && oldRoot.destroy({ children: true }) });
     }
     this.ui = ui;
@@ -136,7 +140,7 @@ export class StyleBattleScene {
       this.lobby = null;
       this.setUI(new DressingUI(this));
       Sfx.go();
-      stamp(this.top, this.W / 2, this.H * 0.42, 'DRESS UP!', { size: 52, hold: 650 });
+      if (!this.room.preview) stamp(this.top, this.W / 2, this.H * 0.42, 'DRESS UP!', { size: 52, hold: 650 });
     } else if (phase === 'runway') {
       const wasReady = this.ui && this.ui.lockedIn;
       if (!wasReady && this.ui instanceof DressingUI) {
@@ -158,66 +162,49 @@ export class StyleBattleScene {
 
   clearTop() { this.top.removeChildren().forEach((c) => c.destroy({ children: true })); }
 
-  // ------------------------------------------------------------ first-time guide
-  showHowTo(onGo) {
-    const { W, H } = this;
-    const ov = new PIXI.Container();
-    const dim = new PIXI.Graphics();
-    dim.beginFill(0x20081c, 0.55);
-    dim.drawRect(0, 0, W, H);
-    dim.endFill();
-    dim.eventMode = 'static';
-    ov.addChild(dim);
-    const pw = Math.min(420, W - 24), ph = 410; // (tall enough that the note clears the last step)
+  // Local play starts with the actual brief. Take as long as you like to
+  // read it, then go straight to the rack with the full dressing time.
+  showBrief(theme, first) {
+    const { W, H, room } = this;
+    const pw = Math.min(420, W - 24), ph = first ? 402 : 314;
     const box = new PIXI.Container();
     box.position.set(W / 2, H / 2);
-    box.scale.set(Math.min(1, (H - 20) / ph));
-    ov.addChild(box);
+    const scale = Math.min(1, (H - 24) / ph);
+    box.scale.set(scale * 0.85);
+    tween(box.scale, { x: scale, y: scale }, 340, { ease: Ease.backOut });
+    this.top.addChild(box);
     box.addChild(makePanel(pw, ph, { border: PALETTE.gold }));
-    const title = new PIXI.Text('How Style Battle works', textStyle(26, PALETTE.pink, 0xffffff, 0));
-    title.anchor.set(0.5);
-    title.y = -ph / 2 + 40;
-    if (title.width > pw - 30) title.scale.set((pw - 30) / title.width);
-    box.addChild(title);
-    const steps = [
-      ['sparkle', 'A surprise THEME is revealed'],
-      ['dress', 'Dress to match it before time runs out'],
-      ['crown', 'Strut the runway, one by one'],
-      ['star', 'Rate every rival 1 to 5 stars'],
-      ['trophy', 'Most stars wins the crown!'],
-    ];
-    steps.forEach(([ic, txt], i) => {
-      const y = -ph / 2 + 92 + i * 46;
-      const badge = new PIXI.Graphics();
-      badge.beginFill([PALETTE.pink, PALETTE.purple, PALETTE.gold, PALETTE.blue, PALETTE.mint][i]);
-      badge.drawCircle(0, 0, 19);
-      badge.endFill();
-      badge.position.set(-pw / 2 + 44, y);
-      box.addChild(badge);
-      const icon = makeIcon(ic, 22, 0xffffff);
-      icon.position.set(-pw / 2 + 44, y);
-      box.addChild(icon);
-      const t = new PIXI.Text(txt, { ...textStyle(17, PALETTE.text, 0xffffff, 0), fontWeight: '800', align: 'left' });
-      t.anchor.set(0, 0.5);
-      t.position.set(-pw / 2 + 74, y);
-      if (t.width > pw - 104) t.scale.set((pw - 104) / t.width);
+    const label = (text, y, size, color = PALETTE.text) => {
+      const t = new PIXI.Text(text, textStyle(size, color, 0xffffff, 0));
+      t.anchor.set(0.5);
+      t.y = y - ph / 2;
+      if (t.width > pw - 40) t.scale.set((pw - 40) / t.width);
       box.addChild(t);
-    });
-    const note = new PIXI.Text('Your rivals are the Glam Squad — in-game stylists.', { ...textStyle(12, 0xa87aa0, 0xffffff, 0), fontWeight: '700' });
-    note.anchor.set(0.5);
-    note.y = ph / 2 - 88;
-    if (note.width > pw - 30) note.scale.set((pw - 30) / note.width);
-    box.addChild(note);
+    };
+    label('STYLE BATTLE', 34, 24, PALETTE.pinkDark);
+    const pill = themePill(theme, 26, pw - 44);
+    pill.y = 89 - ph / 2;
+    box.addChild(pill);
+    label(theme.hint, 141, 17, PALETTE.purple);
+    if (first) {
+      label('90 seconds to match the theme', 191, 18);
+      label('Borrow pieces free for this round!', 218, 16);
+      label('Walk first, then give stars to your favourites.', 255, 16);
+    } else {
+      const crowns = themeCrowns();
+      label(`75 seconds   ·   Theme crowns ${crowns.won}/${crowns.total}`, 185, 16);
+    }
+    const ch = room.challenger;
+    label(ch ? `Vs ${ch.name}’s saved look + 6 computer stylists` : 'Vs the Glam Squad · 7 computer stylists', ph - 104, 15, PALETTE.purple);
     const go = makeButton("Let's battle!", {
-      w: 240, h: 60, color: PALETTE.gold, fontSize: 24,
-      onTap: () => tween(ov, { alpha: 0 }, 220, { onDone: () => { ov.destroy({ children: true }); if (this.alive) onGo(); } }),
+      w: 240, h: 58, color: PALETTE.gold, fontSize: 24,
+      onTap: () => {
+        box.eventMode = 'none';
+        room.start({ previewed: true });
+      },
     });
-    go.y = ph / 2 - 46;
+    go.y = ph / 2 - 56;
     box.addChild(go);
-    const s0 = box.scale.x;
-    box.scale.set(s0 * 0.7);
-    tween(box.scale, { x: s0, y: s0 }, 380, { ease: Ease.backOut });
-    this.top.addChild(ov);
   }
 
   // ------------------------------------------------------------ leaving
@@ -274,6 +261,7 @@ export class StyleBattleScene {
   revealTheme({ theme, revealMs }) {
     if (!this.alive) return;
     const { W, H } = this;
+    if (revealMs === 0) { this.theme = theme; return; }
     if (this.lobby) this.lobby.setStatus('Drawing the theme…');
     const ov = new PIXI.Container();
     const dim = new PIXI.Graphics();

@@ -44,23 +44,26 @@ function ensureLayer() {
   return layer;
 }
 
-function build(text, o) {
+function build(text, o, slot) {
   const color = o.color ?? PALETTE.purple;
   const c = new PIXI.Container();
-  const maxW = Math.min(420, G.W - 24);
-  const title = new PIXI.Text(text, textStyle(17, 0xffffff, darken(color, 0.4), 4));
+  const maxW = Math.min(420, slot?.w ?? G.W - 24);
+  const compact = slot && maxW < 240;
+  const style = textStyle(compact ? 14 : 17, 0xffffff, darken(color, 0.4), compact ? 2 : 4);
+  if (compact) Object.assign(style, { wordWrap: true, wordWrapWidth: maxW - 26, lineHeight: 16 });
+  const title = new PIXI.Text(text, style);
   title.anchor.set(0, 0.5);
   let sub = null;
-  if (o.sub) {
+  if (o.sub && !slot) {
     sub = new PIXI.Text(o.sub, { ...textStyle(12, lighten(color, 0.75), darken(color, 0.45), 3), fontWeight: '800' });
     sub.anchor.set(0, 0.5);
   }
   const iconR = 17;
-  const textX = 14 + iconR * 2 + 8;
-  const room = maxW - textX - 16;
-  if (title.width > room) title.scale.set(room / title.width);
+  const textX = compact ? 12 : 14 + iconR * 2 + 8;
+  const room = maxW - textX - (compact ? 12 : 16);
+  title.scale.set(Math.min(1, room / title.width, compact ? 36 / title.height : 1));
   if (sub && sub.width > room) sub.scale.set(room / sub.width);
-  const hasBar = !!o.bar;
+  const hasBar = !!o.bar && !slot;
   const h = 44 + (sub ? 14 : 0) + (hasBar ? 10 : 0);
   const w = Math.min(maxW, Math.max(200, textX + Math.max(title.width, sub ? sub.width : 0, hasBar ? 150 : 0) + 18));
 
@@ -80,20 +83,23 @@ function build(text, o) {
   c.addChild(g);
 
   // icon in a white bubble
-  const bub = new PIXI.Graphics();
-  bub.beginFill(0xffffff, 0.95);
-  bub.drawCircle(0, 0, iconR);
-  bub.endFill();
-  bub.position.set(-w / 2 + 14 + iconR, h / 2);
-  c.addChild(bub);
-  const ic = makeIcon(o.icon || 'star', iconR * 1.3);
-  ic.position.copyFrom(bub.position);
-  c.addChild(ic);
-  tween(ic.scale, { x: 1.25, y: 1.25 }, 260, { ease: Ease.sineInOut, yoyo: true, delay: 200 });
+  if (!compact) {
+    const bub = new PIXI.Graphics();
+    bub.beginFill(0xffffff, 0.95);
+    bub.drawCircle(0, 0, iconR);
+    bub.endFill();
+    bub.position.set(-w / 2 + 14 + iconR, h / 2);
+    c.addChild(bub);
+    const ic = makeIcon(o.icon || 'star', iconR * 1.3);
+    ic.position.copyFrom(bub.position);
+    c.addChild(ic);
+    tween(ic.scale, { x: 1.25, y: 1.25 }, 260, { ease: Ease.sineInOut, yoyo: true, delay: 200 });
+  }
 
   const tx = -w / 2 + textX;
   let y = sub || hasBar ? 15 : h / 2;
   title.position.set(tx, y);
+  if (compact) { title.anchor.x = 0.5; title.x = 0; }
   c.addChild(title);
   if (sub) { y += 18; sub.position.set(tx, y); c.addChild(sub); }
   if (hasBar) {
@@ -138,10 +144,32 @@ function setTappable(c) {
   c.eventMode = on ? 'static' : 'none';
   c.cursor = on ? 'pointer' : 'default';
 }
-try { on('scene:mounted', () => { for (const t of visible) if (!t.destroyed) setTappable(t); }); } catch (e) { /* ignore */ }
+// Results can release several notices during a scene cut. A stack that was
+// safe above a podium must never become a wall of buttons over Home.
+on('scene:mounted', ({ scene }) => {
+  if (scene?.toastSlot) {
+    let latest;
+    for (const t of visible.splice(0)) {
+      if (!t.leaving) latest = t.notice;
+      clearTimeout(t.timer);
+      killTweensOf(t);
+      killTweensOf(t.position);
+      killTweensOf(t.scale);
+      t.destroy({ children: true });
+    }
+    // Show just the latest update from a burst. Its reward and the other
+    // updates remain in the relevant panels and badges. Don't replay SFX.
+    if (latest && !queue.length) queue.push(latest);
+    pump();
+  } else {
+    for (const t of visible) if (!t.destroyed) setTappable(t);
+    relayoutToasts();
+    layout();
+  }
+});
 
 function layout() {
-  let y = TOP;
+  let y = G.scene?.toastSlot?.y ?? TOP;
   for (const t of visible) {
     killTweensOf(t.position);
     tween(t.position, { y }, 220, { ease: Ease.quadOut });
@@ -159,6 +187,8 @@ function dismiss(t) {
       const i = visible.indexOf(t);
       if (i >= 0) visible.splice(i, 1);
       if (!t.destroyed) t.destroy({ children: true });
+      const title = G.scene?.toastSlot?.title;
+      if (title && !title.destroyed && !visible.length) title.visible = true;
       layout();
       pump();
     },
@@ -167,21 +197,30 @@ function dismiss(t) {
 }
 
 function pump() {
-  while (!held && visible.length < MAX_VISIBLE && queue.length) {
+  const slot = G.scene?.toastSlot;
+  if (slot && !held) {
+    // Extremely short layouts have no safe label space. The rail badges
+    // are still available, and a stale queue won't follow into the game.
+    if (slot.w < 144) { queue.length = 0; return; }
+    if (queue.length > 1) queue.splice(0, queue.length - 1);
+  }
+  while (!held && visible.length < (slot ? 1 : MAX_VISIBLE) && queue.length) {
     const { text, o } = queue.shift();
     if (!G.app) return;
     const lay = ensureLayer();
-    const t = build(text, o);
-    let y = TOP;
+    const t = build(text, o, slot);
+    if (slot?.title) slot.title.visible = false;
+    t.notice = { text, o: { ...o, sfx: null } };
+    let y = slot?.y ?? TOP;
     for (const v of visible) y += v.toastH + GAP;
-    t.position.set(G.W / 2, y - 30);
+    t.position.set(slot?.x ?? G.W / 2, slot ? y : y - 30);
     t.alpha = 0;
     t.scale.set(0.85);
     lay.addChild(t);
     visible.push(t);
     tween(t, { alpha: 1 }, 180);
     tween(t.position, { y }, 320, { ease: Ease.backOut });
-    tween(t.scale, { x: 1, y: 1 }, 320, { ease: Ease.backOut });
+    tween(t.scale, { x: 1, y: 1 }, 320, { ease: slot ? Ease.quadOut : Ease.backOut });
     if (o.sfx && Sfx[o.sfx]) { try { Sfx[o.sfx](); } catch (e) { /* audio not ready */ } }
     t.timer = setTimeout(() => dismiss(t), o.dur || 2400);
   }
@@ -212,7 +251,7 @@ export function holdToasts(on, maxMs = 20000) {
 
 /** Recentre visible toasts (call after a resize; harmless any time). */
 export function relayoutToasts() {
-  for (const t of visible) t.x = G.W / 2;
+  for (const t of visible) t.x = G.scene?.toastSlot?.x ?? G.W / 2;
 }
 
 try { window.addEventListener('resize', () => setTimeout(relayoutToasts, 200)); } catch (e) { /* non-browser */ }
