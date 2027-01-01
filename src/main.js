@@ -86,14 +86,16 @@ const portalBoot = portalInit(); // loads the CrazyGames SDK on CrazyGames only
 let current = null;
 let switching = false;
 
-function mount(SceneClass, params) {
+function mount(SceneClass, params, { resizing = false } = {}) {
   // A late cloud restore can finish the tutorial during the curtain cut.
   if (SceneClass === OnboardingScene && save.onboard?.done) {
     SceneClass = MenuScene;
     params = {};
   }
   if (current) {
-    gameplayStop(); // leaving a round mid-way still ends the portal's gameplay session
+    // A rebuild on rotation is still the same activity. Real navigation,
+    // including a replay of the same mode, ends the previous session.
+    if (!resizing || current.constructor !== SceneClass) gameplayStop();
     if (current.dispose) current.dispose();
     current.root.destroy({ children: true });
     clearEffects();
@@ -230,7 +232,7 @@ function onResize() {
       // Rebuild layout from scratch (menus and other stateless-ish scenes).
       const SceneClass = current.constructor;
       const params = current.params || {};
-      mount(SceneClass, params);
+      mount(SceneClass, params, { resizing: true });
     }
   }, 150);
 }

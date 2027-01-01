@@ -11,7 +11,7 @@
 //   portalInit()               load + SDK.init(); resolves true when the SDK is ready
 //   portalReady()              true once SDK.init() finished
 //   loadingStart/loadingStop   around boot
-//   gameplayStart/gameplayStop around a round
+//   gameplayStart/gameplayStop around a round or a creative play session
 //   happytime()                a celebration moment
 //   canShowRewarded()          true when an optional rewarded video can be offered
 //   rewardedAd() -> Promise<boolean>   true only when the video was watched to the end
@@ -127,9 +127,9 @@ export function loadingStop() {
   syncGameplay();
 }
 
-// Start/stop are paired and idempotent (CrazyGames QA checks this): a second
-// start without a stop is ignored, and main.js stops any running session when
-// the scene changes (e.g. the player quits a round with the close button).
+// Scene activity drives these events. A focus change, a resize or a data
+// write is not a break in play. main.js ends play on navigation, and a
+// second start without a stop is ignored (e.g. rebuilding the same editor).
 let inGameplay = false, reportedPlay = false;
 
 // A saved runway can start during the initial scene build. Wait for the
@@ -140,7 +140,7 @@ function syncGameplay() {
   call(inGameplay ? 'game.gameplayStart' : 'game.gameplayStop');
 }
 
-/** A play session (minigame round / fashion show) begins. */
+/** The player can play or resume, including free dressing. */
 export function gameplayStart() { inGameplay = true; syncGameplay(); }
 
 /** The play session ended (results screen, back to menus). */

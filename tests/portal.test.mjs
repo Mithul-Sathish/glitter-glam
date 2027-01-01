@@ -1,5 +1,6 @@
 // Run in an isolated Node test process. No network or portal credentials needed.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 const calls = [];
@@ -74,6 +75,35 @@ test('resuming straight into a runway reports play only after loading finishes',
   portal.loadingStop();
   portal.gameplayStop();
   assert.deepEqual(calls.slice(from), ['loading', 'loaded', 'start', 'stop']);
+});
+
+test('only closing a live Wardrobe panel resumes dressing', async (t) => {
+  globalThis.PIXI = { Container: class {} };
+  const { G } = await import('../src/game.js');
+  const previous = G.scene;
+  t.after(() => {
+    portal.gameplayStop();
+    G.scene = previous;
+    delete globalThis.PIXI;
+  });
+  const { WardrobeScene } = await import('../src/scenes/wardrobe.js');
+  const scene = G.scene = new WardrobeScene({});
+  const from = calls.length;
+  portal.gameplayStart();
+  const first = new EventEmitter();
+  scene.pauseFor(first);
+  first.emit('destroyed');
+  first.emit('destroyed');
+  assert.equal(scene.modal, null);
+  assert.deepEqual(calls.slice(from), ['start', 'stop', 'start']);
+
+  // Navigation disposes the scene before destroying its Pixi children.
+  const second = new EventEmitter();
+  scene.pauseFor(second);
+  portal.gameplayStop();
+  scene.dispose();
+  second.emit('destroyed');
+  assert.deepEqual(calls.slice(from), ['start', 'stop', 'start', 'stop']);
 });
 
 test('failed reads preserve the remote slot until a valid save can be merged', () => {

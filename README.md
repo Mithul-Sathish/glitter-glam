@@ -525,9 +525,13 @@ never shows an "online players" count.
   dynamically *only* when the page runs on CrazyGames (hostname, referrer or
   ancestor origin contains "crazygames"; add `?portal=crazygames` to test
   locally). Everywhere else nothing is loaded and every call is a no-op.
-  On the portal: `loadingStart/Stop` around boot, `gameplayStart/Stop` around
-  every round, `happytime` on wins/records/level-ups, the portal's mute
-  setting is respected, and game audio is muted while an ad plays.
+  Boot uses `loadingStart/Stop`. Play starts when a round or creative editor
+  is ready. New players start in the interactive studio. Returning players
+  can browse Home, Daily and Friends before the first `gameplayStart`.
+  Wardrobe starts on entry, pauses behind its blocking panels and stops
+  on exit. Changing clothes, rotating the phone or losing focus doesn't
+  start a new session. Wins, records and level-ups trigger `happytime`.
+  The game respects portal mute settings and mutes audio during ads.
 - **Ads (portal only, always optional)**: a "▶ ×2" button on minigame and
   Fashion Show results pays the coins again after a fully watched rewarded
   video (`src/adui.js`; it only renders when an ad can be shown). Break ads
@@ -550,8 +554,9 @@ against a local SDK mock.
 - Upload the folder as an HTML5 game; `index.html` is the entry point. Keep
   `ONLINE_API` empty unless the server is deployed with
   `ALLOWED_ORIGINS=https://crazygames.com,https://*.crazygames.com`.
-- Test locally with `?portal=crazygames` (loads the real SDK) and check:
-  loading events at boot, gameplay start/stop around rounds and battles,
+- With Python Playwright and Chromium available, run `python3 tests/portal-browser.py`
+  for a local regression with a mock SDK. Use the CrazyGames preview for
+  real SDK checks including loading events at boot, gameplay start/stop,
   rewarded ×2 buttons only after a full video, break ads only between rounds,
   mute setting respected, cloud save restoring on a second browser.
 - Rewarded videos are always optional and only exist where the SDK says an ad

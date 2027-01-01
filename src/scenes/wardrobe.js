@@ -19,7 +19,7 @@ import { itemThumb } from '../thumbs.js';
 import { sparkleBurst, floatText, shake, confetti } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
-import { happytime } from '../portal.js';
+import { gameplayStart, gameplayStop, happytime } from '../portal.js';
 import { lighten, darken, fmt, clamp, choice, mixColor } from '../util.js';
 
 const TABS = [...CATS, { id: 'look', name: 'My Look', icon: 'face' }];
@@ -34,7 +34,8 @@ export class WardrobeScene {
     const portrait = H > W * 0.9;
     this.portrait = portrait;
     this.cat = this.params.cat || 'dress';
-    this.preview = null; // item being tried on (not yet owned)
+    const trying = byId[this.params.tryOn];
+    this.preview = trying && !isOwned(trying.id) ? trying : null;
     this.tryBars = new Map();
 
     // ---- character preview area ----
@@ -74,6 +75,8 @@ export class WardrobeScene {
     const bx = area.x + area.w - 36;
     const mini = (kind, color, label, y, fn) => {
       const b = iconButton(kind, 46, color, fn);
+      // The caption is part of the target, including on a short phone.
+      b.hitArea = new PIXI.Rectangle(-34, -24, 68, 67);
       b.position.set(bx, y);
       r.addChild(b);
       const t = new PIXI.Text(label, textStyle(11, 0xffffff, darken(color, 0.3), 3));
@@ -146,7 +149,9 @@ export class WardrobeScene {
     r.addChild(this.hud);
     // opened from a minigame's "next unlock" card: try that piece on right away
     const focus = this.params.focus && byId[this.params.focus];
-    if (focus && focus.cat === this.cat && !isOwned(focus.id)) this.onCardTap(focus);
+    delete this.params.focus;
+    if (this.preview) this.buildTryBar();
+    else if (focus && focus.cat === this.cat && !isOwned(focus.id)) this.onCardTap(focus);
 
     // mouse wheel anywhere over the grid, even if Pixi misses it
     this.wheelHandler = (e) => {
@@ -165,9 +170,12 @@ export class WardrobeScene {
       if (step) { this.scroller.by(step, true); e.preventDefault(); }
     };
     window.addEventListener('keydown', this.keyHandler);
+    // Free dressing is playable as soon as the rack and model are ready.
+    gameplayStart();
   }
 
   dispose() {
+    this.disposed = true;
     if (this.wheelHandler) G.app.view.removeEventListener('wheel', this.wheelHandler);
     if (this.keyHandler) window.removeEventListener('keydown', this.keyHandler);
   }
@@ -514,6 +522,7 @@ export class WardrobeScene {
     }
     // Not owned (locked or not): try it on first — dressing up IS the game.
     this.preview = it;
+    this.params.tryOn = it.id;
     Sfx.equip();
     this.renderChar();
     this.buildTryBar();
@@ -527,6 +536,7 @@ export class WardrobeScene {
 
   clearPreview(rerender = true) {
     this.preview = null;
+    delete this.params.tryOn;
     if (this.tryBar) this.tryBar.visible = false;
     this.tryBar = null;
     if (rerender) this.renderChar();
@@ -684,7 +694,23 @@ export class WardrobeScene {
   /** Glam Pass rewards can't be bought: open the season track over the wardrobe. */
   async openPass() {
     const { openPassPanel } = await import('../passui.js');
-    openPassPanel(this, { onClose: () => { if (this.hud && !this.hud.destroyed) this.hud.refresh(); this.buildGridKeepScroll(); } });
+    if (this.disposed || G.scene !== this || this.modal) return;
+    const panel = openPassPanel(this, { onClose: () => {
+      if (!this.disposed && G.scene === this) this.buildGridKeepScroll();
+    } });
+    this.pauseFor(panel);
+  }
+
+  // Inline try-ons keep the controls available. Full-screen panels block
+  // styling until their closing animation has actually finished.
+  pauseFor(panel) {
+    this.modal = panel;
+    gameplayStop();
+    panel.once('destroyed', () => {
+      if (this.disposed || G.scene !== this || this.modal !== panel) return;
+      this.modal = null;
+      gameplayStart();
+    });
   }
 
   // ------------------------------ Mythic trials sheet ------------------------------
@@ -708,10 +734,12 @@ export class WardrobeScene {
     ov.alpha = 0;
     tween(ov, { alpha: 1 }, 200);
     this.root.addChild(ov);
-    this.modal = ov;
+    this.pauseFor(ov);
     const close = () => {
-      this.modal = null;
-      if (!ov.destroyed) tween(ov, { alpha: 0 }, 160, { onDone: () => !ov.destroyed && ov.destroy({ children: true }) });
+      if (ov.closing || ov.destroyed) return;
+      ov.closing = true;
+      box.interactiveChildren = false;
+      tween(ov, { alpha: 0 }, 160, { onDone: () => !ov.destroyed && ov.destroy({ children: true }) });
     };
     const x = iconButton('close', 40, 0xb9a8b8, close);
     x.position.set(pw / 2 - 30, -ph / 2 + 30);

@@ -87,7 +87,6 @@ export class StyleBattleScene {
       this.layer.addChild(this.lobby.root);
       delay(450, () => { if (this.alive) room.start(); });
     }
-    gameplayStart();
     emit('battle:start', { room });
   }
 
@@ -139,6 +138,7 @@ export class StyleBattleScene {
       this.clearTop();
       this.lobby = null;
       this.setUI(new DressingUI(this));
+      if (!this.confirmingLeave) gameplayStart();
       Sfx.go();
       if (!this.room.preview) stamp(this.top, this.W / 2, this.H * 0.42, 'DRESS UP!', { size: 52, hold: 650 });
     } else if (phase === 'runway') {
@@ -209,8 +209,11 @@ export class StyleBattleScene {
 
   // ------------------------------------------------------------ leaving
   askLeave() {
+    if (this.confirmingLeave || !this.alive) return;
     const phase = this.room.phase;
     if (phase === 'results' || phase === 'closed') return this.goHome();
+    this.confirmingLeave = true;
+    gameplayStop();
     const forfeits = phase !== 'lobby';
     const { W, H } = this;
     const ov = new PIXI.Container();
@@ -235,7 +238,11 @@ export class StyleBattleScene {
     sub.anchor.set(0.5);
     sub.y = -14;
     box.addChild(sub);
-    const stay = makeButton('Stay', { w: pw * 0.4, h: 52, color: PALETTE.mint, fontSize: 20, onTap: () => ov.destroy({ children: true }) });
+    const stay = makeButton('Stay', { w: pw * 0.4, h: 52, color: PALETTE.mint, fontSize: 20, onTap: () => {
+      ov.destroy({ children: true });
+      this.confirmingLeave = false;
+      if (this.alive && ['dress', 'runway', 'vote'].includes(this.room.phase)) gameplayStart();
+    } });
     stay.position.set(-pw * 0.22, 60);
     box.addChild(stay);
     const leave = makeButton('Leave', {

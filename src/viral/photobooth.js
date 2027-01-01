@@ -11,6 +11,7 @@ import { characterAtHeight } from '../character.js';
 import { sparkleBurst, floatText } from '../effects.js';
 import { tween, Ease, killTweensOf } from '../tween.js';
 import { Sfx } from '../sound.js';
+import { gameplayStart, gameplayStop } from '../portal.js';
 import { darken, rand } from '../util.js';
 import { themeById } from '../battle/themes.js';
 import { CW, CH, BACKDROPS, FRAMES, STICKERS, POSES, buildCard, cardCanvas, drawBackdrop, drawFrame, drawSticker } from './card.js';
@@ -145,6 +146,8 @@ export class PhotoBoothScene {
     r.on('pointermove', (e) => this.onMove(e));
     r.on('pointerup', (e) => this.onUp(e));
     r.on('pointerupoutside', (e) => this.onUp(e));
+    // The DOM share sheet survives rotation along with the editor params.
+    if (!this.params.sharing) gameplayStart();
   }
 
   // ------------------------------------------------------------ card
@@ -429,12 +432,19 @@ export class PhotoBoothScene {
     emit('photo:snap', { pose: state.poseId, backdrop: state.backdrop, frame: state.frame, stickers: state.stickers.length });
     setTimeout(() => {
       this.snapping = false;
+      if (G.scene?.params !== this.params) return;
       if (!canvas) { floatText(this.W / 2, this.H / 2, 'Photos are not supported here', { size: 20 }); return; }
       const avatar = myAvatar();
       const ch = photoChallenge(avatar);
       const th = themeById[ch.theme];
+      this.params.sharing = true;
+      gameplayStop();
       openShareSheet({
         kind: 'photo',
+        onClose: () => {
+          delete this.params.sharing;
+          if (G.scene?.params === this.params) gameplayStart();
+        },
         title: 'Picture perfect!',
         sub: ch.rating ? `Your link challenges friends to beat your ${ch.rating.toFixed(1)} ★ in ${th ? th.name : 'a Style Battle'}.` : `Your link challenges friends to battle your look in ${th ? th.name : 'a Style Battle'}.`,
         canvas,

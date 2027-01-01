@@ -17,7 +17,7 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 - The studio and runway send separate paired SDK gameplay signals. The first studio starts when its controls are ready, immediately after loading ends, even before a touch. Rotation keeps the SDK session and the draft or collected stars.
 - After Coco, thank-you cards offer a choice of upcoming events, optional outfit comparisons and a two-character photo. The next trip Home highlights an unfinished request. Opening Pass or Pets shows its introduction on demand. Daily remains available on the first visit.
 - Local Style Battle previews the theme before the timer starts, shows your look first and offers a Vote grid during the runway. Keep the full show available and preserve already cast votes.
-- Local Chromium checks use a mock of CrazyGames SDK v3. Real portal and physical device checks are still pending.
+- Local Chromium checks use a mock of CrazyGames SDK v3. Verify changes separately in the portal and on physical devices.
 
 ## Tech stack and architecture
 
@@ -90,7 +90,9 @@ Ship this browser dress-up game on **CrazyGames** and have it pass their retenti
 - Run the full automated suite with `node --test tests/*.test.mjs` on Node 22.7+.
 - **Check in a real browser.** We used Playwright (Chromium) at 390×844, 844×390 and 1280×720, with both a fresh save and a returning save. Watch for page errors and console errors, and look at the screenshots.
 - **Short landscape regression.** At 568×320, finish a Style Battle and tap Wardrobe immediately on returning Home. Reward notices should stay between the HUD pills. Return Home twice, open Pass and Pets manually, defer each and check that the free pet choices are still available.
-- **Reload regression.** Check that a fresh studio sends one start before any input and a returning Home stays idle. On warm reload compare the network log with the running game. A cache hit can report zero bytes in Resource Timing. The CrazyGames Safari preview still needs independent verification.
+- Run `python3 tests/portal-browser.py` with Python Playwright and Chromium to check the fresh studio, reload, returning Daily, Wardrobe, rotation and panel transitions. It accepts an optional unpacked build directory.
+- **Returning saves.** Home, Daily and Friends stay idle. The [first gameplay signal](https://docs.crazygames.com/sdk/game/#gameplay-startstop) can wait for an activity. Wardrobe starts on entry, pauses for Snap and resumes on close. Verify a single stop on return Home.
+- **Reload regression.** Compare the CrazyGames Safari warnings with browser request statuses, cache source and script errors on the same reload. Home imports `passui.js` and `leagueui.js` dynamically. A zero byte count in Resource Timing alone cannot establish a failed request.
 - **Before shipping art changes,** build every item in every pose (`undefined`, `wave`, `hips`, `yay`, `peace`) and check:
   - nothing throws an exception
   - every character stays within its bounds

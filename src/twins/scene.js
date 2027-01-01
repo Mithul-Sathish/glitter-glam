@@ -85,7 +85,6 @@ export class SyncScene {
     }
     const picks = phase === 'first' ? first : second;
     const i = picks.length;
-    if (i) gameplayStart();
     const { w, wide } = this;
     const cx = wide ? 116 : 180;
     label(v, 'Bestie Sync', cx, wide ? 70 : 32, 32, 218);
@@ -124,7 +123,6 @@ export class SyncScene {
       card.on('pointertap', () => {
         if (v.destroyed || this.cooldown > 0) return;
         this.cooldown = 180;
-        if (!i) gameplayStart();
         Sfx.equip();
         picks.push(n);
         if (picks.length === 5) {
@@ -138,6 +136,8 @@ export class SyncScene {
     });
     put(v, new PIXI.Graphics().beginFill(0x391959).drawCircle(0,0,18).endFill(), mid, cy);
     label(v, 'OR', mid, cy, 14, 31);
+    // Both players can choose immediately, even before their first tap.
+    gameplayStart();
   }
 
   pips(x, y, picks, other) {
